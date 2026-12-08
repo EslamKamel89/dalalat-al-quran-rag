@@ -216,11 +216,5 @@ marimo/_static/
 marimo/_lsp/
 __marimo__/
 
-# Streamlit
-.streamlit/secrets.toml
 
-
-summarize.py
-code.txt
-.llmignore
-notes.txt
+.DS_Store

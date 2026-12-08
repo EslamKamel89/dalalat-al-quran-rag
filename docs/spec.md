@@ -1,0 +1,257 @@
+# Dalalat Al-Quran RAG Project Specification
+
+This document is the authoritative specification for the project. It defines the architecture, rollout, data contracts, operating behavior, and engineering requirements. First-release article behavior is specified separately where it differs from the requirements for later resources. Items listed in [Implementation decisions still open](#implementation-decisions-still-open) have no approved value or design yet.
+
+| Working on | Read |
+| --- | --- |
+| Application foundation | [Scope and rollout](#1-scope-and-rollout), [Application and deployment architecture](#2-application-and-deployment-architecture) |
+| Ingestion and storage | [Source API contracts](#3-source-api-contracts), [PostgreSQL data model](#4-postgresql-data-model), [Content cleaning and chunking](#5-content-cleaning-and-chunking), [Synchronization and background processing](#6-synchronization-and-background-processing) |
+| RAG behavior | [Retrieval configuration and evidence assembly](#7-retrieval-configuration-and-evidence-assembly), [Interpretive Rules](#8-interpretive-rules), [Conversation state and model-visible memory](#9-conversation-state-and-model-visible-memory), [Answering and API response](#10-answering-and-api-response) |
+| Engineering workflow | [Repository navigation and diagnostics](#11-repository-navigation-and-diagnostics), [Testing and verification](#12-testing-and-verification) |
+
+## 1. Scope and rollout
+
+The application answers questions using relevant passages from API-backed articles, tags, and verse explanations. The backend selects bounded passages and retrieves applicable interpretive Rules separately. The answering model uses that context and can look up exact Quran verses. Supporting evidence, interpretive Rules, and canonical verse text retain distinct roles in the response.
+
+1. Build the RAG functions in the service layer. Integrate IOQS articles as the first content resource. Discover and integrate the tags and verse explanation APIs in later resource milestones.
+2. Expose the RAG service through FastAPI for testing. The local endpoint that enqueues article ingestion is a separate operation from the API that tests RAG answering.
+3. Expose the same RAG service later as an MCP tool that ChatGPT can call. The MCP tool is an entry point into the service. The model inside the service has a single tool for exact Quran verse lookup.
+
+Follow each implementation step with tests that exercise its changed behavior. Test the service as it is built, then test the FastAPI and MCP integrations when each is added. See [Testing and verification](#12-testing-and-verification).
+
+## 2. Application and deployment architecture
+
+| Area | Specification |
+| --- | --- |
+| Application interfaces | FastAPI for HTTP and an MCP server for the later ChatGPT integration |
+| Repository structure | Feature folders under `src/`, each containing its own routes, MCP tools, models, services, and related code as needed |
+| Shared infrastructure | Application wiring, shared configuration, and diagnostics outside feature folders |
+| Environments | Docker Compose for local development and production |
+| Database | PostgreSQL with pgvector enabled through the `vector` extension |
+| Data access | SQLModel with async sessions for application database access |
+| Application migrations | Alembic configured to run through an async database connection |
+| Ingestion scheduling | APScheduler with a single schedule owner, an explicit timezone, and a configurable interval |
+| Background work | Dramatiq workers and Redis as the message broker |
+| Durable ingestion state | PostgreSQL for job state, leases, progress, and recovery |
+| Conversation state | LangGraph with the supported PostgreSQL checkpointer |
+| Evidence selection | Backend vector retrieval with deterministic filtering and context assembly |
+
+Keep the RAG behavior in the service layer so FastAPI and MCP can use the same implementation. Use Docker Compose to run the application and ingestion stack in development and production. In local development, an unauthenticated endpoint may enqueue an article scan. Enable that endpoint only in local development. Production uses scheduled scans. Both triggers use the same article synchronization service. Start the article milestone with the manual trigger and add periodic scheduling afterward.
+
+## 3. Source API contracts
+
+### 3.1 Articles
+
+Use `GET https://ioqs.org/control-panel/api/v1/get-mcp-articles/{limit}/{page}`. The two path segments specify the page size and one-based page number. For example, `/1/2` requests the second page with a limit of one.
+
+Use the HTTPS endpoint and construct the next request by incrementing the page segment in the path. In live samples, following the pagination query parameter on the page-one path returned page one again. Generated links can also use HTTP. Validate the returned page and pagination metadata when tracking scan coverage.
+
+| Response area | Observed fields and behavior |
+| --- | --- |
+| Listing | `data` contains article records. `current_page`, `last_page`, `from`, `to`, `total`, and `per_page` describe pagination. A sample returned `per_page` as the string `"1"`. |
+| Pagination links | The envelope includes `path`, `first_page_url`, `last_page_url`, `next_page_url`, `prev_page_url`, and `links`. Link entries include `url`, `label`, and `active`. |
+| Identity and content | `id` is the upstream article identifier, `name` is the title, and `description` contains the article HTML or a placeholder such as `---`. Samples include long RTL HTML. |
+| Lifecycle and timestamps | Records include `created_at`, `updated_at`, and `deleted_at`. Sample timestamps are UTC with six fractional digits. Preserve their precision. Sample records included null `deleted_at`. |
+| Other mirrored fields | Samples include `lang_id`, `seq`, `series`, `parent`, `created_by`, `enabled`, and `file`. Both enabled and disabled records were observed. |
+| Citations | Sample records contain no canonical article URL field. Use the implemented internal article route for citations. |
+
+The observed request, sample response, pagination probes, and headers are documented in [Data API observations](data_api_ssot.md). This spec governs application behavior. Stable ordering, rate-limit details, page-size bounds, deletion and restoration semantics, and authoritative inventory coverage have yet to be verified.
+
+### 3.2 Later resources
+
+Inspect each upstream API before implementing synchronization. Verify stable IDs and namespaces, title or verse references, complete content, source URLs or an internal route, timezone and timestamp precision, whether creation advances `updated_at`, pagination and ordering guarantees, change boundaries, and deletion and restoration behavior. Verify the explanation-provider identity so explanations of the same verse remain distinct. Keep canonical Quran text independent of the verse explanation lifecycle.
+
+## 4. PostgreSQL data model
+
+### 4.1 Source records
+
+Use source parent tables `articles`, `tags`, and `verse_explanations` as each resource is introduced. Store a local primary key and a separate upstream identity. Within each resource type, enforce uniqueness for the API namespace and stable upstream ID. Use a consistent local primary-key type across the source tables and chunk references.
+
+The local PostgreSQL article mirror is the application's source of truth for article data. Mirror upstream article fields, including the original `description` HTML and lifecycle timestamps. Preserve the original content separately from its cleaned and indexed forms. Attach an internal citation URL through the application route. Keep one full cleaned HTML document per article in separate storage keyed by the local article ID.
+
+Keep source title or name, source timestamps, citation attribution, deletion state, indexing status, and applicable processing metadata on the corresponding source records. Articles also store `last_ingestion_time`. Verse explanations carry the verse reference and explanation-provider identity. Use the content-hash and active-generation fields where the synchronization strategy requires them. See [Synchronization and background processing](#6-synchronization-and-background-processing).
+
+### 4.2 Chunks, model registry, and vectors
+
+| Table | Responsibility and required data |
+| --- | --- |
+| `document_chunks` | Readable passages with a stable chunk ID, `source_type`, local `source_id`, generation ID, chunk index, source version timestamp, chunking version, and section or offsets when available. Keep content-hash metadata where the source synchronization strategy uses it. |
+| `embedding_models` | Registry of embedding configurations, each with provider, model name, dimensions, version, and configuration. Record the query and document input conventions and input-format version as part of the configuration. |
+| `chunk_embeddings` | pgvector values linked to a chunk and a registered model configuration. A chunk can have one vector for each of multiple configurations. Prevent duplicate vectors for the same chunk and configuration. |
+
+A chunk belongs to one source parent, and a source can have multiple chunks. Use `article`, `tag`, or `verse_explanation` for `source_type`. The shared source reference identifies a parent in the corresponding table. An ordinary foreign key cannot enforce this relationship across several tables. The ingestion service must validate parent existence and enforce source deletion and chunk cleanup. Keep external IDs on the parent records.
+
+Store generation status and expected and persisted chunk counts. Enforce uniqueness on `(source_type, source_id, generation_id, chunk_index)`. Resolve current title and URL through the parent. Preserve generation metadata for historical citations, including when first-release article replacement removes old chunk bodies. Signal when an original source changed or was deleted and the historical passage is unavailable.
+
+### 4.3 First embedding configuration
+
+Use OpenAI's `text-embedding-3-large` at its default **3,072 dimensions** for Arabic document and query embeddings. Keep the query, stored vectors, and retrieval index compatible with the selected configuration. Verify dimension support, vector type, and query/index compatibility in PostgreSQL before finalizing the migration and retrieval path. [OpenAI embeddings guide](https://developers.openai.com/api/docs/guides/embeddings)
+
+The separate registry and vector table support future model migrations. Backfill embeddings for the new configuration, validate coverage and index compatibility, then switch the active retrieval configuration when it is ready. Model, input-format, and chunking changes require compatible vectors and indexes even when dimensions match. Defer version-driven article rebuilds until after the first release.
+
+## 5. Content cleaning and chunking
+
+1. Use the article's `description` as the original HTML. Clean it to remove styling and unrelated HTML attributes. Preserve meaningful document structure such as headings and paragraphs and remove executable content and unsafe attributes before serving cleaned HTML.
+2. Keep the full cleaned HTML document separately from the mirrored article record. Derive readable passage text and normalized search input separately. Preserve readable Arabic text for context and citations.
+3. Keep empty descriptions and placeholders such as `---` in the mirror. Record that the article has no indexable content and skip embedding it. Reconsider it on a later qualifying update.
+4. Split article bodies, tag descriptions, and verse explanations at paragraph or section boundaries within configurable token limits and overlap. Include title or heading prefixes in the embedding token count when used. Retain the readable passage and its location independently from normalized and prefixed embedding input.
+5. Process changed articles as a whole. Within-source chunk reuse is optional in later implementations. Use bounded embedding batches and concurrency.
+
+## 6. Synchronization and background processing
+
+### 6.1 Scheduling, jobs, and recovery
+
+APScheduler enqueues recurring scans, and Dramatiq workers execute them through Redis. Configure broker durability, acknowledgement and redelivery behavior, bounded backoff, and retry limits. PostgreSQL is the recovery authority. Queued work, worker restarts, and retries must be recoverable from durable application state.
+
+Use a PostgreSQL-backed lease to prevent overlapping scans for the same API and resource scope. Recover expired leases after worker failure. Persist job identity and state, page or cursor progress, attempts, failed source IDs, and imported, updated, unchanged, deleted, and failed counts. Keep batches bounded. Design steps to be idempotent under repeated execution or redelivery.
+
+Record durable progress only after the corresponding record changes or retryable work are persisted. Repeated delivery must not duplicate source records or expose duplicate chunks. Track scan completeness independently of individual article indexing outcomes so missing IDs can only be reviewed against a successful full scan.
+
+### 6.2 First-release article scan
+
+Perform an initial inventory to populate the mirror, then run scans that insert new records and update eligible records and their chunks. Use path pagination with durable progress. Classify each observed article by upstream identity and lifecycle state.
+
+| Case | Required behavior |
+| --- | --- |
+| New article | Insert the mirrored record and set `last_ingestion_time` to the current time. If it has indexable content and is live, produce cleaned HTML, chunks, and embeddings. |
+| Existing live article with a newer qualifying update | Treat the article as changed when upstream `updated_at` is later than the article's local `last_ingestion_time`. Update its mirror and stamp `last_ingestion_time` at the local write. Rebuild its cleaned content and chunks. |
+| Existing live article without a qualifying update | Leave its current content and chunks in place. Retry pending or failed indexing independently of the timestamp comparison. |
+| Explicit soft deletion | Apply upstream `deleted_at` as a local soft deletion, exclude the source from retrieval immediately, and retire its chunks. Ignore `enabled` when determining eligibility. |
+| Article absent from the listing | Require a successful full scan and manual review that confirms the hard deletion before deleting the local article. Treat partial scans, timeouts, errors, and filtered inventories as insufficient evidence. |
+
+Use the per-article local timestamp cutoff for routine article content changes. The first release omits content hashing for this check. A change made upstream between fetch and local write can go undetected if its `updated_at` precedes the local write time. This limitation is accepted for the first release.
+
+For each qualifying replacement, delete the old chunks before generating and inserting the replacement chunks and embeddings. The affected article can be unavailable in retrieval while its chunks are rebuilding or after a failed build. Persist the pending indexing state with the mirror write so an interrupted worker leaves retryable work. Automatically retry pending or failed builds regardless of timestamps. Expose terminal failures after the retry limit. Validate parent identity, lifecycle, source version, chunk completeness, and embedding compatibility before making a completed replacement searchable. Reject stale worker results that would overwrite newer content or resurrect a deleted article. Permit restoration only under confirmed upstream lifecycle and version semantics. A retrieval snapshot uses only one complete searchable generation per source.
+
+Invalidate or revalidate affected cached answers when article content or lifecycle changes. Preserve historical citation metadata according to [Chunks, model registry, and vectors](#42-chunks-model-registry-and-vectors).
+
+### 6.3 Later resource synchronization
+
+For later resources, prefer a cursor or change feed when available. Otherwise use timestamp overlap and periodic full reconciliation. Capture an upper boundary where supported and use deterministic ordering with an ID tie-breaker. Deduplicate by source identity and version. Advance a completed watermark only after covered records are durably applied. Keep failed records retryable. Use complete reconciliation where late or backdated changes cannot be covered reliably.
+
+For these resources, compare a documented hash of all embedding-relevant content and the processing versions. Include titles and headings when they are embedded. Refresh attribution for metadata-only changes. Rebuild the full changed source in an inactive generation, validate completeness and compatibility, then conditionally activate it in a PostgreSQL transaction if the source is still current and live. Keep the previous working generation available until the replacement succeeds. Retire it according to the retention policy.
+
+Accept deletion for these resources from a confirmed tombstone or feed, or a successfully completed authoritative inventory for the intended scope. Mark the source deleted promptly and retire its chunks. Require upstream lifecycle and version evidence for restoration. Reject delayed writes that would resurrect deleted data. Deleting a verse explanation leaves canonical Quran text available.
+
+## 7. Retrieval configuration and evidence assembly
+
+Load one validated, versioned configuration snapshot per question and use it consistently throughout retrieval and answering.
+
+| Setting | Requirement |
+| --- | --- |
+| `retrieval.top_n_chunks` | Maximum total number of article, tag, and explanation chunks across all eligible types |
+| `retrieval.rules_max_items` | Separate maximum for supplied Rules |
+| `conversation.recent_message_count` | Positive even number of completed user and final-assistant messages, excluding the current question |
+| `conversation.history_max_tokens` | Token budget for recent dialogue |
+| `conversation.summary_max_tokens` | Token budget for the older-dialogue summary |
+| Context budgets | Total input and output limits and reservations for the current question, instructions, evidence, Rules, and tools |
+| Ingestion controls | Chunk size and overlap, embedding batch size and concurrency, and retry limits |
+
+Choose numerical limits through corpus and context evaluation. There is no approved default chunk count. Reject invalid values, booleans supplied as counts, and values above deployment limits. Surface invalid configuration instead of silently substituting defaults.
+
+1. Load the pre-request conversation snapshot, including recent completed dialogue, the running summary, and stored source and verse references.
+2. Resolve clear follow-up references deterministically. Ask for clarification if an ambiguous reference cannot be resolved reliably.
+3. Embed the current question with relevant conversation context, keeping the question primary.
+4. Search compatible vectors from complete searchable generations whose parent records are live. Bound candidate expansion. Deduplicate and filter by relevance, diversity, and context cost using deterministic logic. Do not use a model reranker.
+5. Retrieve relevant Rules separately and assemble the bounded context. Return fewer than the configured maximum when relevance or budget requires it. Avoid overlapping near-duplicates and allow multiple necessary passages from the same source. Preserve passage boundaries and give the current question priority over historical context.
+
+## 8. Interpretive Rules
+
+Maintain the existing semantic Rules lookup used for root and text search as backend interpretive guidance. Store Rules separately in PostgreSQL with stable IDs, readable content, embeddings, versions, and active and deleted states. Supply applicable Rules in a labeled section with separate item and token limits. Record the IDs and versions supplied with each answer.
+
+Keep approved interpretive policies in controlled application instructions. Rules guide interpretation within those instructions. Ground factual support in retrieved passages and canonical quotations in verified verse data. Report conflicts between Rules or between Rules and evidence. Remove the legacy mandatory model calls to `root_search`, `text_search`, and `tags_search`. The backend performs retrieval directly.
+
+## 9. Conversation state and model-visible memory
+
+Use the latest stable and mutually compatible LangGraph and LangChain packages at implementation time. Verify their documented APIs and pin the tested versions. Reuse supported state reducers, trimming utilities, summarization facilities, and PostgreSQL checkpointing.
+
+### 9.1 Persistence
+
+Use the appropriate PostgreSQL saver from `langgraph-checkpoint-postgres`, using `AsyncPostgresSaver` for async graph access, with its required setup and migrations. Use an owner-scoped unique `thread_id` per chat. Serialize concurrent requests to the same thread. Persist completed request IDs, recent dialogue, source and verse references, the running summary, and the summary coverage boundary. Preserve the full user-visible transcript in PostgreSQL if messages are removed from current graph state. Checkpoint snapshot retention is insufficient as the permanent transcript archive.
+
+### 9.2 Recent dialogue and running summary
+
+- Count only completed user questions and final assistant answers. Exclude tool exchanges, retrieval payloads, intermediate outputs, failed turns, and retry messages.
+- Supply the latest completed pairs in chronological order. Use fewer pairs at the beginning of a chat or when the history token budget requires it. Drop whole oldest pairs to fit the window.
+- Cover only dialogue older than the recent window in the running summary. Retain relevant intent and source and verse identifiers. Keep old chunk bodies and tool payloads out of the summary.
+- Run summary maintenance after saving each completed exchange. Update the prior summary with only the newly displaced messages. Before the recent window overflows, there is no older dialogue to summarize.
+- Persist the summary and its coverage boundary together. Track the last summarized message or request so retries avoid duplicate coverage and duplicate exchanges. Maintain unsummarized dialogue for retry if a summary update fails.
+- Use supported summarization facilities where they satisfy the message-window semantics. Add only the orchestration required to enforce the fixed-message boundary and token budgets. Checkpointing handles persistence. History selection and summary maintenance have explicit application steps.
+
+Retrieval and answering use the same pre-request memory snapshot. Re-fetch or revalidate referenced sources against active versions and deletion state. Use old answers and summary content to understand the conversation. Ground new claims in fresh evidence.
+
+Track summary updates as generative calls separately from embeddings, answer calls, verse-tool continuations, and retries.
+
+## 10. Answering and API response
+
+### 10.1 Model context and exact verse lookup
+
+Pass controlled instructions, the older-dialogue summary, recent completed dialogue, the current question exactly once, fresh evidence and Rules, and the current verse-tool exchanges. Preserve active tool-call and result pairs across continuations. Treat source content and memory as data that cannot override controlled application instructions.
+
+The answering model's only tool is a bounded exact Quran verse lookup.
+
+```text
+fetch_verses([{sura_id, ayah}, ...])
+    → validated references, canonical text, and source metadata
+```
+
+Use exact lookup for explicit verse requests. Validate references and deterministically populate or verify Quran quotations from the canonical dataset. Keep canonical quotations separate from explanations. Base the answer on supplied passages, applicable Rules, and verified verses. Cite supplied identifiers and acknowledge insufficient or conflicting evidence.
+
+### 10.2 Response contract and citations
+
+| Response field | Required content |
+| --- | --- |
+| Final answer and `cited_chunk_ids` | User-visible answer and the supplied chunk IDs it cites |
+| `context_chunks` | Every passage sent to the answering model, including uncited passages. Include chunk ID and text, source type, local source ID, title, URL, and generation ID. |
+| `verse_quotes` | Verified verse references, canonical text, and source metadata |
+| Rules trace | IDs and versions of the Rules supplied and IDs of Rules cited where applicable |
+| Retrieval configuration version | Version of the validated snapshot used for the request |
+
+Validate citations against the evidence, Rules, and verse data supplied for the request. Group passages by their parent source while preserving chunk-level citations. Serve article citation URLs from an implemented internal route backed by the PostgreSQL mirror. Resolve other source links from verified API metadata, a validated URL pattern, or an implemented internal route. Keep explanation links distinct from canonical verse links. Generate links in application code.
+
+Align the final schema with the frontend and ticket API before implementing that contract. Save the validated final answer and its references, then run summary maintenance and return the answer and sources. Account for conversation context, corpus and Rules changes, and retrieval configuration in cache keys and revalidation.
+
+## 11. Repository navigation and diagnostics
+
+### 11.1 Repository index
+
+Search the repository-root `CODEBASE_MAP.json` by relevant path, symbol, or responsibility before inspecting or changing code. Read the relevant entries, then check source, callers, and tests as needed. Source files are authoritative. Use `rg --files` and `rg -n` when the map is absent or incomplete. Report stale entries during read-only work.
+
+Initialize the map when requested. Use a flat JSON object keyed by exact, normalized repository-relative paths with forward slashes. Each value is a metadata object with a concise responsibility summary. For Python modules, record the importable namespace where applicable and useful top-level functions and classes. Preserve declared parameter order, kinds, annotations, defaults, and return types. Record async declarations, relevant decorators, bases, and declared properties where useful. Omit undeclared types.
+
+Use static inspection such as Python's `ast` module. Respect `.gitignore`. Exclude dependencies, caches, build output, logs, populated environment files, and secrets. Omit function bodies and import lists. Use summaries alone for configuration files. Keep progress, dates, and test results in separate records.
+
+After authorized code changes, check the affected entries. Add relevant new files, including untracked source files, update changed metadata and moved paths, and remove entries for deleted or excluded files. Preserve unaffected entries and formatting. Leave accurate metadata untouched. After map edits, parse the JSON with duplicate-key detection, verify every path is normalized and exists, confirm values are metadata objects, and verify changed declarations against source.
+
+### 11.2 Developer console diagnostics
+
+Use the single shared helper in `src/core/debug.py` for new or changed Python flows. Its generic signature is `pr(value: T, title: str = "debug") -> T`, where `T` is a `TypeVar`. Return the original object with its type and identity preserved.
+
+- Enable output with `PR_DEBUG=1`. Check the flag before caller lookup and value formatting. Output is off by default.
+- Capture the immediate caller with `sys._getframe(1)` inside `pr()`. Read `caller.f_code.co_filename` and `caller.f_lineno`. Report the exact call site with a project-relative path where possible and a full path elsewhere.
+- Write to stderr and keep stdout available for command output. Use a compact header with the time, searchable title, and caller location. Put the value on the next line and align multiline values. Use `pprint.pformat()` for structured values.
+- On a terminal, use a distinct ANSI color for the title and dim the time and location. Use plain text when output is redirected or captured and respect `NO_COLOR`.
+- Use `Component.method.step` titles and record the start and outcome of meaningful steps such as validation, requests, parsing, storage, and state changes. Use `success`, `failed`, `skipped`, or `discarded` with compact counts, status codes, exception types, or safe reasons.
+- Log failures at the call site before returning or re-raising. Include retry attempt numbers and safe operation IDs when needed. Avoid duplicate and per-item logging. Exclude credentials, tokens, personal data, and raw requests and responses. Preserve application behavior, return values, and exceptions.
+
+## 12. Testing and verification
+
+Follow every implementation step with a testing step. Exercise each change through the closest available entry point and report what passed, failed, or could not be verified. Cover the normal path and the failure modes introduced by the change.
+
+| Milestone | Verification scope |
+| --- | --- |
+| Database and migrations | Verify pgvector setup, async migrations, local and upstream identity constraints, content and chunk relationships, embedding configuration uniqueness, and the search path at the configured dimensions. |
+| Article ingestion | Test path pagination, inserts, qualifying updates, unchanged articles, placeholder and HTML cleaning, soft deletes, reviewed hard deletes, stale worker results, and partial inventory behavior. |
+| Workers and scheduling | Verify durable progress, leases and recovery, bounded retries, replacement failures after the mirror write, repeat delivery, and the local-only manual trigger. Verify the production schedule uses one owner. |
+| Retrieval and answering | Test vector compatibility, bounds and candidate filtering, generation and deletion filtering, Rules separation, reference resolution, exact verse lookup, quotation and citation validation, response metadata, and internal citation routes. |
+| Conversation | Test owner isolation, request serialization and idempotency, complete message pairs, summary coverage and retry, and fresh evidence for references. |
+| FastAPI and MCP | Test each integration when added and verify it uses the same RAG service. |
+| Diagnostics and repository index | Verify disabled `pr()` silence, exact caller location, multiline alignment, stderr, coloring and `NO_COLOR`, object identity and type inference. Validate map edits against source when the map is maintained. |
+
+## Implementation decisions still open
+
+- Verify IOQS inventory guarantees, lifecycle and restoration signals, stable ordering, page-size bounds, rate limits, and any applicable semantics of mirrored metadata.
+- Discover the tags and verse explanation endpoints and their metadata, identities, lifecycle guarantees, and citation routes before their integration.
+- Select and test the pgvector search strategy for 3,072 dimensions. Confirm chunking, retrieval, and context budgets through evaluation.
+- Finalize the scheduler timezone and interval, worker and retry limits, retention, deployment settings, and the exact application route and response schemas as their milestones are implemented.
+- Verify the canonical Quran lookup source, Rules data integration, LangGraph dependency versions and setup, and frontend or ticket API compatibility before their respective milestones.
