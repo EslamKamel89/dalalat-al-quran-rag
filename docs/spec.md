@@ -14,8 +14,9 @@ This document is the authoritative specification for the project. It defines the
 The application answers questions using relevant passages from API-backed articles, tags, and verse explanations. The backend selects bounded passages and retrieves applicable interpretive Rules separately. The answering model uses that context and can look up exact Quran verses. Supporting evidence, interpretive Rules, and canonical verse text retain distinct roles in the response.
 
 1. Build the RAG functions in the service layer. Integrate IOQS articles as the first content resource. Discover and integrate the tags and verse explanation APIs in later resource milestones.
-2. Expose the RAG service through FastAPI for testing. The local endpoint that enqueues article ingestion is a separate operation from the API that tests RAG answering.
-3. Expose the same RAG service later as an MCP tool that ChatGPT can call. The MCP tool is an entry point into the service. The model inside the service has a single tool for exact Quran verse lookup.
+2. Expose article context retrieval through FastAPI for testing. Keep the local endpoint that enqueues article ingestion separate.
+3. Expose the same article context retrieval through a stateless MCP tool that ChatGPT can call. Return a ranked list of chunks and trace metadata. ChatGPT handles conversation and answer generation. Application-managed answering, exact verse lookup, Rules retrieval, and persisted conversation memory are separate from this milestone.
+4. Add scheduled ingestion after completing the article MCP milestone. Reuse the ingestion service used by the manual trigger.
 
 Follow each implementation step with tests that exercise its changed behavior. Test the service as it is built, then test the FastAPI and MCP integrations when each is added. See [Testing and verification](#12-testing-and-verification).
 
@@ -27,6 +28,7 @@ Follow each implementation step with tests that exercise its changed behavior. T
 | Repository structure | Feature folders under `src/`, each containing its own routes, MCP tools, models, services, and related code as needed |
 | Shared infrastructure | Application wiring, shared configuration, and diagnostics outside feature folders |
 | Environments | Docker Compose for local development and production |
+| Local Python environment | Use Python’s built-in `venv` for local dependencies, tooling, and tests run outside Docker Compose. Create it with `python -m venv .venv`. |
 | Database | PostgreSQL with pgvector enabled through the `vector` extension |
 | Data access | SQLModel with async sessions for application database access |
 | Application migrations | Alembic configured to run through an async database connection |
@@ -36,7 +38,7 @@ Follow each implementation step with tests that exercise its changed behavior. T
 | Conversation state | LangGraph with the supported PostgreSQL checkpointer |
 | Evidence selection | Backend vector retrieval with deterministic filtering and context assembly |
 
-Keep the RAG behavior in the service layer so FastAPI and MCP can use the same implementation. Use Docker Compose to run the application and ingestion stack in development and production. In local development, an unauthenticated endpoint may enqueue an article scan. Enable that endpoint only in local development. Production uses scheduled scans. Both triggers use the same article synchronization service. Start the article milestone with the manual trigger and add periodic scheduling afterward.
+Keep the RAG behavior in the service layer so FastAPI and MCP can use the same implementation. Use Docker Compose to run the application and ingestion stack in development and production. In local development, an unauthenticated endpoint may enqueue an article scan. Enable that endpoint only in local development. Production uses scheduled scans. Both triggers use the same article synchronization service. Start the article milestone with the manual trigger and add periodic scheduling after the article MCP milestone.
 
 ## 3. Source API contracts
 
@@ -152,8 +154,20 @@ Choose numerical limits through corpus and context evaluation. There is no appro
 1. Load the pre-request conversation snapshot, including recent completed dialogue, the running summary, and stored source and verse references.
 2. Resolve clear follow-up references deterministically. Ask for clarification if an ambiguous reference cannot be resolved reliably.
 3. Embed the current question with relevant conversation context, keeping the question primary.
-4. Search compatible vectors from complete searchable generations whose parent records are live. Bound candidate expansion. Deduplicate and filter by relevance, diversity, and context cost using deterministic logic. Do not use a model reranker.
+4. Search compatible vectors from complete searchable generations whose parent records are live. Bound candidate expansion. Deduplicate and filter by relevance, diversity, and context cost using deterministic logic. Use deterministic ranking for the first article MCP milestone.
 5. Retrieve relevant Rules separately and assemble the bounded context. Return fewer than the configured maximum when relevance or budget requires it. Avoid overlapping near-duplicates and allow multiple necessary passages from the same source. Preserve passage boundaries and give the current question priority over historical context.
+
+### Article context response for FastAPI and MCP
+
+Return a ranked list of article passages for the supplied query. Include readable chunk text, chunk ID, local and upstream article IDs, article title, absolute `article_url` and `chunk_url`, generation ID, chunk position or section, and embedding and retrieval configuration identifiers. Include rank and retrieval score with its metric or ordering convention for troubleshooting. Apply the article eligibility, compatibility, and retrieval bounds in this spec. An empty match set returns an empty list. The tool handles each request independently.
+
+### Article and chunk citation pages
+
+Build internal citation pages with FastAPI, Jinja2 templates, HTMX, Tailwind CSS, and Alpine.js. The article URL opens the full sanitized article from the mirror. The chunk URL opens the article with the cited passage in view, or a dedicated view that shows the cited passage with a link to the article. Support Arabic right-to-left layout and direct navigation from ChatGPT. Render the cited text from the correct chunk and generation. If it is no longer available, show its status rather than substituting a passage from a newer generation. Generate absolute URLs from application routes so ChatGPT can show a link for each cited article and can link to the exact passage.
+
+### Later retrieval quality improvements
+
+Use the initial retrieval pipeline as the baseline. After the MCP milestone, evaluate reranking and other techniques against representative Arabic questions and expected passages. Compare relevance, latency, and resource cost. Keep candidate search bounded and preserve citation metadata through ranking changes. Select techniques based on evaluation.
 
 ## 8. Interpretive Rules
 
@@ -217,11 +231,11 @@ Align the final schema with the frontend and ticket API before implementing that
 
 Search the repository-root `CODEBASE_MAP.json` by relevant path, symbol, or responsibility before inspecting or changing code. Read the relevant entries, then check source, callers, and tests as needed. Source files are authoritative. Use `rg --files` and `rg -n` when the map is absent or incomplete. Report stale entries during read-only work.
 
-Initialize the map when requested. Use a flat JSON object keyed by exact, normalized repository-relative paths with forward slashes. Each value is a metadata object with a concise responsibility summary. For Python modules, record the importable namespace where applicable and useful top-level functions and classes. Preserve declared parameter order, kinds, annotations, defaults, and return types. Record async declarations, relevant decorators, bases, and declared properties where useful. Omit undeclared types.
+Initialize the map when requested. Index only Python (`.py`) and HTML (`.html`) files under `src/`, including its subdirectories. Give HTML files a responsibility summary. Use a flat JSON object keyed by exact, normalized repository-relative paths with forward slashes. Each value is a metadata object with a concise responsibility summary. For Python modules, record the importable namespace where applicable and useful top-level functions and classes. Preserve declared parameter order, kinds, annotations, defaults, and return types. Record async declarations, relevant decorators, bases, and declared properties where useful. Omit undeclared types.
 
-Use static inspection such as Python's `ast` module. Respect `.gitignore`. Exclude dependencies, caches, build output, logs, populated environment files, and secrets. Omit function bodies and import lists. Use summaries alone for configuration files. Keep progress, dates, and test results in separate records.
+Use static inspection such as Python's `ast` module. Respect `.gitignore`. Exclude dependencies, caches, build output, logs, populated environment files, and secrets. Omit function bodies and import lists. Keep progress, dates, and test results in separate records.
 
-After authorized code changes, check the affected entries. Add relevant new files, including untracked source files, update changed metadata and moved paths, and remove entries for deleted or excluded files. Preserve unaffected entries and formatting. Leave accurate metadata untouched. After map edits, parse the JSON with duplicate-key detection, verify every path is normalized and exists, confirm values are metadata objects, and verify changed declarations against source.
+After authorized code changes, check the affected entries. Add relevant new files, including untracked source files, update changed metadata and moved paths, and remove entries for deleted or excluded files. Preserve unaffected entries and formatting. Leave accurate metadata untouched. After map edits, parse the JSON with duplicate-key detection, verify every path is normalized, exists, and matches the allowed scope, confirm values are metadata objects, and verify changed declarations against source.
 
 ### 11.2 Developer console diagnostics
 

@@ -1,0 +1,33 @@
+{
+  "src/__init__.py": {
+    "summary": "Marks the application source package.",
+    "namespace": "src"
+  },
+  "src/core/__init__.py": {
+    "summary": "Marks the package for shared application utilities.",
+    "namespace": "src.core"
+  },
+  "src/core/debug.py": {
+    "summary": "Provides opt-in console diagnostics with caller locations and preserves the logged value.",
+    "namespace": "src.core.debug",
+    "functions": [
+      {
+        "name": "pr",
+        "parameters": [
+          {
+            "name": "value",
+            "kind": "positional_or_keyword",
+            "type": "T"
+          },
+          {
+            "name": "title",
+            "kind": "positional_or_keyword",
+            "type": "str",
+            "default": "'debug'"
+          }
+        ],
+        "returns": "T"
+      }
+    ]
+  }
+}
