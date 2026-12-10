@@ -1,0 +1,99 @@
+import os
+import re
+import subprocess
+import sys
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+
+from fastapi.testclient import TestClient
+
+from src.core.config.settings import Settings, get_settings
+
+
+class RuntimeTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.root = Path(__file__).resolve().parents[4]
+        directory = self.enterContext(TemporaryDirectory())
+        self.addCleanup(os.chdir, Path.cwd())
+        os.chdir(directory)
+        environment = {
+            key: value for key, value in os.environ.items()
+            if not key.upper().startswith("APP_")
+        }
+        self.enterContext(patch.dict(os.environ, environment, clear=True))
+        get_settings.cache_clear()
+        self.addCleanup(get_settings.cache_clear)
+
+    def test_import_is_silent_by_default(self) -> None:
+        result = subprocess.run(
+            [sys.executable, "-c", "from src.main import app"],
+            env={**os.environ, "PYTHONPATH": str(self.root)},
+            capture_output=True,
+            text=True,
+            timeout=20,
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "")
+        self.assertEqual(result.stderr, "")
+
+    def test_enabled_startup_diagnostics_have_a_searchable_title(self) -> None:
+        result = subprocess.run(
+            [sys.executable, "-c", "from src.main import app"],
+            env={**os.environ, "PYTHONPATH": str(self.root), "APP_PR_DEBUG": "true"},
+            capture_output=True,
+            text=True,
+            timeout=20,
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        titles = re.findall(r"DEBUG  (\w+\.\w+\.\w+)$", result.stderr, re.MULTILINE)
+        self.assertEqual(len(titles), 2)
+        self.assertEqual(titles[0], titles[1])
+        self.assertIn("started", result.stderr)
+        self.assertIn("success", result.stderr)
+        self.assertEqual(result.stdout, "")
+
+    def test_startup_failure_reports_only_exception_type(self) -> None:
+        from src.main import create_app
+
+        error = RuntimeError("internal error detail")
+        with (
+            patch("src.main.FastAPI", side_effect=error),
+            patch("src.main.pr") as diagnostic,
+            self.assertRaises(RuntimeError) as raised,
+        ):
+            create_app()
+
+        self.assertIs(raised.exception, error)
+        diagnostic.assert_called_with(
+            {"status": "failed", "error_type": "RuntimeError"},
+            "App.create_app.startup",
+        )
+
+    def test_lifespan_and_health(self) -> None:
+        from src.main import create_app
+
+        settings = Settings(_env_file=None, environment="production", show_openapi=False)
+        with patch("src.main.get_settings", return_value=settings):
+            with TestClient(create_app()) as client:
+                response = client.get("/health")
+                self.assertIs(client.app_state["settings"], settings)
+                self.assertEqual(client.get("/openapi.json").status_code, 404)
+                self.assertEqual(client.post("/health").status_code, 405)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"status": "ok"})
+
+    def test_openapi_can_be_enabled(self) -> None:
+        from src.main import create_app
+
+        settings = Settings(_env_file=None, environment="development", show_openapi=True)
+        with patch("src.main.get_settings", return_value=settings):
+            with TestClient(create_app()) as client:
+                response = client.get("/openapi.json")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("get", response.json()["paths"]["/health"])

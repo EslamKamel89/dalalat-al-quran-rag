@@ -6,14 +6,16 @@ from pprint import pformat
 from textwrap import indent
 from typing import TypeVar
 
+from src.core.config.settings import get_settings
+
 T = TypeVar("T")
-_PROJECT_ROOT = Path(__file__).resolve().parents[2]
+_PROJECT_ROOT = Path(__file__).resolve().parents[3]
 _INDENT = " " * len("00:00:00  DEBUG  ")
 
 
 def pr(value: T, title: str = "debug") -> T:
     """Write a developer diagnostic and return the original value."""
-    if os.getenv("PR_DEBUG") != "1":
+    if not get_settings().pr_debug:
         return value
 
     caller = sys._getframe(1)

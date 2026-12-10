@@ -38,6 +38,8 @@ Follow each implementation step with tests that exercise its changed behavior. T
 | Conversation state | LangGraph with the supported PostgreSQL checkpointer |
 | Evidence selection | Backend vector retrieval with deterministic filtering and context assembly |
 
+Only `__init__.py` may sit directly inside a feature folder under `src/` or inside `src/core/`. Put all other files in subdirectories named for their responsibility. For example, put shared settings in `src/core/config/settings.py`.
+
 Keep the RAG behavior in the service layer so FastAPI and MCP can use the same implementation. Use Docker Compose to run the application and ingestion stack in development and production. In local development, an unauthenticated endpoint may enqueue an article scan. Enable that endpoint only in local development. Production uses scheduled scans. Both triggers use the same article synchronization service. Start the article milestone with the manual trigger and add periodic scheduling after the article MCP milestone.
 
 ## 3. Source API contracts
@@ -239,9 +241,9 @@ After authorized code changes, check the affected entries. Add relevant new file
 
 ### 11.2 Developer console diagnostics
 
-Use the single shared helper in `src/core/debug.py` for new or changed Python flows. Its generic signature is `pr(value: T, title: str = "debug") -> T`, where `T` is a `TypeVar`. Return the original object with its type and identity preserved.
+Use the single shared helper in `src/core/diagnostics/debug.py` for new or changed Python flows. Its generic signature is `pr(value: T, title: str = "debug") -> T`, where `T` is a `TypeVar`. Return the original object with its type and identity preserved.
 
-- Enable output with `PR_DEBUG=1`. Check the flag before caller lookup and value formatting. Output is off by default.
+- Enable output with `APP_PR_DEBUG=true`. Check the flag before caller lookup and value formatting. Output is off by default.
 - Capture the immediate caller with `sys._getframe(1)` inside `pr()`. Read `caller.f_code.co_filename` and `caller.f_lineno`. Report the exact call site with a project-relative path where possible and a full path elsewhere.
 - Write to stderr and keep stdout available for command output. Use a compact header with the time, searchable title, and caller location. Put the value on the next line and align multiline values. Use `pprint.pformat()` for structured values.
 - On a terminal, use a distinct ANSI color for the title and dim the time and location. Use plain text when output is redirected or captured and respect `NO_COLOR`.

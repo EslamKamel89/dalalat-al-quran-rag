@@ -4,8 +4,8 @@ Track the [approved master plan](master_plan.md). Record completion dates as YYY
 
 | Step | Phase | Work | Status | Completed | Verification or blocker |
 | ---: | ---: | --- | --- | --- | --- |
-| 1 | 1 | Implement the project runtime | In progress | — | Runtime handoff prepared. Awaiting manual application. |
-| 2 | 1 | Test the project runtime | Pending | — | — |
+| 1 | 1 | Implement the project runtime | Complete | 2026-12-10 | Manual runtime handoff applied and inspected. |
+| 2 | 1 | Test the project runtime | Complete | 2026-12-10 | All 13 tests passed on the existing Python 3.12 virtual environment and a fresh Python 3.13 virtual environment, including both Compose configurations, disposable stack startup, and startup diagnostics. |
 | 3 | 1 | Implement async persistence and the article schema | Pending | — | — |
 | 4 | 1 | Test migrations and storage | Pending | — | — |
 | 5 | 2 | Implement the IOQS client and article mirroring | Pending | — | — |
@@ -30,3 +30,8 @@ Track the [approved master plan](master_plan.md). Record completion dates as YYY
 For each divergence or new decision, record the date, step number, what changed, why, and which later steps or specification requirements it affects.
 
 - 2026-12-08, Step 1. The handoff replaces the workstation dependency export with direct runtime dependencies so the same manifest installs on macOS and in Linux containers. The proposed `/health` route checks API liveness. Step 2 will check service startup separately, and Step 3 will enable the `vector` extension through migrations.
+- 2026-12-10, Step 1. The applied handoff uses the updated dependency export and the shared configuration and diagnostics paths recorded in the spec. Settings read `.env` and process variables, and `APP_SHOW_OPENAPI` controls OpenAPI independently of the selected environment. Later configuration and diagnostics should use these shared modules.
+- 2026-12-10, Step 2. The full-suite command in [commands.md](../commands.md) discovers feature-local tests and runs the real-service check in a uniquely named Compose project with disposable volumes and test credentials.
+- 2026-12-10, Step 2. At the user's request, the startup diagnostic fix was applied directly. App construction now logs a searchable title and reports the exception type on failure before re-raising.
+- 2026-12-10, Step 2. The full-suite entry point moved to a dedicated Compose pytest service. It discovers existing feature tests and uses the Docker socket for the disposable integration stack. Later test steps should extend the same suite. See [commands.md](../commands.md).
+- 2026-12-10, Step 2. At the user's request, pytest now runs from the local virtual environment. Integration tests use the base Compose file and a test override to start and remove a separate project without publishing ports. Later integration tests can reuse this setup without a test image or Docker socket mount. See [commands.md](../commands.md).

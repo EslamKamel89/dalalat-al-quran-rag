@@ -1,0 +1,20 @@
+services:
+  api:
+    environment:
+      APP_ENVIRONMENT: development
+      APP_SHOW_OPENAPI: "${APP_SHOW_OPENAPI:-false}"
+      APP_PR_DEBUG: "${APP_PR_DEBUG:-false}"
+    command:
+      - python
+      - -m
+      - uvicorn
+      - src.main:app
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8000"
+      - --reload
+      - --reload-dir
+      - /app/src
+    volumes:
+      - ./src:/app/src:ro

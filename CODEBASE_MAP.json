@@ -7,9 +7,27 @@
     "summary": "Marks the package for shared application utilities.",
     "namespace": "src.core"
   },
-  "src/core/debug.py": {
+  "src/core/config/settings.py": {
+    "summary": "Loads shared runtime settings from the environment and local dotenv file.",
+    "namespace": "src.core.config.settings",
+    "classes": [
+      {
+        "name": "Settings",
+        "bases": ["BaseSettings"]
+      }
+    ],
+    "functions": [
+      {
+        "name": "get_settings",
+        "decorators": ["lru_cache(maxsize=1)"],
+        "parameters": [],
+        "returns": "Settings"
+      }
+    ]
+  },
+  "src/core/diagnostics/debug.py": {
     "summary": "Provides opt-in console diagnostics with caller locations and preserves the logged value.",
-    "namespace": "src.core.debug",
+    "namespace": "src.core.diagnostics.debug",
     "functions": [
       {
         "name": "pr",
@@ -27,6 +45,83 @@
           }
         ],
         "returns": "T"
+      }
+    ]
+  },
+  "src/main.py": {
+    "summary": "Builds the FastAPI app, supplies settings during its lifespan, and registers the health endpoint.",
+    "namespace": "src.main",
+    "classes": [
+      {
+        "name": "AppState",
+        "bases": ["TypedDict"]
+      }
+    ],
+    "functions": [
+      {
+        "name": "lifespan",
+        "async": true,
+        "decorators": ["asynccontextmanager"],
+        "parameters": [
+          {
+            "name": "app",
+            "kind": "positional_or_keyword",
+            "type": "FastAPI"
+          }
+        ],
+        "returns": "AsyncGenerator[AppState]"
+      },
+      {
+        "name": "create_app",
+        "parameters": []
+      }
+    ]
+  },
+  "src/core/tests/config/test_settings.py": {
+    "summary": "Tests settings defaults, environment precedence, and validation.",
+    "namespace": "src.core.tests.config.test_settings",
+    "classes": [
+      {
+        "name": "SettingsTests",
+        "bases": [
+          "unittest.TestCase"
+        ]
+      }
+    ]
+  },
+  "src/core/tests/diagnostics/test_debug.py": {
+    "summary": "Tests diagnostic silence, caller locations, formatting, and terminal color.",
+    "namespace": "src.core.tests.diagnostics.test_debug",
+    "classes": [
+      {
+        "name": "DebugTests",
+        "bases": [
+          "unittest.TestCase"
+        ]
+      }
+    ]
+  },
+  "src/core/tests/runtime/test_app.py": {
+    "summary": "Tests FastAPI import, lifespan, health, and OpenAPI settings.",
+    "namespace": "src.core.tests.runtime.test_app",
+    "classes": [
+      {
+        "name": "RuntimeTests",
+        "bases": [
+          "unittest.TestCase"
+        ]
+      }
+    ]
+  },
+  "src/core/tests/runtime/test_compose.py": {
+    "summary": "Checks both Compose configurations and starts a disposable runtime stack.",
+    "namespace": "src.core.tests.runtime.test_compose",
+    "classes": [
+      {
+        "name": "ComposeTests",
+        "bases": [
+          "unittest.TestCase"
+        ]
       }
     ]
   }
