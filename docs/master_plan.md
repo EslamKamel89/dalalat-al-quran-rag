@@ -25,13 +25,13 @@ Add startup, health route, and settings tests. Verify the local environment can 
 
 ### 3. Implement async persistence and the article schema
 
-**Code handoff order:** async database settings and session lifecycle → article mirror and cleaned document models → chunk and generation models → embedding model registry and vector models → Alembic configuration and revisions → repositories and registry configuration.
+**Code handoff order:** async database settings and session lifecycle → article model with original and cleaned HTML → chunk and generation models → embedding model registry and vector models → Alembic configuration and revisions → repositories and registry configuration.
 
-Use PostgreSQL with the `vector` extension and async SQLModel sessions. Define separate local and upstream article identities, one cleaned document per article, generation tracking, and the `document_chunks`, `embedding_models`, and `chunk_embeddings` relationships and constraints. Choose the PostgreSQL storage and search approach after checking compatibility with the registered OpenAI `text-embedding-3-large` configuration at 3,072 dimensions. Keep that choice testable on the deployed pgvector version.
+Use PostgreSQL with the `vector` extension and async SQLModel sessions. Implement the article, generation, chunk, registry, and embedding schema defined in [erd.dbml](erd.dbml). Use its variable-length `vector` column with per-configuration dimension validation. Verify the search approach for OpenAI `text-embedding-3-large` at 3,072 dimensions on the deployed pgvector version.
 
 ### 4. Test migrations and storage
 
-Add PostgreSQL integration tests for migrations on a fresh database, async sessions, vector insert and search at 3,072 dimensions, and registry and source uniqueness. Verify a chunk can have vectors from two separate model configurations and that a query selects only the intended configuration. Check clean document, chunk generation, and historical metadata relationships.
+Add PostgreSQL integration tests for migrations on a fresh database, async sessions, vector insert and search at 3,072 dimensions, and registry and source uniqueness. Verify a chunk can have vectors of different dimensions from two model configurations and that a query selects only the intended configuration. Check original and cleaned HTML storage, chunk generation, and historical metadata relationships.
 
 ## Phase 2 — IOQS article ingestion
 
@@ -49,7 +49,7 @@ Add HTTP fixture and database tests for paginated responses, repeated or mismatc
 
 **Code handoff order:** HTML cleaning and content classification → readable passage and tokenizer utilities → OpenAI embedding adapter → chunk and generation persistence operations → article indexing service.
 
-Store cleaned full HTML separately, sanitize it for rendering, and preserve readable Arabic passage text and locations. Keep placeholders in the mirror without embeddings. Enforce token limits including prefixes. Use bounded embedding batches. On a qualifying rebuild, persist pending indexing state with the mirror write, remove old chunks before generating replacements, and publish only complete compatible results. Gate writes on current source identity, version, and lifecycle. Keep failed and pending builds retryable independently of the timestamp cutoff.
+Store the full sanitized HTML in `articles.cleaned_html` and preserve readable Arabic passage text and locations. Keep placeholders in the mirror without embeddings. Enforce token limits including prefixes. Use bounded embedding batches. On a qualifying rebuild, persist pending indexing state with the mirror write, clear the old cleaned HTML, remove old chunks before generating replacements, and publish only complete compatible results. Gate writes on current source identity, version, and lifecycle. Keep failed and pending builds retryable independently of the timestamp cutoff.
 
 ### 8. Test cleaning, chunking, and indexing
 

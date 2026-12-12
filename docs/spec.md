@@ -1,6 +1,6 @@
 # Dalalat Al-Quran RAG Project Specification
 
-This document is the authoritative specification for the project. It defines the architecture, rollout, data contracts, operating behavior, and engineering requirements. First-release article behavior is specified separately where it differs from the requirements for later resources. Items listed in [Implementation decisions still open](#implementation-decisions-still-open) have no approved value or design yet.
+This document defines the project architecture, rollout, API contracts, operating behavior, and engineering requirements. [erd.dbml](erd.dbml) is the single source of truth for the database design. First-release article behavior is specified separately where it differs from the requirements for later resources. Items listed in [Implementation decisions still open](#implementation-decisions-still-open) have no approved value or design yet.
 
 | Working on | Read |
 | --- | --- |
@@ -56,22 +56,24 @@ Use the HTTPS endpoint and construct the next request by incrementing the page s
 | Pagination links | The envelope includes `path`, `first_page_url`, `last_page_url`, `next_page_url`, `prev_page_url`, and `links`. Link entries include `url`, `label`, and `active`. |
 | Identity and content | `id` is the upstream article identifier, `name` is the title, and `description` contains the article HTML or a placeholder such as `---`. Samples include long RTL HTML. |
 | Lifecycle and timestamps | Records include `created_at`, `updated_at`, and `deleted_at`. Sample timestamps are UTC with six fractional digits. Preserve their precision. Sample records included null `deleted_at`. |
-| Other mirrored fields | Samples include `lang_id`, `seq`, `series`, `parent`, `created_by`, `enabled`, and `file`. Both enabled and disabled records were observed. |
+| Other observed fields | Samples include `lang_id`, `seq`, `series`, `parent`, `created_by`, `enabled`, and `file`. Both enabled and disabled records were observed. |
 | Citations | Sample records contain no canonical article URL field. Use the implemented internal article route for citations. |
 
 The observed request, sample response, pagination probes, and headers are documented in [Data API observations](data_api_ssot.md). This spec governs application behavior. Stable ordering, rate-limit details, page-size bounds, deletion and restoration semantics, and authoritative inventory coverage have yet to be verified.
 
 ### 3.2 Later resources
 
-Inspect each upstream API before implementing synchronization. Verify stable IDs and namespaces, title or verse references, complete content, source URLs or an internal route, timezone and timestamp precision, whether creation advances `updated_at`, pagination and ordering guarantees, change boundaries, and deletion and restoration behavior. Verify the explanation-provider identity so explanations of the same verse remain distinct. Keep canonical Quran text independent of the verse explanation lifecycle.
+Inspect each IOQS resource endpoint before implementing synchronization. Verify stable IDs within the resource, title or verse references, complete content, source URLs or an internal route, timezone and timestamp precision, whether creation advances `updated_at`, pagination and ordering guarantees, change boundaries, and deletion and restoration behavior. Verify the explanation-provider identity so explanations of the same verse remain distinct. Keep canonical Quran text independent of the verse explanation lifecycle.
 
 ## 4. PostgreSQL data model
 
+The [database ERD](erd.dbml) defines the article milestone's tables, columns, types, enum values, constraints, and relationships. Use it when writing or reviewing SQLModel definitions and Alembic migrations. Extend it as the schema for later milestones is designed.
+
 ### 4.1 Source records
 
-Use source parent tables `articles`, `tags`, and `verse_explanations` as each resource is introduced. Store a local primary key and a separate upstream identity. Within each resource type, enforce uniqueness for the API namespace and stable upstream ID. Use a consistent local primary-key type across the source tables and chunk references.
+Use source parent tables `articles`, `tags`, and `verse_explanations` as each resource is introduced. IOQS is the sole upstream. Store a local primary key and a separate stable upstream identity, unique within its resource table. Use a consistent local primary-key type across the source tables and chunk references.
 
-The local PostgreSQL article mirror is the application's source of truth for article data. Mirror upstream article fields, including the original `description` HTML and lifecycle timestamps. Preserve the original content separately from its cleaned and indexed forms. Attach an internal citation URL through the application route. Keep one full cleaned HTML document per article in separate storage keyed by the local article ID.
+The local PostgreSQL article mirror is the application's source of truth for article data. Mirror upstream article fields, including the original `description` HTML, lifecycle timestamps, and `enabled`. Store `seq`, `series`, and `parent` as upstream series metadata for now. Omit `lang_id` and `file` from the article mirror. Preserve the original HTML in `description` and store the full sanitized HTML for the current version in nullable `articles.cleaned_html`. Attach an internal citation URL through the application route.
 
 Keep source title or name, source timestamps, citation attribution, deletion state, indexing status, and applicable processing metadata on the corresponding source records. Articles also store `last_ingestion_time`. Verse explanations carry the verse reference and explanation-provider identity. Use the content-hash and active-generation fields where the synchronization strategy requires them. See [Synchronization and background processing](#6-synchronization-and-background-processing).
 
@@ -79,7 +81,7 @@ Keep source title or name, source timestamps, citation attribution, deletion sta
 
 | Table | Responsibility and required data |
 | --- | --- |
-| `document_chunks` | Readable passages with a stable chunk ID, `source_type`, local `source_id`, generation ID, chunk index, source version timestamp, chunking version, and section or offsets when available. Keep content-hash metadata where the source synchronization strategy uses it. |
+| `document_chunks` | Readable passages with a stable chunk ID, `source_type`, local `source_id`, generation ID, chunk index, source version timestamp, and section or offsets when available. Keep content-hash metadata where the source synchronization strategy uses it. |
 | `embedding_models` | Registry of embedding configurations, each with provider, model name, dimensions, version, and configuration. Record the query and document input conventions and input-format version as part of the configuration. |
 | `chunk_embeddings` | pgvector values linked to a chunk and a registered model configuration. A chunk can have one vector for each of multiple configurations. Prevent duplicate vectors for the same chunk and configuration. |
 
@@ -89,14 +91,14 @@ Store generation status and expected and persisted chunk counts. Enforce uniquen
 
 ### 4.3 First embedding configuration
 
-Use OpenAI's `text-embedding-3-large` at its default **3,072 dimensions** for Arabic document and query embeddings. Keep the query, stored vectors, and retrieval index compatible with the selected configuration. Verify dimension support, vector type, and query/index compatibility in PostgreSQL before finalizing the migration and retrieval path. [OpenAI embeddings guide](https://developers.openai.com/api/docs/guides/embeddings)
+Use OpenAI's `text-embedding-3-large` at its default **3,072 dimensions** for Arabic document and query embeddings. Store embeddings in the ERD's variable-length `vector` column and validate each vector against the dimensions of its registered configuration. Search only vectors linked to the configuration used for the query. Verify storage and the chosen search strategy in PostgreSQL. [OpenAI embeddings guide](https://developers.openai.com/api/docs/guides/embeddings)
 
-The separate registry and vector table support future model migrations. Backfill embeddings for the new configuration, validate coverage and index compatibility, then switch the active retrieval configuration when it is ready. Model, input-format, and chunking changes require compatible vectors and indexes even when dimensions match. Defer version-driven article rebuilds until after the first release.
+The separate registry and vector table support future model migrations. Backfill embeddings for the new configuration, validate coverage and index compatibility, then switch the active retrieval configuration when it is ready. Model, input-format, and chunking changes require compatible vectors and indexes even when dimensions match. The first release uses one chunking configuration. Defer stored chunking versions and version-driven article rebuilds until after the first release.
 
 ## 5. Content cleaning and chunking
 
 1. Use the article's `description` as the original HTML. Clean it to remove styling and unrelated HTML attributes. Preserve meaningful document structure such as headings and paragraphs and remove executable content and unsafe attributes before serving cleaned HTML.
-2. Keep the full cleaned HTML document separately from the mirrored article record. Derive readable passage text and normalized search input separately. Preserve readable Arabic text for context and citations.
+2. Store the full cleaned HTML in `articles.cleaned_html`. Leave it null until sanitized content for the current version is available. Clear any previous value when saving a qualifying source update, then write the replacement only if the source version is still current. Derive readable passage text and normalized search input separately. Preserve readable Arabic text for context and citations.
 3. Keep empty descriptions and placeholders such as `---` in the mirror. Record that the article has no indexable content and skip embedding it. Reconsider it on a later qualifying update.
 4. Split article bodies, tag descriptions, and verse explanations at paragraph or section boundaries within configurable token limits and overlap. Include title or heading prefixes in the embedding token count when used. Retain the readable passage and its location independently from normalized and prefixed embedding input.
 5. Process changed articles as a whole. Within-source chunk reuse is optional in later implementations. Use bounded embedding batches and concurrency.
@@ -107,7 +109,7 @@ The separate registry and vector table support future model migrations. Backfill
 
 APScheduler enqueues recurring scans, and Dramatiq workers execute them through Redis. Configure broker durability, acknowledgement and redelivery behavior, bounded backoff, and retry limits. PostgreSQL is the recovery authority. Queued work, worker restarts, and retries must be recoverable from durable application state.
 
-Use a PostgreSQL-backed lease to prevent overlapping scans for the same API and resource scope. Recover expired leases after worker failure. Persist job identity and state, page or cursor progress, attempts, failed source IDs, and imported, updated, unchanged, deleted, and failed counts. Keep batches bounded. Design steps to be idempotent under repeated execution or redelivery.
+Use a PostgreSQL-backed lease keyed by resource type to prevent overlapping IOQS scans for that resource. Recover expired leases after worker failure. For articles, persist the next one-based page alongside job state, attempts, failed source IDs, and imported, updated, unchanged, deleted, and failed counts. Later cursor-based resources can extend the ERD when needed. Keep batches bounded. Design steps to be idempotent under repeated execution or redelivery.
 
 Record durable progress only after the corresponding record changes or retryable work are persisted. Repeated delivery must not duplicate source records or expose duplicate chunks. Track scan completeness independently of individual article indexing outcomes so missing IDs can only be reviewed against a successful full scan.
 

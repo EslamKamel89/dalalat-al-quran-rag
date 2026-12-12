@@ -1,0 +1,146 @@
+Project dalalat_al_quran_rag {
+  database_type: 'PostgreSQL'
+  Note: 'Source of truth for the database schema. Runtime behavior is specified in spec.md. The table notes use the observed IOQS article 50 from data_api_ssot.md. Local IDs, job IDs, and build counts are illustrative.'
+}
+
+Enum source_type {
+  article
+  tag [note: 'Later resource milestone']
+  verse_explanation [note: 'Later resource milestone']
+}
+
+Enum article_indexing_status {
+  pending [note: 'Indexing work is due']
+  indexing [note: 'A worker is building a generation']
+  indexed [note: 'A complete generation is active']
+  skipped [note: 'The article has no indexable content or is deleted']
+  failed [note: 'Indexing failed. Retry eligibility depends on the retry limit.']
+}
+
+Enum document_generation_status {
+  building
+  complete [note: 'Required chunks and embeddings are present']
+  failed
+  retired [note: 'Superseded or withdrawn from retrieval']
+}
+
+Enum ingestion_job_status {
+  queued [note: 'Waiting for a worker, including a scheduled retry']
+  running
+  completed [note: 'Job finished. Inventory completeness is tracked separately.']
+  failed [note: 'Job ended in failure after applicable retries']
+}
+
+Table articles {
+  Note: 'Local IOQS article mirror and source of the full article citation page. In the recorded page-2 sample, IOQS article 50 contains RTL HTML and enabled is 0. A scan could assign local ID 7, store the raw HTML in description, and save its sanitized version in cleaned_html. The enabled flag alone does not exclude the article. Retrieval requires a live article with a complete active generation.'
+
+  id bigint [pk, increment, note: 'Local article ID used by source references and citation routes']
+  upstream_id text [not null, unique, note: 'Stable article ID from IOQS. Unique in the local article mirror.']
+  name text [not null, note: 'Article title mirrored from IOQS and used for citation attribution']
+  description text [note: 'Original description returned by IOQS, including HTML or placeholder content']
+  cleaned_html text [note: 'Sanitized HTML for the current article version. Null until available and cleared on a qualifying update.']
+  created_at timestamptz [note: 'Creation timestamp reported by IOQS']
+  updated_at timestamptz [note: 'Last update timestamp reported by IOQS. Compared with last_ingestion_time to determine whether a live article needs refreshing.']
+  deleted_at timestamptz [note: 'Deletion timestamp from IOQS. A non-null value excludes the article from retrieval.']
+  last_ingestion_time timestamptz [not null, note: 'Local timestamp of the last qualifying mirror insert or update. Used as the cutoff for later upstream updates.']
+
+  seq integer [note: 'Sequence value mirrored from IOQS for series-based articles']
+  series jsonb [note: 'Series metadata mirrored from IOQS']
+  parent jsonb [note: 'Parent metadata mirrored from IOQS for series-based articles']
+  created_by jsonb [note: 'Creator metadata mirrored from IOQS']
+  enabled boolean [note: 'Publication flag mirrored from IOQS. Retrieval eligibility uses deleted_at.']
+
+  indexing_status article_indexing_status [not null, note: 'Article-level indexing state. Used to find pending or failed work independently of upstream changes.']
+  active_generation_id bigint [ref: > document_generations.id, note: 'Complete generation currently selected for retrieval. It must belong to this article. Null when no generation is active.']
+}
+
+Table document_generations {
+  Note: 'Tracks one attempt to produce a searchable set of passages for a source version. For example, generation 42 builds 12 chunks for local article 7. If a worker stops after saving 8, the build stays incomplete. Once all 12 chunks and their required embeddings are verified, the worker can activate generation 42 if the article version is still current. The generation record can remain after its chunk bodies are removed to support historical citation status.'
+
+  id bigint [pk, increment, note: 'Local ID for one build of searchable chunks']
+  source_type source_type [not null, note: 'Type of source record used for this build. The first release uses article.']
+  source_id bigint [not null, note: 'Local parent ID resolved through source_type. Ingestion validates that the parent exists.']
+  source_version_at timestamptz [note: 'Snapshot of the upstream update timestamp used for this build. Used to detect stale work.']
+  status document_generation_status [not null, note: 'Lifecycle state of this build. Only a complete generation can become active.']
+  expected_chunk_count integer [not null, note: 'Number of chunks the splitter produced for this build']
+  persisted_chunk_count integer [not null, note: 'Number of chunks successfully persisted for this build. Required embeddings are verified separately.']
+  created_at timestamptz [not null, note: 'Local timestamp when this generation record was created']
+  completed_at timestamptz [note: 'Local timestamp when chunk and embedding completeness was verified. Null until the build completes.']
+
+  indexes {
+    (source_type, source_id)
+  }
+}
+
+Table document_chunks {
+  Note: 'Stores the readable passages returned by FastAPI and MCP and used on chunk citation pages. For example, chunk 301 can be the first passage from generation 42, with its paragraph in content and its heading in section. Search returns the passage and its citation metadata. The chunk ID lets the citation route address that specific passage.'
+
+  id bigint [pk, increment, note: 'Stable local passage ID used for direct chunk citations']
+  generation_id bigint [not null, ref: > document_generations.id, note: 'Generation that produced this chunk']
+  source_type source_type [not null, note: 'Type of parent source. Must match the generation source type.']
+  source_id bigint [not null, note: 'Local parent ID. Must match the generation source.']
+  chunk_index integer [not null, note: 'Ordinal position of this chunk within its generation']
+  source_version_at timestamptz [note: 'Snapshot of the upstream update timestamp of the source text used for this chunk']
+  content text [not null, note: 'Readable passage text returned by retrieval and displayed in citations']
+  section text [note: 'Optional heading or section label for the passage. Null when unavailable.']
+  start_offset integer [note: 'Optional starting position in the cleaned source text. The coordinate convention is pending the chunking implementation.']
+  end_offset integer [note: 'Optional ending position in the cleaned source text. The coordinate convention is pending the chunking implementation.']
+
+  indexes {
+    (source_type, source_id, generation_id, chunk_index) [unique]
+  }
+}
+
+Table embedding_models {
+  Note: 'Registers the configurations used to embed passages and queries. For example, registry row 1 can describe OpenAI text-embedding-3-large at 3072 dimensions with its input format. Retrieval embeds the question using the selected configuration and searches vectors linked to that row. A later provider receives its own configuration so it can be backfilled independently.'
+
+  id bigint [pk, increment, note: 'Local ID for one embedding configuration, used to select compatible vectors']
+  provider text [not null, note: 'Identifier of the embedding provider']
+  model_name text [not null, note: 'Provider model identifier used to generate vectors']
+  dimensions integer [not null, note: 'Expected vector length for this configuration. The first configuration uses 3072.']
+  version text [not null, note: 'Version identifier for the registered model configuration']
+  configuration jsonb [not null, note: 'Options that affect embedding compatibility, including query and document input conventions and input-format version']
+
+  indexes {
+    (provider, model_name, dimensions, version, configuration) [unique]
+  }
+}
+
+Table chunk_embeddings {
+  Note: 'Stores one search vector per chunk and embedding configuration. For example, the row keyed by chunk 301 and configuration 1 holds the 3072-dimensional vector for that passage. A backfill for configuration 2 can add a second row for chunk 301. While configuration 1 is active, retrieval compares the query vector only against vectors for configuration 1.'
+
+  chunk_id bigint [not null, ref: > document_chunks.id, note: 'Chunk whose text produced this vector. Part of the composite primary key.']
+  embedding_model_id bigint [not null, ref: > embedding_models.id, note: 'Embedding configuration used to produce this vector. Part of the composite primary key and the retrieval filter.']
+  embedding vector [not null, note: 'Variable-length pgvector value. Validate its actual length against the referenced configuration before storing it.']
+
+  indexes {
+    (chunk_id, embedding_model_id) [pk]
+  }
+}
+
+Table ingestion_jobs {
+  Note: 'Tracks a durable IOQS scan from the local manual trigger through completion or retry. For example, job 12 commits page 1 and saves next_page as 2. If its worker crashes before committing page 2, recovery can resume from page 2. A successful full scan can set inventory_complete while individual article failures still remain for retry or review.'
+
+  id bigint [pk, increment, note: 'Local ID for one durable scan job across retries']
+  source_type source_type [not null, note: 'Resource scanned by this job. The first release uses article.']
+  status ingestion_job_status [not null, note: 'Job execution state. Inventory completeness is tracked independently.']
+  next_page integer [note: 'One-based IOQS page to fetch next. Advance only after saving the current page results or durable retry work.']
+  inventory_complete boolean [not null, default: false, note: 'Whether the full inventory was scanned successfully. Missing IDs can be reviewed for deletion only after a complete scan.']
+  attempts integer [not null, default: 0, note: 'Number of job execution attempts, used to enforce the retry limit.']
+  failed_source_ids jsonb [note: 'Upstream source IDs that still need retry or review.']
+  imported_count integer [not null, default: 0, note: 'Count of source records first inserted into the local mirror']
+  updated_count integer [not null, default: 0, note: 'Count of existing source records refreshed after a qualifying upstream update']
+  unchanged_count integer [not null, default: 0, note: 'Count of existing source records observed without a qualifying change']
+  deleted_count integer [not null, default: 0, note: 'Count of source records deleted through an upstream soft deletion or a manually confirmed hard deletion']
+  failed_count integer [not null, default: 0, note: 'Count of source records that failed processing in this job']
+  created_at timestamptz [not null, note: 'Local timestamp when the job was created']
+  finished_at timestamptz [note: 'Local timestamp when the job reached a terminal state. Null while work or retries remain.']
+}
+
+Table ingestion_leases {
+  Note: 'Coordinates workers so only one scan per resource type can run at a time. For example, job 12 acquires the article lease before scanning. A second job cannot acquire that lease while it remains valid. If job 12 stops renewing it, recovery can claim the expired lease atomically. A worker that loses the lease must stop writing scan progress.'
+
+  source_type source_type [pk, note: 'Resource covered by this lease. The primary key limits it to one lease per resource type.']
+  owner_job_id bigint [not null, ref: > ingestion_jobs.id, note: 'Job holding the lease for this resource. It must match the resource type.']
+  expires_at timestamptz [not null, note: 'Lease expiry timestamp. The owner renews it while running, and recovery can claim an expired lease atomically.']
+}
