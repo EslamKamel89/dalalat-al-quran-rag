@@ -1,6 +1,7 @@
 from functools import lru_cache
 from typing import Literal
 
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -18,8 +19,15 @@ class Settings(BaseSettings):
     environment: Literal["development", "production"] = "development"
     show_openapi: bool = False
     pr_debug: bool = False
+    postgres_host: str = Field("localhost", validation_alias="POSTGRES_HOST")
+    postgres_port: int = Field(5432, ge=1, le=65535, validation_alias="POSTGRES_PORT")
+    postgres_db: str = Field("dalalat", validation_alias="POSTGRES_DB")
+    postgres_user: str = Field("dalalat", validation_alias="POSTGRES_USER")
+    postgres_password: SecretStr | None = Field(
+        None, validation_alias="POSTGRES_PASSWORD"
+    )
 
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
-    return Settings()
+    return Settings()  # type: ignore

@@ -60,7 +60,7 @@ Use the HTTPS route and increment the page in the path. The returned `next_page_
 
 ### Ingestion implications
 
-- `id` is the observed external article identifier, `name` is the title, and `description` contains either HTML or a placeholder in the sample. Convert HTML to readable text while preserving meaningful headings and paragraphs. Confirm content completeness and placeholder handling before embedding.
+- `id` is the external article identifier and appears as a JSON integer in the sample. `name` is the title, and `description` contains either HTML or a placeholder. Convert HTML to readable text while preserving meaningful headings and paragraphs. Confirm content completeness and placeholder handling before embedding.
 - The endpoint includes records with `enabled` equal to both `0` and `1`. Its upstream publication semantics remain unverified. The first release mirrors the flag and uses `deleted_at` for deletion eligibility. The exact semantics of `seq`, `series`, `parent`, `lang_id`, and the non-null forms of `created_by` and `file` remain unverified.
 - Sample timestamps use UTC with six fractional digits. All sampled `deleted_at` values were null. Stable ID guarantees, ordering across crawls, incremental filters or change feeds, deletion and restoration behavior, and authoritative inventory coverage are unverified.
 - The sampled article records contained no canonical URL field. The paginator links address API pages. A verified public URL pattern or an implemented internal source route is needed for article citations.

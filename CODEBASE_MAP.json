@@ -48,6 +48,20 @@
       }
     ]
   },
+  "src/retrieval/models/embeddings.py": {
+    "summary": "Defines the embedding model registry and variable-length chunk vectors.",
+    "namespace": "src.retrieval.models.embeddings",
+    "classes": [
+      {
+        "name": "EmbeddingModel",
+        "bases": ["SQLModel"]
+      },
+      {
+        "name": "ChunkEmbedding",
+        "bases": ["SQLModel"]
+      }
+    ]
+  },
   "src/main.py": {
     "summary": "Builds the FastAPI app, supplies settings during its lifespan, and registers the health endpoint.",
     "namespace": "src.main",
@@ -122,6 +136,253 @@
         "bases": [
           "unittest.TestCase"
         ]
+      }
+    ]
+  },
+  "src/core/persistence/database.py": {
+    "summary": "Builds PostgreSQL URLs, async engines, and SQLModel session factories.",
+    "namespace": "src.core.persistence.database",
+    "functions": [
+      {
+        "name": "database_url",
+        "parameters": [
+          {
+            "name": "settings",
+            "kind": "positional_or_keyword",
+            "type": "Settings"
+          }
+        ],
+        "returns": "URL"
+      },
+      {
+        "name": "create_database_engine",
+        "parameters": [
+          {
+            "name": "settings",
+            "kind": "positional_or_keyword",
+            "type": "Settings"
+          }
+        ],
+        "returns": "AsyncEngine"
+      },
+      {
+        "name": "create_session_factory",
+        "parameters": [
+          {
+            "name": "engine",
+            "kind": "positional_or_keyword",
+            "type": "AsyncEngine"
+          }
+        ],
+        "returns": "async_sessionmaker[AsyncSession]"
+      }
+    ]
+  },
+  "src/articles/models/storage.py": {
+    "summary": "Defines the article mirror, generation and chunk tables, and their lifecycle enums.",
+    "namespace": "src.articles.models.storage",
+    "classes": [
+      {
+        "name": "SourceType",
+        "bases": [
+          "StrEnum"
+        ]
+      },
+      {
+        "name": "ArticleIndexingStatus",
+        "bases": [
+          "StrEnum"
+        ]
+      },
+      {
+        "name": "DocumentGenerationStatus",
+        "bases": [
+          "StrEnum"
+        ]
+      },
+      {
+        "name": "Article",
+        "bases": [
+          "SQLModel"
+        ]
+      },
+      {
+        "name": "DocumentGeneration",
+        "bases": [
+          "SQLModel"
+        ]
+      },
+      {
+        "name": "DocumentChunk",
+        "bases": [
+          "SQLModel"
+        ]
+      }
+    ]
+  },
+  "src/articles/repositories/storage.py": {
+    "summary": "Reads mirrored articles and ordered chunks from their matching generation.",
+    "namespace": "src.articles.repositories.storage",
+    "functions": [
+      {
+        "name": "get_article_by_upstream_id",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session",
+            "kind": "positional_or_keyword",
+            "type": "AsyncSession"
+          },
+          {
+            "name": "upstream_id",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          }
+        ],
+        "returns": "Article | None"
+      },
+      {
+        "name": "get_generation_chunks",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session",
+            "kind": "positional_or_keyword",
+            "type": "AsyncSession"
+          },
+          {
+            "name": "generation_id",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          }
+        ],
+        "returns": "list[DocumentChunk]"
+      }
+    ]
+  },
+  "src/retrieval/repositories/embeddings.py": {
+    "summary": "Validates and stores vectors and searches a single registry configuration.",
+    "namespace": "src.retrieval.repositories.embeddings",
+    "functions": [
+      {
+        "name": "validate_vector",
+        "parameters": [
+          {
+            "name": "values",
+            "kind": "positional_or_keyword",
+            "type": "Sequence[float]"
+          },
+          {
+            "name": "dimensions",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          }
+        ],
+        "returns": "list[float]"
+      },
+      {
+        "name": "add_chunk_embedding",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session",
+            "kind": "positional_or_keyword",
+            "type": "AsyncSession"
+          },
+          {
+            "name": "chunk_id",
+            "kind": "keyword_only",
+            "type": "int"
+          },
+          {
+            "name": "embedding_model_id",
+            "kind": "keyword_only",
+            "type": "int"
+          },
+          {
+            "name": "values",
+            "kind": "keyword_only",
+            "type": "Sequence[float]"
+          }
+        ],
+        "returns": "ChunkEmbedding"
+      },
+      {
+        "name": "find_nearest_embeddings",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session",
+            "kind": "positional_or_keyword",
+            "type": "AsyncSession"
+          },
+          {
+            "name": "embedding_model_id",
+            "kind": "keyword_only",
+            "type": "int"
+          },
+          {
+            "name": "query",
+            "kind": "keyword_only",
+            "type": "Sequence[float]"
+          },
+          {
+            "name": "limit",
+            "kind": "keyword_only",
+            "type": "int"
+          }
+        ],
+        "returns": "list[tuple[int, float]]"
+      }
+    ]
+  },
+  "src/core/tests/persistence/postgres.py": {
+    "summary": "Starts disposable PostgreSQL and verifies the extension and schema migrations.",
+    "namespace": "src.core.tests.persistence.postgres",
+    "functions": [
+      {
+        "name": "postgres_settings",
+        "decorators": [
+          "pytest.fixture(scope='session')"
+        ],
+        "parameters": [
+          {
+            "name": "tmp_path_factory",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      }
+    ]
+  },
+  "src/articles/tests/storage/test_article_storage.py": {
+    "summary": "Verifies article round trips, source uniqueness, and generation history.",
+    "namespace": "src.articles.tests.storage.test_article_storage",
+    "functions": [
+      {
+        "name": "test_article_round_trip_and_generation_history",
+        "parameters": [
+          {
+            "name": "postgres_settings",
+            "kind": "positional_or_keyword"
+          }
+        ],
+        "returns": "None"
+      }
+    ]
+  },
+  "src/retrieval/tests/storage/test_embedding_storage.py": {
+    "summary": "Verifies registry uniqueness and exact search across different vector dimensions.",
+    "namespace": "src.retrieval.tests.storage.test_embedding_storage",
+    "functions": [
+      {
+        "name": "test_registry_uniqueness_and_mixed_dimension_search",
+        "parameters": [
+          {
+            "name": "postgres_settings",
+            "kind": "positional_or_keyword"
+          }
+        ],
+        "returns": "None"
       }
     ]
   }

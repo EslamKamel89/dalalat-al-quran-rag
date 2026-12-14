@@ -20,7 +20,47 @@ With Docker running, execute:
 .venv/bin/python -m pytest
 ```
 
-Pytest starts the API, PostgreSQL, and Redis using `compose.yaml` and
-`compose.test.yaml` under a unique Compose project name. The test stack has
-no published ports and uses disposable credentials and volumes. The suite
-removes the stack and its volumes when the integration check finishes.
+Pytest uses disposable credentials and volumes in uniquely named Compose
+projects. The runtime check starts the API, PostgreSQL, and Redis without
+publishing ports. The storage checks start a separate PostgreSQL instance
+with a Docker-assigned port bound to loopback so the local Alembic and
+SQLModel sessions can connect. The suite removes each project and its volumes.
+
+## Create the empty migration
+
+```bash
+.venv/bin/python -m alembic revision -m "message"
+```
+
+## db_migrate
+
+```bash
+db_migrate() {
+    docker compose  -f compose.yaml -f compose.dev.yaml \
+        run --rm --no-deps \
+        -v "$PWD/migrations:/app/migrations" \
+        api python -m alembic "$@"
+}
+```
+
+## auto generate the migrations
+
+```bash
+docker compose  -f compose.yaml -f compose.dev.yaml up --build -d --wait
+
+db_migrate upgrade head
+db_migrate revision --autogenerate -m "create article and embedding tables"
+```
+
+## to upgrade head
+
+```bash
+db_migrate upgrade head
+```
+
+## check recorded revision and schema drift
+
+```bash
+db_migrate current
+db_migrate check
+```

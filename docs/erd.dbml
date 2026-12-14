@@ -35,7 +35,7 @@ Table articles {
   Note: 'Local IOQS article mirror and source of the full article citation page. In the recorded page-2 sample, IOQS article 50 contains RTL HTML and enabled is 0. A scan could assign local ID 7, store the raw HTML in description, and save its sanitized version in cleaned_html. The enabled flag alone does not exclude the article. Retrieval requires a live article with a complete active generation.'
 
   id bigint [pk, increment, note: 'Local article ID used by source references and citation routes']
-  upstream_id text [not null, unique, note: 'Stable article ID from IOQS. Unique in the local article mirror.']
+  upstream_id bigint [not null, unique, note: 'Integer article ID from IOQS. Unique in the local article mirror.']
   name text [not null, note: 'Article title mirrored from IOQS and used for citation attribution']
   description text [note: 'Original description returned by IOQS, including HTML or placeholder content']
   cleaned_html text [note: 'Sanitized HTML for the current article version. Null until available and cleared on a qualifying update.']
@@ -45,9 +45,8 @@ Table articles {
   last_ingestion_time timestamptz [not null, note: 'Local timestamp of the last qualifying mirror insert or update. Used as the cutoff for later upstream updates.']
 
   seq integer [note: 'Sequence value mirrored from IOQS for series-based articles']
-  series jsonb [note: 'Series metadata mirrored from IOQS']
-  parent jsonb [note: 'Parent metadata mirrored from IOQS for series-based articles']
-  created_by jsonb [note: 'Creator metadata mirrored from IOQS']
+  series integer [note: 'Series value mirrored from IOQS']
+  parent integer [note: 'Parent value mirrored from IOQS for series-based articles']
   enabled boolean [note: 'Publication flag mirrored from IOQS. Retrieval eligibility uses deleted_at.']
 
   indexing_status article_indexing_status [not null, note: 'Article-level indexing state. Used to find pending or failed work independently of upstream changes.']

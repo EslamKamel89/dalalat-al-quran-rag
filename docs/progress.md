@@ -6,8 +6,8 @@ Track the [approved master plan](master_plan.md). Record completion dates as YYY
 | ---: | ---: | --- | --- | --- | --- |
 | 1 | 1 | Implement the project runtime | Complete | 2026-12-10 | Manual runtime handoff applied and inspected. |
 | 2 | 1 | Test the project runtime | Complete | 2026-12-10 | All 13 tests passed on the existing Python 3.12 virtual environment and a fresh Python 3.13 virtual environment, including both Compose configurations, disposable stack startup, and startup diagnostics. |
-| 3 | 1 | Implement async persistence and the article schema | Pending | — | — |
-| 4 | 1 | Test migrations and storage | Pending | — | — |
+| 3 | 1 | Implement async persistence and the article schema | Complete | 2026-12-14 | Manual handoff verified, including the separate vector extension revision and generated article schema revision. |
+| 4 | 1 | Test migrations and storage | Complete | 2026-12-14 | All 15 tests passed. Fresh PostgreSQL migrations had no Alembic drift. Verified async storage, identity and registry uniqueness, generation history, and exact search across 3,072- and 3-dimensional configurations. |
 | 5 | 2 | Implement the IOQS client and article mirroring | Pending | — | — |
 | 6 | 2 | Test the IOQS client and mirroring | Pending | — | — |
 | 7 | 2 | Implement cleaning, chunking, and indexing | Pending | — | — |
@@ -28,6 +28,11 @@ Track the [approved master plan](master_plan.md). Record completion dates as YYY
 ## Notes
 
 For each divergence or new decision, record the date, step number, what changed, why, and which later steps or specification requirements it affects.
+
+- 2026-12-14, Steps 3 and 4. The applied ERD and migration use nullable integer columns for `series` and `parent` and omit `created_by`. The mirror stores the selected numeric series fields. Step 5 should follow these types and omit the creator field.
+- 2026-12-14, Step 4. The standalone PostgreSQL test project uses an ephemeral loopback port to run the local async Alembic and SQLModel paths. The same full-suite command manages startup and teardown. Exact L2 search passed with mixed vector dimensions, and SQLModel issued two deprecation warnings for `AsyncSession.execute()` in the vector repository.
+
+- 2026-12-13, Step 3 schema decision. Store `articles.upstream_id` as PostgreSQL `bigint` to preserve the integer ID returned by IOQS. This applies to the Step 3 model and migration, Step 4 storage tests, and Step 5 mirroring.
 
 - 2026-12-12, Step 3 schema decision. Articles come exclusively from IOQS, so `upstream_id` is unique by itself. Omit `lang_id` and `file` from the mirror. Preserve `seq`, `series`, and `parent` as series metadata and retain `enabled` as supplied by IOQS. These choices apply to the Step 3 model and migration, Step 4 storage tests, and Step 5 IOQS mirroring.
 

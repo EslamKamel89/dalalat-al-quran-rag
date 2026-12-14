@@ -54,7 +54,7 @@ Use the HTTPS endpoint and construct the next request by incrementing the page s
 | --- | --- |
 | Listing | `data` contains article records. `current_page`, `last_page`, `from`, `to`, `total`, and `per_page` describe pagination. A sample returned `per_page` as the string `"1"`. |
 | Pagination links | The envelope includes `path`, `first_page_url`, `last_page_url`, `next_page_url`, `prev_page_url`, and `links`. Link entries include `url`, `label`, and `active`. |
-| Identity and content | `id` is the upstream article identifier, `name` is the title, and `description` contains the article HTML or a placeholder such as `---`. Samples include long RTL HTML. |
+| Identity and content | `id` is the integer upstream article identifier, `name` is the title, and `description` contains the article HTML or a placeholder such as `---`. Samples include long RTL HTML. |
 | Lifecycle and timestamps | Records include `created_at`, `updated_at`, and `deleted_at`. Sample timestamps are UTC with six fractional digits. Preserve their precision. Sample records included null `deleted_at`. |
 | Other observed fields | Samples include `lang_id`, `seq`, `series`, `parent`, `created_by`, `enabled`, and `file`. Both enabled and disabled records were observed. |
 | Citations | Sample records contain no canonical article URL field. Use the implemented internal article route for citations. |
@@ -73,7 +73,7 @@ The [database ERD](erd.dbml) defines the article milestone's tables, columns, ty
 
 Use source parent tables `articles`, `tags`, and `verse_explanations` as each resource is introduced. IOQS is the sole upstream. Store a local primary key and a separate stable upstream identity, unique within its resource table. Use a consistent local primary-key type across the source tables and chunk references.
 
-The local PostgreSQL article mirror is the application's source of truth for article data. Mirror upstream article fields, including the original `description` HTML, lifecycle timestamps, and `enabled`. Store `seq`, `series`, and `parent` as upstream series metadata for now. Omit `lang_id` and `file` from the article mirror. Preserve the original HTML in `description` and store the full sanitized HTML for the current version in nullable `articles.cleaned_html`. Attach an internal citation URL through the application route.
+The local PostgreSQL article mirror is the application's source of truth for article data. Store the integer IOQS article `id` as `articles.upstream_id` (`bigint`). Mirror upstream article fields, including the original `description` HTML, lifecycle timestamps, and `enabled`. Store `seq`, `series`, and `parent` as upstream series metadata for now. Omit `lang_id` and `file` from the article mirror. Preserve the original HTML in `description` and store the full sanitized HTML for the current version in nullable `articles.cleaned_html`. Attach an internal citation URL through the application route.
 
 Keep source title or name, source timestamps, citation attribution, deletion state, indexing status, and applicable processing metadata on the corresponding source records. Articles also store `last_ingestion_time`. Verse explanations carry the verse reference and explanation-provider identity. Use the content-hash and active-generation fields where the synchronization strategy requires them. See [Synchronization and background processing](#6-synchronization-and-background-processing).
 
