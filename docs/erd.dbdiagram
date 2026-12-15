@@ -48,6 +48,12 @@
         "schemaName": "public",
         "x": 545.162109375,
         "y": 12
+      },
+      {
+        "name": "ingestion_job_items",
+        "schemaName": "public",
+        "x": 1150,
+        "y": 12
       }
     ],
     "tableGroupCollapseStates": [],
@@ -124,6 +130,21 @@
           "owner_job_id"
         ],
         "secondTableName": "ingestion_leases",
+        "secondSchemaName": "public",
+        "secondRelation": "*",
+        "checkPoints": []
+      },
+      {
+        "firstFieldNames": [
+          "id"
+        ],
+        "firstTableName": "ingestion_jobs",
+        "firstSchemaName": "public",
+        "firstRelation": "1",
+        "secondFieldNames": [
+          "job_id"
+        ],
+        "secondTableName": "ingestion_job_items",
         "secondSchemaName": "public",
         "secondRelation": "*",
         "checkPoints": []

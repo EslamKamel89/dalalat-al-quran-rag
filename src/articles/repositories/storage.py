@@ -1,7 +1,26 @@
+from dataclasses import dataclass
+from datetime import datetime
+
+from sqlalchemy import BigInteger, cast, delete, func, update
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from src.articles.models.storage import Article, DocumentChunk, DocumentGeneration
+from src.articles.models.storage import (
+    Article,
+    DocumentChunk,
+    DocumentGeneration,
+    DocumentGenerationStatus,
+    SourceType,
+)
+from src.retrieval.models.embeddings import ChunkEmbedding
+
+
+@dataclass(frozen=True, slots=True)
+class ArticleSnapshot:
+    article_id: int
+    title: str
+    last_ingestion_time: datetime
+    deleted_at: datetime | None
 
 
 async def get_article_by_upstream_id(
@@ -28,3 +47,110 @@ async def get_generation_chunks(
         .order_by(col(DocumentChunk.chunk_index))
     )
     return list((await session.exec(stmt)).all())
+
+
+async def lock_article_identity(
+    session: AsyncSession,
+    upstream_id: int,
+) -> None:
+    # SELECT pg_advisory_xact_lock(:upstream_id);
+    statement = select(func.pg_advisory_xact_lock(cast(upstream_id, BigInteger)))
+
+    await session.exec(statement)
+
+
+async def get_article_for_update(
+    session: AsyncSession,
+    upstream_id: int,
+) -> Article | None:
+    statement = (
+        select(Article)
+        .where(col(Article.upstream_id) == upstream_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+
+    return (await session.exec(statement)).one_or_none()
+
+
+async def get_article_inventory(
+    session: AsyncSession,
+) -> dict[int, ArticleSnapshot]:
+    statement = select(
+        col(Article.upstream_id),
+        col(Article.id),
+        col(Article.name),
+        col(Article.last_ingestion_time),
+        col(Article.deleted_at),
+    )
+
+    rows = (await session.exec(statement)).all()
+
+    inventory: dict[int, ArticleSnapshot] = {}
+
+    for upstream_id, article_id, title, ingestion_time, deleted_at in rows:
+        if article_id is None:
+            raise RuntimeError("Persisted article has no local ID")
+
+        inventory[upstream_id] = ArticleSnapshot(
+            article_id=article_id,
+            title=title,
+            last_ingestion_time=ingestion_time,
+            deleted_at=deleted_at,
+        )
+
+    return inventory
+
+
+async def retire_article_chunks(
+    session: AsyncSession,
+    article: Article,
+) -> None:
+    if article.id is None:
+        raise ValueError("Article must have a persisted local ID")
+
+    article.active_generation_id = None
+    article.cleaned_html = None
+    await session.flush()
+
+    """
+    DELETE FROM chunk_embeddings
+    WHERE chunk_id IN (
+        SELECT id
+        FROM document_chunks
+        WHERE source_type = 'article'
+        AND source_id = 7
+    );
+    """
+    chunk_ids = select(col(DocumentChunk.id)).where(
+        col(DocumentChunk.source_type) == SourceType.ARTICLE,
+        col(DocumentChunk.source_id) == article.id,
+    )
+    await session.exec(
+        delete(ChunkEmbedding)
+        .where(col(ChunkEmbedding.chunk_id).in_(chunk_ids))
+        .execution_options(synchronize_session=False)
+    )
+    await session.exec(
+        delete(DocumentChunk)
+        .where(
+            col(DocumentChunk.source_type) == SourceType.ARTICLE,
+            col(DocumentChunk.source_id) == article.id,
+        )
+        .execution_options(synchronize_session=False)
+    )
+    await session.exec(
+        update(DocumentGeneration)
+        .where(
+            col(DocumentGeneration.source_type) == SourceType.ARTICLE,
+            col(DocumentGeneration.source_id) == article.id,
+            col(DocumentGeneration.status).in_(
+                (
+                    DocumentGenerationStatus.BUILDING,
+                    DocumentGenerationStatus.COMPLETE,
+                )
+            ),
+        )
+        .values(status=DocumentGenerationStatus.RETIRED)
+        .execution_options(synchronize_session=False)
+    )

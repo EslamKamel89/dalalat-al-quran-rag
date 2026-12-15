@@ -118,28 +118,57 @@ Table chunk_embeddings {
 }
 
 Table ingestion_jobs {
-  Note: 'Tracks a durable IOQS scan from the local manual trigger through completion or retry. For example, job 12 commits page 1 and saves next_page as 2. If its worker crashes before committing page 2, recovery can resume from page 2. A successful full scan can set inventory_complete while individual article failures still remain for retry or review.'
+  Note: 'Step 5. Tracks one IOQS scan. Derive counts and failed IDs from its items. For example, job 12 commits page 1 and saves next_page as 2. If its worker crashes before committing page 2, recovery can resume from page 2. A successful full scan can set inventory_complete while individual article failures still remain for retry or review.'
 
   id bigint [pk, increment, note: 'Local ID for one durable scan job across retries']
-  source_type source_type [not null, note: 'Resource scanned by this job. The first release uses article.']
+  source_type source_type [not null, note: 'Primary resource for the job. Step 5 uses article. Each item identifies its own resource.']
   status ingestion_job_status [not null, note: 'Job execution state. Inventory completeness is tracked independently.']
-  next_page integer [note: 'One-based IOQS page to fetch next. Advance only after saving the current page results or durable retry work.']
+  next_page integer [not null, default: 1, note: 'First uncommitted page. Committed pages equal next_page minus one.']
+  page_size integer [not null, note: 'IOQS limit for this scan']
+  expected_total integer [note: 'Original total captured with the first committed page']
+  started_at timestamptz [note: 'First execution start. Null while queued.']
   inventory_complete boolean [not null, default: false, note: 'Whether the full inventory was scanned successfully. Missing IDs can be reviewed for deletion only after a complete scan.']
   attempts integer [not null, default: 0, note: 'Number of job execution attempts, used to enforce the retry limit.']
-  failed_source_ids jsonb [note: 'Upstream source IDs that still need retry or review.']
-  imported_count integer [not null, default: 0, note: 'Count of source records first inserted into the local mirror']
-  updated_count integer [not null, default: 0, note: 'Count of existing source records refreshed after a qualifying upstream update']
-  unchanged_count integer [not null, default: 0, note: 'Count of existing source records observed without a qualifying change']
-  deleted_count integer [not null, default: 0, note: 'Count of source records deleted through an upstream soft deletion or a manually confirmed hard deletion']
-  failed_count integer [not null, default: 0, note: 'Count of source records that failed processing in this job']
   created_at timestamptz [not null, note: 'Local timestamp when the job was created']
   finished_at timestamptz [note: 'Local timestamp when the job reached a terminal state. Null while work or retries remain.']
+}
+
+Enum mirror_action {
+  insert
+  update
+  unchanged
+  soft_delete
+  stale
+  restore
+}
+
+Table ingestion_job_items {
+  Note: 'Step 5. One historical snapshot per job, resource type and upstream ID. Preserve committed titles and actions on replay. Report queries read this table independently of the current article mirror.'
+
+  job_id bigint [not null, ref: > ingestion_jobs.id]
+  source_type source_type [not null, note: 'Concrete resource for this item. Different resource types may share an upstream ID in one job.']
+  upstream_id bigint [not null, note: 'IOQS identity within this resource type at scan time']
+  source_id bigint [note: 'Historical local ID within the item source type, without a foreign key. Nullable for a failure before insertion.']
+  title text [not null, note: 'Observed IOQS title or local inventory title for a missing article']
+  action mirror_action [note: 'Committed mirror action. Missing and failed-before-write entries have no action.']
+  snapshot_ingested_at timestamptz [note: 'Local ingestion timestamp required for missing candidate revalidation']
+  snapshot_deleted_at timestamptz [note: 'Local deletion state at inventory capture']
+  is_missing boolean [not null, default: false, note: 'Recorded only after complete inventory validation']
+  failed boolean [not null, default: false, note: 'Unresolved article failure. An indexing failure retains the mirror action.']
+
+  indexes {
+    (job_id, source_type, upstream_id) [pk]
+  }
+
+  checks {
+    `(is_missing AND source_id IS NOT NULL AND snapshot_ingested_at IS NOT NULL AND action IS NULL AND NOT failed) OR (NOT is_missing AND ((action IS NOT NULL AND source_id IS NOT NULL) OR (action IS NULL AND failed)))` [name: 'ck_ingestion_job_items_outcome']
+  }
 }
 
 Table ingestion_leases {
   Note: 'Coordinates workers so only one scan per resource type can run at a time. For example, job 12 acquires the article lease before scanning. A second job cannot acquire that lease while it remains valid. If job 12 stops renewing it, recovery can claim the expired lease atomically. A worker that loses the lease must stop writing scan progress.'
 
   source_type source_type [pk, note: 'Resource covered by this lease. The primary key limits it to one lease per resource type.']
-  owner_job_id bigint [not null, ref: > ingestion_jobs.id, note: 'Job holding the lease for this resource. It must match the resource type.']
+  owner_job_id bigint [not null, ref: > ingestion_jobs.id, note: 'Job holding this resource lease. A future mixed job needs a separate lease for each resource it scans.']
   expires_at timestamptz [not null, note: 'Lease expiry timestamp. The owner renews it while running, and recovery can claim an expired lease atomically.']
 }

@@ -58,6 +58,8 @@ Use the HTTPS route and increment the page in the path. The returned `next_page_
 | `/1/1?page=2` | 1 | 1 | Placeholder `---` | 1 |
 | `/1/3` | 3 | 64 | RTL HTML, 224,159 characters | 0 |
 
+On 2026-12-15, the Step 6 live check of `/1/1` returned one article and passed the client’s schema and pagination checks. The response reported `total: 369`, compared with 439 in the 2026-12-08 sample. A single page cannot establish which records changed or whether the listing covers all articles.
+
 ### Ingestion implications
 
 - `id` is the external article identifier and appears as a JSON integer in the sample. `name` is the title, and `description` contains either HTML or a placeholder. Convert HTML to readable text while preserving meaningful headings and paragraphs. Confirm content completeness and placeholder handling before embedding.

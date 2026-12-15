@@ -221,8 +221,13 @@
     ]
   },
   "src/articles/repositories/storage.py": {
-    "summary": "Reads mirrored articles and ordered chunks from their matching generation.",
+    "summary": "Reads articles and chunks, locks identities, snapshots the inventory and retires derived content.",
     "namespace": "src.articles.repositories.storage",
+    "classes": [
+      {
+        "name": "ArticleSnapshot"
+      }
+    ],
     "functions": [
       {
         "name": "get_article_by_upstream_id",
@@ -257,6 +262,69 @@
           }
         ],
         "returns": "list[DocumentChunk]"
+      },
+      {
+        "name": "lock_article_identity",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session",
+            "kind": "positional_or_keyword",
+            "type": "AsyncSession"
+          },
+          {
+            "name": "upstream_id",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          }
+        ],
+        "returns": "None"
+      },
+      {
+        "name": "get_article_for_update",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session",
+            "kind": "positional_or_keyword",
+            "type": "AsyncSession"
+          },
+          {
+            "name": "upstream_id",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          }
+        ],
+        "returns": "Article | None"
+      },
+      {
+        "name": "get_article_inventory",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session",
+            "kind": "positional_or_keyword",
+            "type": "AsyncSession"
+          }
+        ],
+        "returns": "dict[int, ArticleSnapshot]"
+      },
+      {
+        "name": "retire_article_chunks",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session",
+            "kind": "positional_or_keyword",
+            "type": "AsyncSession"
+          },
+          {
+            "name": "article",
+            "kind": "positional_or_keyword",
+            "type": "Article"
+          }
+        ],
+        "returns": "None"
       }
     ]
   },
@@ -337,7 +405,7 @@
     ]
   },
   "src/core/tests/persistence/postgres.py": {
-    "summary": "Starts disposable PostgreSQL and verifies the extension and schema migrations.",
+    "summary": "Starts disposable PostgreSQL and verifies vector setup, migration rollback, shared enum retention and schema drift.",
     "namespace": "src.core.tests.persistence.postgres",
     "functions": [
       {
@@ -383,6 +451,810 @@
           }
         ],
         "returns": "None"
+      }
+    ]
+  },
+  "src/articles/schemas/ioqs.py": {
+    "summary": "Validates IOQS articles, timestamps and page metadata.",
+    "namespace": "src.articles.schemas.ioqs",
+    "classes": [
+      {
+        "name": "IOQSArticle",
+        "bases": [
+          "BaseModel"
+        ]
+      },
+      {
+        "name": "IOQSArticlePage",
+        "bases": [
+          "BaseModel"
+        ]
+      }
+    ]
+  },
+  "src/articles/clients/ioqs.py": {
+    "summary": "Fetches IOQS pages and checks pagination, unique identities and coverage.",
+    "namespace": "src.articles.clients.ioqs",
+    "classes": [
+      {
+        "name": "IOQSError",
+        "bases": [
+          "Exception"
+        ]
+      },
+      {
+        "name": "IOQSRequestError",
+        "bases": [
+          "IOQSError"
+        ]
+      },
+      {
+        "name": "IOQSResponseError",
+        "bases": [
+          "IOQSError"
+        ]
+      },
+      {
+        "name": "IOQSPaginationError",
+        "bases": [
+          "IOQSError"
+        ]
+      },
+      {
+        "name": "IOQSArticleClient"
+      }
+    ]
+  },
+  "src/articles/services/lifecycle.py": {
+    "summary": "Classifies upstream observations, including deletion and automatic restoration.",
+    "namespace": "src.articles.services.lifecycle",
+    "classes": [
+      {
+        "name": "MirrorAction",
+        "bases": [
+          "StrEnum"
+        ]
+      }
+    ],
+    "functions": [
+      {
+        "name": "classify_article",
+        "parameters": [
+          {
+            "name": "existing",
+            "kind": "positional_or_keyword",
+            "type": "Article | None"
+          },
+          {
+            "name": "incoming",
+            "kind": "positional_or_keyword",
+            "type": "IOQSArticle"
+          }
+        ],
+        "returns": "MirrorAction"
+      }
+    ]
+  },
+  "src/ingestion/models/jobs.py": {
+    "summary": "Defines durable ingestion jobs and historical outcomes keyed by job, resource type and upstream ID.",
+    "namespace": "src.ingestion.models.jobs",
+    "classes": [
+      {
+        "name": "IngestionJobStatus",
+        "bases": [
+          "StrEnum"
+        ]
+      },
+      {
+        "name": "IngestionJob",
+        "bases": [
+          "SQLModel"
+        ]
+      },
+      {
+        "name": "IngestionJobItem",
+        "bases": [
+          "SQLModel"
+        ]
+      }
+    ]
+  },
+  "src/ingestion/repositories/jobs.py": {
+    "summary": "Coordinates inventory publication, article report reads, failure tracking and deletion eligibility.",
+    "namespace": "src.ingestion.repositories.jobs",
+    "functions": [
+      {
+        "name": "lock_article_inventory",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session",
+            "kind": "positional_or_keyword",
+            "type": "AsyncSession"
+          }
+        ],
+        "returns": "None"
+      },
+      {
+        "name": "require_idle_inventory",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session",
+            "kind": "positional_or_keyword",
+            "type": "AsyncSession"
+          }
+        ],
+        "returns": "None"
+      },
+      {
+        "name": "get_article_job",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session",
+            "kind": "positional_or_keyword",
+            "type": "AsyncSession"
+          },
+          {
+            "name": "job_id",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          }
+        ],
+        "returns": "IngestionJob"
+      },
+      {
+        "name": "get_article_items",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session",
+            "kind": "positional_or_keyword",
+            "type": "AsyncSession"
+          },
+          {
+            "name": "job_id",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          }
+        ],
+        "returns": "list[IngestionJobItem]"
+      },
+      {
+        "name": "set_job_item_failure",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session",
+            "kind": "positional_or_keyword",
+            "type": "AsyncSession"
+          },
+          {
+            "name": "job_id",
+            "kind": "keyword_only",
+            "type": "int"
+          },
+          {
+            "name": "source_type",
+            "kind": "keyword_only",
+            "type": "SourceType"
+          },
+          {
+            "name": "upstream_id",
+            "kind": "keyword_only",
+            "type": "int"
+          },
+          {
+            "name": "failed",
+            "kind": "keyword_only",
+            "type": "bool"
+          }
+        ],
+        "returns": "None"
+      },
+      {
+        "name": "get_review_candidate",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session",
+            "kind": "positional_or_keyword",
+            "type": "AsyncSession"
+          },
+          {
+            "name": "job_id",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          },
+          {
+            "name": "upstream_id",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          }
+        ],
+        "returns": "IngestionJobItem"
+      }
+    ]
+  },
+  "src/articles/services/mirroring.py": {
+    "summary": "Commits mirrored pages with checkpoints, reconstructs immutable reports with by_action(), count() and derived totals, and revalidates reviewed deletions.",
+    "namespace": "src.articles.services.mirroring",
+    "classes": [
+      {
+        "name": "ArticleSnapshotConflict",
+        "bases": [
+          "Exception"
+        ]
+      },
+      {
+        "name": "ArticleScanItem"
+      },
+      {
+        "name": "MissingArticle"
+      },
+      {
+        "name": "ArticleScanResult"
+      },
+      {
+        "name": "ArticleWriteError",
+        "bases": [
+          "Exception"
+        ]
+      }
+    ],
+    "functions": [
+      {
+        "name": "missing_snapshot",
+        "parameters": [
+          {
+            "name": "item",
+            "kind": "positional_or_keyword",
+            "type": "IngestionJobItem"
+          }
+        ],
+        "returns": "ArticleSnapshot"
+      },
+      {
+        "name": "get_article_scan_result",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session_factory",
+            "kind": "positional_or_keyword",
+            "type": "SessionFactory"
+          },
+          {
+            "name": "job_id",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          }
+        ],
+        "returns": "ArticleScanResult"
+      },
+      {
+        "name": "validate_article_snapshot",
+        "parameters": [
+          {
+            "name": "article",
+            "kind": "positional_or_keyword",
+            "type": "Article | None"
+          },
+          {
+            "name": "snapshot",
+            "kind": "positional_or_keyword",
+            "type": "ArticleSnapshot | None"
+          }
+        ],
+        "returns": "None"
+      },
+      {
+        "name": "apply_article_fields",
+        "parameters": [
+          {
+            "name": "article",
+            "kind": "positional_or_keyword",
+            "type": "Article"
+          },
+          {
+            "name": "incoming",
+            "kind": "positional_or_keyword",
+            "type": "IOQSArticle"
+          }
+        ],
+        "returns": "None"
+      },
+      {
+        "name": "mirror_article",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session",
+            "kind": "positional_or_keyword",
+            "type": "AsyncSession"
+          },
+          {
+            "name": "incoming",
+            "kind": "positional_or_keyword",
+            "type": "IOQSArticle"
+          },
+          {
+            "name": "snapshot",
+            "kind": "positional_or_keyword",
+            "type": "ArticleSnapshot | None"
+          }
+        ],
+        "returns": "ArticleScanItem"
+      },
+      {
+        "name": "mirror_page",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session_factory",
+            "kind": "positional_or_keyword",
+            "type": "SessionFactory"
+          },
+          {
+            "name": "job_id",
+            "kind": "keyword_only",
+            "type": "int"
+          },
+          {
+            "name": "page",
+            "kind": "keyword_only",
+            "type": "IOQSArticlePage"
+          },
+          {
+            "name": "inventory",
+            "kind": "keyword_only",
+            "type": "dict[int, ArticleSnapshot]"
+          }
+        ],
+        "returns": "None"
+      },
+      {
+        "name": "start_article_scan",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session_factory",
+            "kind": "positional_or_keyword",
+            "type": "SessionFactory"
+          },
+          {
+            "name": "page_size",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          }
+        ],
+        "returns": "int"
+      },
+      {
+        "name": "_complete_article_scan",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session_factory",
+            "kind": "positional_or_keyword",
+            "type": "SessionFactory"
+          },
+          {
+            "name": "job_id",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          },
+          {
+            "name": "inventory",
+            "kind": "positional_or_keyword",
+            "type": "dict[int, ArticleSnapshot]"
+          }
+        ],
+        "returns": "None"
+      },
+      {
+        "name": "_fail_article_scan",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session_factory",
+            "kind": "positional_or_keyword",
+            "type": "SessionFactory"
+          },
+          {
+            "name": "job_id",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          },
+          {
+            "name": "failed",
+            "kind": "positional_or_keyword",
+            "type": "ArticleScanItem | None"
+          }
+        ],
+        "returns": "None"
+      },
+      {
+        "name": "scan_articles",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session_factory",
+            "kind": "positional_or_keyword",
+            "type": "SessionFactory"
+          },
+          {
+            "name": "client",
+            "kind": "positional_or_keyword",
+            "type": "IOQSArticleClient"
+          },
+          {
+            "name": "job_id",
+            "kind": "keyword_only",
+            "type": "int | None",
+            "default": "None"
+          }
+        ],
+        "returns": "ArticleScanResult"
+      },
+      {
+        "name": "run_article_scan",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session_factory",
+            "kind": "positional_or_keyword",
+            "type": "SessionFactory"
+          },
+          {
+            "name": "settings",
+            "kind": "positional_or_keyword",
+            "type": "Settings"
+          },
+          {
+            "name": "job_id",
+            "kind": "keyword_only",
+            "type": "int | None",
+            "default": "None"
+          }
+        ],
+        "returns": "ArticleScanResult"
+      },
+      {
+        "name": "hard_delete_reviewed_article",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session_factory",
+            "kind": "positional_or_keyword",
+            "type": "SessionFactory"
+          },
+          {
+            "name": "job_id",
+            "kind": "keyword_only",
+            "type": "int"
+          },
+          {
+            "name": "upstream_id",
+            "kind": "keyword_only",
+            "type": "int"
+          },
+          {
+            "name": "confirmed",
+            "kind": "keyword_only",
+            "type": "bool"
+          }
+        ],
+        "returns": "bool"
+      }
+    ]
+  },
+  "src/articles/tests/ingestion/ioqs.py": {
+    "summary": "Supplies deterministic IOQS records, paginated responses and mock HTTP transport for scans.",
+    "namespace": "src.articles.tests.ingestion.ioqs",
+    "functions": [
+      {
+        "name": "record",
+        "parameters": [
+          {
+            "name": "identity",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "changes",
+            "kind": "var_keyword"
+          }
+        ]
+      },
+      {
+        "name": "pages",
+        "parameters": [
+          {
+            "name": "records",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "size",
+            "kind": "positional_or_keyword",
+            "default": "2"
+          }
+        ]
+      },
+      {
+        "name": "client_for",
+        "async": true,
+        "decorators": [
+          "asynccontextmanager"
+        ],
+        "parameters": [
+          {
+            "name": "responses",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "size",
+            "kind": "positional_or_keyword",
+            "default": "2"
+          }
+        ]
+      },
+      {
+        "name": "scan",
+        "async": true,
+        "parameters": [
+          {
+            "name": "sessions",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "records",
+            "kind": "var_positional"
+          }
+        ]
+      }
+    ]
+  },
+  "src/articles/tests/ingestion/test_client.py": {
+    "summary": "Checks HTTPS pagination, timestamp and field validation, duplicate detection and upstream errors.",
+    "namespace": "src.articles.tests.ingestion.test_client",
+    "functions": [
+      {
+        "name": "fetch",
+        "parameters": [
+          {
+            "name": "responses",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_path_pagination_and_typed_fields",
+        "parameters": []
+      },
+      {
+        "name": "test_invalid_inventory",
+        "decorators": [
+          "pytest.mark.parametrize('field,value', [('current_page', 1), ('last_page', 3), ('per_page', 1), ('from', 1), ('to', 3), ('total', 5), ('data', [record(3)]), ('data', [record(1), record(4)]), ('data', [record(4), record(4)])])"
+        ],
+        "parameters": [
+          {
+            "name": "field",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "value",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_total_change_with_consistent_page_metadata",
+        "parameters": []
+      },
+      {
+        "name": "test_invalid_article",
+        "decorators": [
+          "pytest.mark.parametrize('field,value', [('deleted_at', 'missing'), ('updated_at', '2020-01-01T12:00:00'), ('created_at', 1234), ('enabled', 2), ('id', True), ('name', None)])"
+        ],
+        "parameters": [
+          {
+            "name": "field",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "value",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_transport_and_response_errors",
+        "decorators": [
+          "pytest.mark.parametrize('response,error', [(httpx.ReadTimeout('timeout'), IOQSRequestError), (httpx.Response(503), IOQSRequestError), (httpx.Response(302, headers={'Location': 'https://example.org'}), IOQSRequestError), (httpx.Response(200, text='no'), IOQSResponseError), (httpx.Response(200, content=b'{', headers={'Content-Type': 'application/json'}), IOQSResponseError)])"
+        ],
+        "parameters": [
+          {
+            "name": "response",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "error",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      }
+    ]
+  },
+  "src/articles/tests/ingestion/test_mirroring.py": {
+    "summary": "Verifies lifecycle decisions, report snapshots, cutoff precision, restoration and derived content cleanup.",
+    "namespace": "src.articles.tests.ingestion.test_mirroring",
+    "functions": [
+      {
+        "name": "stored",
+        "async": true,
+        "parameters": [
+          {
+            "name": "sessions",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "identity",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_all_actions_and_historical_titles",
+        "parameters": [
+          {
+            "name": "database",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_local_cutoff_and_future_replay",
+        "parameters": [
+          {
+            "name": "database",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_restore_and_delayed_writes",
+        "decorators": [
+          "pytest.mark.parametrize('updated_at', [None, VERSION, FUTURE])"
+        ],
+        "parameters": [
+          {
+            "name": "database",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "updated_at",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_cleanup_preserves_history",
+        "decorators": [
+          "pytest.mark.parametrize('change', ['update', 'soft_delete', 'hard_delete'])"
+        ],
+        "parameters": [
+          {
+            "name": "database",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "change",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      }
+    ]
+  },
+  "src/ingestion/tests/storage/database.py": {
+    "summary": "Isolates committed ingestion scenarios on the disposable PostgreSQL database.",
+    "namespace": "src.ingestion.tests.storage.database",
+    "functions": [
+      {
+        "name": "database",
+        "decorators": [
+          "pytest.fixture"
+        ],
+        "parameters": [
+          {
+            "name": "postgres_settings",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      }
+    ]
+  },
+  "src/ingestion/tests/storage/test_jobs.py": {
+    "summary": "Checks job transitions, atomic checkpoints, replay, failure tracking, resource isolation and deletion review.",
+    "namespace": "src.ingestion.tests.storage.test_jobs",
+    "functions": [
+      {
+        "name": "latest",
+        "async": true,
+        "parameters": [
+          {
+            "name": "sessions",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "remove",
+        "async": true,
+        "parameters": [
+          {
+            "name": "sessions",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "result",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "identity",
+            "kind": "positional_or_keyword",
+            "default": "1"
+          },
+          {
+            "name": "confirmed",
+            "kind": "positional_or_keyword",
+            "default": "True"
+          }
+        ]
+      },
+      {
+        "name": "test_running_checkpoint_replay_and_exclusion",
+        "parameters": [
+          {
+            "name": "database",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_failed_page_is_atomic_and_preserves_checkpoint",
+        "parameters": [
+          {
+            "name": "database",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_request_failure_and_newer_unchanged_observation",
+        "parameters": [
+          {
+            "name": "database",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_review_requires_latest_inventory_confirmation_and_snapshot",
+        "parameters": [
+          {
+            "name": "database",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_resource_scoped_identity_failure_and_review",
+        "parameters": [
+          {
+            "name": "database",
+            "kind": "positional_or_keyword"
+          }
+        ]
       }
     ]
   }

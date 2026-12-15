@@ -52,6 +52,14 @@ def postgres_settings(tmp_path_factory):
         assert scalar("SELECT extname FROM pg_extension WHERE extname = 'vector'") == "vector"
         assert scalar("SELECT to_regclass('public.articles') IS NULL") == "t"
         run(*migration, "upgrade", "head")
+        assert scalar("SELECT to_regclass('ingestion_job_items')") == "ingestion_job_items"
+        run(*migration, "downgrade", "eea54a68db7d")
+        for table in ("ingestion_jobs", "ingestion_job_items"):
+            assert scalar(f"SELECT to_regclass('{table}') IS NULL") == "t"
+        for enum in ("mirror_action", "ingestion_job_status"):
+            assert scalar(f"SELECT to_regtype('{enum}') IS NULL") == "t"
+        assert scalar("SELECT to_regtype('source_type')") == "source_type"
+        run(*migration, "upgrade", "head")
         run(*migration, "check")
         from src.core.config.settings import Settings
 

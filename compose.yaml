@@ -10,6 +10,8 @@ services:
       POSTGRES_DB: "${POSTGRES_DB:-dalalat}"
       POSTGRES_USER: "${POSTGRES_USER:-dalalat}"
       POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}"
+      APP_IOQS_PAGE_SIZE: "${APP_IOQS_PAGE_SIZE:-10}"
+      APP_IOQS_TIMEOUT_SECONDS: "${APP_IOQS_TIMEOUT_SECONDS:-60}"
     ports:
       - "127.0.0.1:${API_PORT:-8000}:8000"
     depends_on:

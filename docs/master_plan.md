@@ -35,37 +35,43 @@ Add PostgreSQL integration tests for migrations on a fresh database, async sessi
 
 ## Phase 2 — IOQS article ingestion
 
-### 5. Implement the IOQS client and article mirroring
+### 5. Implement the IOQS client, article mirroring and durable scan history
 
-**Code handoff order:** upstream response schemas and client settings → HTTP client and path paginator → article lifecycle and update classification → mirror service using the article repository.
+**Code handoff order:** upstream schemas, settings, client and lifecycle classification → job and item models → async Alembic autogeneration and revision review → repositories → transactional mirroring, report reconstruction and reviewed deletion.
 
-Build the HTTPS requests using `{limit}/{page}` in the path. Validate pages and track full inventory coverage. Mirror upstream records, stamp `last_ingestion_time` on local writes, and apply the specified comparison with upstream `updated_at`. Apply explicit soft deletes and track missing IDs for manual review after a successful full scan. Implement hard deletion through the reviewed path and enforce the stale update and restoration rules. Ignore `enabled` for eligibility.
+Build the HTTPS requests using `{limit}/{page}` in the path. Validate pages and track full inventory coverage. Mirror upstream records, stamp `last_ingestion_time` on local writes, and apply the specified comparison with upstream `updated_at`. Apply explicit soft deletes and track missing IDs for manual review after a successful full scan. Implement reviewed hard deletion and reject stale writes. When a fresh scan returns the same soft-deleted ID with explicit `deleted_at: null`, restore the existing row and mark it pending regardless of the routine timestamp cutoff. Ignore `enabled` for eligibility.
 
-### 6. Test the IOQS client and mirroring
+Create a unique job per scan. Keep `source_type` on both jobs and items. Store historical `source_id` and key each item by `(job_id, source_type, upstream_id)`. Scope article reporting and deletion checks to article items. Persist job transitions, timestamps, coverage and the next page. Commit mirror writes, article snapshots and checkpoints together. Preserve previous pages on failure. Store independent failure flags and prevent duplicate entries on replay. Persist missing snapshots only after full validation. Recheck the latest completed inventory and reject superseded deletion candidates under lock. Rebuild reports from job history after restarts, edits and article deletion. Return immutable article items with local ID, upstream ID, observed title, and lifecycle action. Derive totals and provide `by_action()` groups. Include local snapshot titles for missing candidates and retain page count and inventory completeness.
 
-Add HTTP fixture and database tests for paginated responses, repeated or mismatched pages, inserts, qualifying updates, unchanged records, precise timestamps, and restart-safe repeated writes. Cover explicit soft deletion, stale updates, partial scans, and the requirement for review before hard deletion. Document the accepted timestamp cutoff behavior with a test. If upstream access is available, smoke test one small live page separately.
+### 6. Test the IOQS client, mirroring and durable history
+
+Add HTTP fixture and database tests for paginated responses, repeated or mismatched pages, inserts, qualifying updates, unchanged records, precise timestamps, and restart-safe repeated writes. Cover soft deletion followed by automatic restoration with unchanged or null `updated_at`, repeated live observations, stale updates, partial scans, and the requirement for review before hard deletion. Document the accepted timestamp cutoff behavior with a test. If upstream access is available, smoke test one small live page separately.
+
+Use storage fixtures to verify that the same upstream ID can occur under distinct resource types in one job, that duplicate triples fail and that article reports and deletion checks exclude other types. Test migrations, job creation and transitions, atomic page checkpoints and rollback, failure after committed pages, independent failure flags, duplicate execution, reconstruction in fresh sessions, historical titles after updates and deletion, and invalidation by newer inventories including unchanged observations. Verify generated local IDs, immutable tuples, title snapshots for stale and missing articles, all six groups, empty groups, derived counts, and rollback behavior. A partial inventory must never produce review candidates.
 
 ### 7. Implement cleaning, chunking, and indexing
 
 **Code handoff order:** HTML cleaning and content classification → readable passage and tokenizer utilities → OpenAI embedding adapter → chunk and generation persistence operations → article indexing service.
 
-Store the full sanitized HTML in `articles.cleaned_html` and preserve readable Arabic passage text and locations. Keep placeholders in the mirror without embeddings. Enforce token limits including prefixes. Use bounded embedding batches. On a qualifying rebuild, persist pending indexing state with the mirror write, clear the old cleaned HTML, remove old chunks before generating replacements, and publish only complete compatible results. Gate writes on current source identity, version, and lifecycle. Keep failed and pending builds retryable independently of the timestamp cutoff.
+Store the full sanitized HTML in `articles.cleaned_html` and preserve readable Arabic passage text and locations. Keep placeholders in the mirror without embeddings. Enforce token limits including prefixes. Use bounded embedding batches. On restoration, rebuild sanitized HTML, chunks, and embeddings from the current indexable content. On each qualifying rebuild, persist pending indexing state with the mirror write, clear the old cleaned HTML, remove old chunks before generating replacements, and publish only complete compatible results. Gate writes on current source identity, version, and lifecycle. Keep failed and pending builds retryable independently of the timestamp cutoff.
 
 ### 8. Test cleaning, chunking, and indexing
 
-Add fixture-based tests for RTL HTML, unsafe markup, placeholders, long passages, token limits, section boundaries, and embedding batching and dimension failures. Verify replacement order, generation completeness, stale result rejection, safe retry after partial failure, visibility during rebuild, and retained citation metadata.
+Add fixture-based tests for RTL HTML, unsafe markup, placeholders, long passages, token limits, section boundaries, and embedding batching and dimension failures. Verify that restored articles become searchable only through a fresh complete generation and that pre-deletion work cannot be published. Verify replacement order, generation completeness, stale result rejection, safe retry after partial failure, visibility during rebuild, and retained citation metadata.
 
 ## Phase 3 — Background processing and operations
 
-### 9. Implement durable jobs and the local trigger
+### 9. Implement background execution, recovery and the local trigger
 
-**Code handoff order:** job and lease models and migration → job-state repository and lease operations → scan orchestration and recovery service → Redis/Dramatiq configuration and worker entry point → development-only enqueue route and Compose worker wiring.
+**Code handoff order:** lease model and migration → lease operations using Step 5 jobs and items → scan orchestration and recovery service → Redis/Dramatiq configuration and worker entry point → development-only enqueue route and Compose worker wiring.
 
-Persist progress, counters, attempts, failed article IDs, and scan coverage. Use leases, bounded retries, idempotent processing, and terminal failure reporting. Keep the HTTP trigger local-only and enqueue through the same service that scheduled jobs will use. Ensure the local route returns without waiting for IOQS or embedding requests.
+Reuse Step 5 history and resume interrupted scans from durable page checkpoints, retaining original actions and validating inventory coverage across retries. Use leases, bounded retries, idempotent processing, and terminal failure reporting. Keep the HTTP trigger local-only and enqueue through the same service that scheduled jobs will use. Ensure the local route returns without waiting for IOQS or embedding requests.
 
 ### 10. Test workers, recovery, and the local trigger
 
 Add tests for enqueue behavior, job status and counters, duplicate delivery, overlapping scans, expired leases, durable resume, and retry after the mirror write. Verify failed builds are picked up independently of article timestamps and that production does not expose the manual route. Run a worker integration check using PostgreSQL and Redis.
+
+Interrupt a worker after page commit and verify recovery resumes the same job without duplicate items or rewritten actions. Test lease loss, stale worker rejection, retry resolution and resumed coverage validation.
 
 ## Phase 4 — Article context retrieval and FastAPI
 
@@ -79,15 +85,19 @@ Accept the search query on each request. Search compatible vectors from complete
 
 Add tests for Arabic queries, deterministic ranking, compatible vectors, deleted and incomplete source exclusion, bounded results, deduplication, empty results, and metadata accuracy. Verify a returned chunk can be traced back to its article, generation, and embedding configuration. Run search against a PostgreSQL fixture corpus.
 
-### 13. Implement the FastAPI retrieval and article citation endpoints
+### 13. Implement FastAPI retrieval, article citations and ingestion reports
 
 **Code handoff order:** HTTP request and response adapters → sanitized article and chunk read services → Jinja2 templates and HTMX, Tailwind CSS, and Alpine.js assets → article, chunk, and retrieval routers → application wiring.
 
 Expose the context retrieval service for testing and serve the full sanitized article and a direct citation view for each chunk. Support RTL Arabic and direct links from ChatGPT, with clear status for removed or superseded passages. Keep the local endpoint for triggering ingestion separate.
 
+Serve a per-job HTML ingestion report from the Step 5 persisted history, following [the report specification](spec.md#64-article-ingestion-reports). Include the summary, coverage, and all nine title and count sections.
+
 ### 14. Test the FastAPI endpoints
 
 Add HTTP tests for results and metadata, input validation, empty results, and citation pages, including deleted sources and sanitized HTML. Run an integration check from the manual scan trigger through retrieval, then follow both returned URLs and verify the full article and the exact cited chunk. Check RTL rendering and unavailable historical chunks.
+
+Test report lookup by job, missing jobs, all nine sections, derived totals, empty and partial scans, escaped Arabic titles, and historical rendering after source changes or deletion.
 
 ## Phase 5 — MCP context tool and ChatGPT
 
