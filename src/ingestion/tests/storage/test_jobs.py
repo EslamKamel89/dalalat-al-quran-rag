@@ -3,7 +3,7 @@ import pytest
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlmodel import col, select
 
-from src.articles.clients.ioqs import IOQSRequestError
+from src.articles.clients.ioqs import IOQSPaginationError, IOQSRequestError
 from src.articles.models.storage import SourceType
 from src.articles.repositories.storage import get_article_by_upstream_id
 from src.articles.schemas.ioqs import IOQSArticlePage
@@ -11,7 +11,6 @@ from src.articles.services.lifecycle import MirrorAction
 from src.articles.services.mirroring import (
     ArticleSnapshotConflict,
     get_article_scan_result,
-    hard_delete_reviewed_article,
     mirror_page,
     scan_articles,
     start_article_scan,
@@ -34,18 +33,11 @@ async def latest(sessions):
         ).first()
 
 
-async def remove(sessions, result, identity=1, confirmed=True):
-    return await hard_delete_reviewed_article(
-        sessions, job_id=result.job_id, upstream_id=identity, confirmed=confirmed
-    )
-
-
 def test_running_checkpoint_replay_and_exclusion(database):
     run, sessions = database
 
     async def verify():
         await scan(sessions, record(1))
-        missing = await scan(sessions)
         job_id = await start_article_scan(sessions, 2)
         running = await latest(sessions)
         assert running.status == IngestionJobStatus.RUNNING
@@ -54,8 +46,6 @@ def test_running_checkpoint_replay_and_exclusion(database):
         assert running.next_page == 1 and running.expected_total is None
         with pytest.raises(RuntimeError, match="running"):
             await scan(sessions)
-        with pytest.raises(RuntimeError, match="running"):
-            await remove(sessions, missing)
         page = IOQSArticlePage.model_validate(
             pages([record(2), record(3), record(4)])[0]
         )
@@ -107,12 +97,11 @@ def test_failed_page_is_atomic_and_preserves_checkpoint(database):
     run(verify())
 
 
-def test_request_failure_and_newer_unchanged_observation(database):
+def test_timeout_preserves_unseen_articles(database):
     run, sessions = database
 
     async def verify():
         await scan(sessions, record(1), record(9))
-        missing = await scan(sessions)
         first = pages([record(1), record(2), record(3)])[0]
         async with client_for([first, httpx.ReadTimeout("timeout")]) as client:
             with pytest.raises(IOQSRequestError):
@@ -125,40 +114,92 @@ def test_request_failure_and_newer_unchanged_observation(database):
         )
         assert partial.unchanged == partial.inserted == partial.pages == 1
         assert not partial.failed and not partial.missing
-        with pytest.raises(ValueError, match="latest"):
-            await remove(sessions, partial, 9)
-        with pytest.raises(ValueError, match="newer"):
-            await remove(sessions, missing)
+        async with sessions() as session:
+            assert await get_article_by_upstream_id(session, 9) is not None
 
     run(verify())
 
 
-def test_review_requires_latest_inventory_confirmation_and_snapshot(database):
+@pytest.mark.parametrize("bypass_validation", [False, True])
+def test_empty_inventory_fails_without_deletion(database, bypass_validation):
     run, sessions = database
 
     async def verify():
-        await scan(sessions, record(1))
-        missing = await scan(sessions)
-        with pytest.raises(ValueError, match="confirmation"):
-            await remove(sessions, missing, confirmed=False)
-        observed = await scan(sessions, record(1))
-        assert observed.unchanged == 1
-        with pytest.raises(ValueError, match="latest"):
-            await remove(sessions, missing)
-        with pytest.raises(ValueError, match="candidate"):
-            await remove(sessions, observed)
-        current = await scan(sessions)
-        async with sessions.begin() as session:
+        first = await scan(sessions, record(1))
+        async with client_for(pages([])) as client:
+            if bypass_validation:
+                client.validate_page = lambda *_: None
+            error = RuntimeError if bypass_validation else IOQSPaginationError
+            with pytest.raises(error, match="(?i)empty"):
+                await scan_articles(sessions, client)
+        job = await latest(sessions)
+        result = await get_article_scan_result(sessions, job.id)
+        assert result.status == IngestionJobStatus.FAILED
+        assert not result.inventory_complete and not result.missing
+        assert result.observed == 0
+        assert result.pages == int(bypass_validation)
+        async with sessions() as session:
             article = await get_article_by_upstream_id(session, 1)
-            article.name = "edited"
-        with pytest.raises(ArticleSnapshotConflict):
-            await remove(sessions, current)
-        assert await get_article_scan_result(sessions, missing.job_id) == missing
+            assert article.id == first.items[0].article_id
+        assert (await scan(sessions, record(1))).unchanged == 1
 
     run(verify())
 
 
-def test_resource_scoped_identity_failure_and_review(database):
+def test_nonempty_inventory_deletes_once_and_reappearance_inserts(database):
+    run, sessions = database
+
+    async def verify():
+        first = await scan(sessions, record(1), record(2))
+        missing = await scan(sessions, record(3))
+        assert missing.inventory_complete and missing.observed == 1
+        assert [item.upstream_id for item in missing.missing] == [1, 2]
+        async with sessions() as session:
+            for identity in (1, 2):
+                assert await get_article_by_upstream_id(session, identity) is None
+        assert not (await scan(sessions, record(3))).missing
+        new = await scan(sessions, record(1), record(3))
+        assert new.inserted == 1 and new.items[0].article_id != first.items[0].article_id
+        async with client_for([]) as client:
+            assert await scan_articles(sessions, client, job_id=missing.job_id) == missing
+        async with sessions() as session:
+            assert await get_article_by_upstream_id(session, 1) is not None
+
+    run(verify())
+
+
+def test_snapshot_conflict_rolls_back_all_deletions(database):
+    run, sessions = database
+
+    async def verify():
+        await scan(sessions, record(1), record(2))
+        async with client_for(pages([record(3)])) as client:
+            original = client.iter_pages
+
+            async def edit_after_last_page():
+                async for page in original():
+                    yield page
+                async with sessions.begin() as session:
+                    article = await get_article_by_upstream_id(session, 2)
+                    article.name = "edited"
+
+            client.iter_pages = edit_after_last_page
+            with pytest.raises(ArticleSnapshotConflict):
+                await scan_articles(sessions, client)
+        job = await latest(sessions)
+        result = await get_article_scan_result(sessions, job.id)
+        assert result.status == IngestionJobStatus.FAILED
+        assert not result.inventory_complete and not result.missing
+        assert result.inserted == 1
+        async with sessions() as session:
+            assert await get_article_by_upstream_id(session, 1) is not None
+            assert (await get_article_by_upstream_id(session, 2)).name == "edited"
+            assert await get_article_by_upstream_id(session, 3) is not None
+
+    run(verify())
+
+
+def test_resource_scoped_identity_failure_and_history(database):
     run, sessions = database
 
     async def verify():
@@ -212,21 +253,11 @@ def test_resource_scoped_identity_failure_and_review(database):
                 await session.get(IngestionJobItem, (job.id, SourceType.TAG, 1))
             ).failed
         assert await get_article_scan_result(sessions, job.id) == result
-        missing = await scan(sessions)
-        # A newer tag observation with the same numeric ID cannot veto article review.
-        async with sessions.begin() as session:
-            other = IngestionJob(
-                source_type=SourceType.TAG,
-                status=IngestionJobStatus.COMPLETED,
-                inventory_complete=True,
-                page_size=1,
-                created_at=job.created_at,
-            )
-            session.add(other)
-            await session.flush()
-            session.add(IngestionJobItem(**{**tag, "job_id": other.id}))
-        assert await remove(sessions, missing)
-        assert not await remove(sessions, missing)
+        missing = await scan(sessions, record(3))
+        assert missing.missing_count == 1
+        async with sessions() as session:
+            assert await session.get(IngestionJobItem, (job.id, SourceType.TAG, 1))
+            assert await get_article_by_upstream_id(session, 1) is None
         assert await get_article_scan_result(sessions, job.id) == result
 
     run(verify())

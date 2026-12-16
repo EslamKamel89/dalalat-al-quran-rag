@@ -48,6 +48,22 @@ class IngestionJob(SQLModel, table=True):
 
 class IngestionJobItem(SQLModel, table=True):
     __tablename__ = "ingestion_job_items"  # pyright: ignore[reportAssignmentType]
+
+    # Why separate action, is_missing, and failed?
+    # Each describes a different aspect of an article's processing outcome.
+    # action: MirrorAction | None
+    # is_missing: bool
+    # failed: bool
+    #
+    # Scenario                               action  is_missing  failed
+    # Successfully inserted                  INSERT  False       False
+    # Missing upstream                       None    True        False
+    # Insertion failed                       None    False       True
+    # Inserted but indexing failed (future)  INSERT  False       True
+    #
+    # The database CheckConstraint rejects inconsistent combinations.
+    # Missing articles also require a local ID (source_id) and an ingestion
+    # snapshot (snapshot_ingested_at) to preserve the pre-deletion state.
     __table_args__ = (
         CheckConstraint(
             """

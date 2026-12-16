@@ -127,7 +127,7 @@ Table ingestion_jobs {
   page_size integer [not null, note: 'IOQS limit for this scan']
   expected_total integer [note: 'Original total captured with the first committed page']
   started_at timestamptz [note: 'First execution start. Null while queued.']
-  inventory_complete boolean [not null, default: false, note: 'Whether the full inventory was scanned successfully. Missing IDs can be reviewed for deletion only after a complete scan.']
+  inventory_complete boolean [not null, default: false, note: 'Whether the full inventory was scanned successfully. Automatic deletion of missing articles commits with scan completion.']
   attempts integer [not null, default: 0, note: 'Number of job execution attempts, used to enforce the retry limit.']
   created_at timestamptz [not null, note: 'Local timestamp when the job was created']
   finished_at timestamptz [note: 'Local timestamp when the job reached a terminal state. Null while work or retries remain.']
@@ -151,9 +151,9 @@ Table ingestion_job_items {
   source_id bigint [note: 'Historical local ID within the item source type, without a foreign key. Nullable for a failure before insertion.']
   title text [not null, note: 'Observed IOQS title or local inventory title for a missing article']
   action mirror_action [note: 'Committed mirror action. Missing and failed-before-write entries have no action.']
-  snapshot_ingested_at timestamptz [note: 'Local ingestion timestamp required for missing candidate revalidation']
+  snapshot_ingested_at timestamptz [note: 'Historical ingestion timestamp of the missing article']
   snapshot_deleted_at timestamptz [note: 'Local deletion state at inventory capture']
-  is_missing boolean [not null, default: false, note: 'Recorded only after complete inventory validation']
+  is_missing boolean [not null, default: false, note: 'Records absence after full validation. New scans delete the article in the same transaction']
   failed boolean [not null, default: false, note: 'Unresolved article failure. An indexing failure retains the mirror action.']
 
   indexes {

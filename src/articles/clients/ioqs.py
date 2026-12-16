@@ -251,6 +251,10 @@ class IOQSArticleClient:
             title,
         )
 
+        if result.total == 0:
+            pr({"status": "failed", "reason": "empty_inventory"}, title)
+            raise IOQSPaginationError("Empty IOQS article inventory")
+
         if expected_page < 1 or expected_page > result.last_page:
             pr(
                 {

@@ -3,6 +3,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
+from src.articles.clients.ioqs import IOQSPaginationError
 from src.articles.models.storage import (
     ArticleIndexingStatus,
     DocumentChunk,
@@ -19,7 +20,6 @@ from src.articles.services.lifecycle import MirrorAction
 from src.articles.services.mirroring import (
     ArticleSnapshotConflict,
     get_article_scan_result,
-    hard_delete_reviewed_article,
     mirror_article,
 )
 from src.articles.tests.ingestion.ioqs import VERSION, record, scan
@@ -69,6 +69,7 @@ def test_all_actions_and_historical_titles(database):
     assert result.inventory_complete and result.pages == 3
     assert isinstance(result.items, tuple) and isinstance(result.missing, tuple)
     assert result.observed == 6 and result.missing_count == 1
+    assert run(stored(sessions, 6)) is None
     assert result.missing[0].title == record(6)["name"]
     assert result.missing[0].snapshot.article_id == first.items[5].article_id
     groups = result.by_action()
@@ -210,16 +211,22 @@ def test_cleanup_preserves_history(database, change):
                 )
             )
         assert (await scan(sessions, record(1))).unchanged == 1
+        if change == "hard_delete":
+            with pytest.raises(IOQSPaginationError):
+                await scan(sessions)
         async with sessions() as session:
             same = await get_article_by_upstream_id(session, 1)
             assert same.indexing_status == ArticleIndexingStatus.INDEXED
             assert same.active_generation_id == generation.id
+            assert same.cleaned_html == "<p>text</p>"
+            assert await session.get(DocumentChunk, chunk.id) is not None
+            assert (
+                await session.get(DocumentGeneration, generation.id)
+            ).status == DocumentGenerationStatus.COMPLETE
             assert await session.get(ChunkEmbedding, (chunk.id, model.id)) is not None
         if change == "hard_delete":
-            missing = await scan(sessions)
-            assert await hard_delete_reviewed_article(
-                sessions, job_id=missing.job_id, upstream_id=1, confirmed=True
-            )
+            missing = await scan(sessions, record(2))
+            assert missing.missing_count == 1 and missing.inventory_complete
             assert await stored(sessions, 1) is None
             assert await get_article_scan_result(sessions, missing.job_id) == missing
         else:

@@ -473,7 +473,7 @@
     ]
   },
   "src/articles/clients/ioqs.py": {
-    "summary": "Fetches IOQS pages and checks pagination, unique identities and coverage.",
+    "summary": "Fetches IOQS pages and rejects empty inventories and checks pagination, unique identities and coverage.",
     "namespace": "src.articles.clients.ioqs",
     "classes": [
       {
@@ -560,7 +560,7 @@
     ]
   },
   "src/ingestion/repositories/jobs.py": {
-    "summary": "Coordinates inventory publication, article report reads, failure tracking and deletion eligibility.",
+    "summary": "Coordinates inventory publication, article report reads and failure tracking.",
     "namespace": "src.ingestion.repositories.jobs",
     "functions": [
       {
@@ -652,33 +652,11 @@
           }
         ],
         "returns": "None"
-      },
-      {
-        "name": "get_review_candidate",
-        "async": true,
-        "parameters": [
-          {
-            "name": "session",
-            "kind": "positional_or_keyword",
-            "type": "AsyncSession"
-          },
-          {
-            "name": "job_id",
-            "kind": "positional_or_keyword",
-            "type": "int"
-          },
-          {
-            "name": "upstream_id",
-            "kind": "positional_or_keyword",
-            "type": "int"
-          }
-        ],
-        "returns": "IngestionJobItem"
       }
     ]
   },
   "src/articles/services/mirroring.py": {
-    "summary": "Commits mirrored pages with checkpoints, reconstructs immutable reports with by_action(), count() and derived totals, and revalidates reviewed deletions.",
+    "summary": "Commits mirrored pages with checkpoints, reconstructs immutable reports with by_action(), count() and derived totals, and automatically deletes missing articles during finalization.",
     "namespace": "src.articles.services.mirroring",
     "classes": [
       {
@@ -919,33 +897,6 @@
           }
         ],
         "returns": "ArticleScanResult"
-      },
-      {
-        "name": "hard_delete_reviewed_article",
-        "async": true,
-        "parameters": [
-          {
-            "name": "session_factory",
-            "kind": "positional_or_keyword",
-            "type": "SessionFactory"
-          },
-          {
-            "name": "job_id",
-            "kind": "keyword_only",
-            "type": "int"
-          },
-          {
-            "name": "upstream_id",
-            "kind": "keyword_only",
-            "type": "int"
-          },
-          {
-            "name": "confirmed",
-            "kind": "keyword_only",
-            "type": "bool"
-          }
-        ],
-        "returns": "bool"
       }
     ]
   },
@@ -1015,7 +966,7 @@
     ]
   },
   "src/articles/tests/ingestion/test_client.py": {
-    "summary": "Checks HTTPS pagination, timestamp and field validation, duplicate detection and upstream errors.",
+    "summary": "Checks empty inventory rejection, HTTPS pagination, timestamp and field validation, duplicate detection and upstream errors.",
     "namespace": "src.articles.tests.ingestion.test_client",
     "functions": [
       {
@@ -1174,7 +1125,7 @@
     ]
   },
   "src/ingestion/tests/storage/test_jobs.py": {
-    "summary": "Checks job transitions, atomic checkpoints, replay, failure tracking, resource isolation and deletion review.",
+    "summary": "Checks job transitions, atomic checkpoints, replay, failure tracking, resource isolation, empty inventory rejection and automatic deletion.",
     "namespace": "src.ingestion.tests.storage.test_jobs",
     "functions": [
       {
@@ -1184,30 +1135,6 @@
           {
             "name": "sessions",
             "kind": "positional_or_keyword"
-          }
-        ]
-      },
-      {
-        "name": "remove",
-        "async": true,
-        "parameters": [
-          {
-            "name": "sessions",
-            "kind": "positional_or_keyword"
-          },
-          {
-            "name": "result",
-            "kind": "positional_or_keyword"
-          },
-          {
-            "name": "identity",
-            "kind": "positional_or_keyword",
-            "default": "1"
-          },
-          {
-            "name": "confirmed",
-            "kind": "positional_or_keyword",
-            "default": "True"
           }
         ]
       },
@@ -1230,7 +1157,7 @@
         ]
       },
       {
-        "name": "test_request_failure_and_newer_unchanged_observation",
+        "name": "test_timeout_preserves_unseen_articles",
         "parameters": [
           {
             "name": "database",
@@ -1239,7 +1166,20 @@
         ]
       },
       {
-        "name": "test_review_requires_latest_inventory_confirmation_and_snapshot",
+        "name": "test_empty_inventory_fails_without_deletion",
+        "parameters": [
+          {
+            "name": "database",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "bypass_validation",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_nonempty_inventory_deletes_once_and_reappearance_inserts",
         "parameters": [
           {
             "name": "database",
@@ -1248,7 +1188,16 @@
         ]
       },
       {
-        "name": "test_resource_scoped_identity_failure_and_review",
+        "name": "test_snapshot_conflict_rolls_back_all_deletions",
+        "parameters": [
+          {
+            "name": "database",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_resource_scoped_identity_failure_and_history",
         "parameters": [
           {
             "name": "database",

@@ -8,7 +8,7 @@ Track the [approved master plan](master_plan.md). Record completion dates as YYY
 | 2 | 1 | Test the project runtime | Complete | 2026-12-10 | All 13 tests passed on the existing Python 3.12 virtual environment and a fresh Python 3.13 virtual environment, including both Compose configurations, disposable stack startup, and startup diagnostics. |
 | 3 | 1 | Implement async persistence and the article schema | Complete | 2026-12-14 | Manual handoff verified, including the separate vector extension revision and generated article schema revision. |
 | 4 | 1 | Test migrations and storage | Complete | 2026-12-14 | All 15 tests passed. Fresh PostgreSQL migrations had no Alembic drift. Verified async storage, identity and registry uniqueness, generation history, and exact search across 3,072- and 3-dimensional configurations. |
-| 5 | 2 | Implement the IOQS client, mirroring and durable scan history | Complete | 2026-12-15 | Applied the mirror service, durable jobs, report reconstruction and reviewed deletion. Revision `826905648d0f` passed upgrade, downgrade, re-upgrade and Alembic drift checks on disposable PostgreSQL. Verified in Step 6. |
+| 5 | 2 | Implement the IOQS client, mirroring and durable scan history | Complete | 2026-12-15 | Applied the mirror service, durable jobs, report reconstruction and automatic deletion (revised 2026-12-16). Revision `826905648d0f` passed upgrade, downgrade, re-upgrade and Alembic drift checks on disposable PostgreSQL. Verified in Step 6. |
 | 6 | 2 | Test the IOQS client, mirroring and durable scan history | Complete | 2026-12-15 | `.venv/bin/python -m pytest` passed all 50 tests including 35 new cases. Verified migrations, pagination, lifecycle, cleanup, atomic rollback, replay, historical reports, resource isolation and deletion review. Two existing SQLModel deprecation warnings in the embedding repository. Separate [live IOQS page check](data_api_ssot.md) passed. |
 | 7 | 2 | Implement cleaning, chunking, and indexing | Pending | — | — |
 | 8 | 2 | Test cleaning, chunking, and indexing | Pending | — | — |
@@ -19,13 +19,27 @@ Track the [approved master plan](master_plan.md). Record completion dates as YYY
 | 13 | 4 | Implement retrieval, citation and ingestion report endpoints | Pending | — | — |
 | 14 | 4 | Test FastAPI endpoints and HTML ingestion reports | Pending | — | — |
 | 15 | 5 | Implement the MCP context tool | Pending | — | — |
-| 16 | 5 | Test MCP and verify ChatGPT integration | Pending | — | — |
+| 15B | 5 | Prepare local team testing through Cloudflare Tunnel | Pending | — | — |
+| 16 | 5 | Test MCP and verify ChatGPT integration with the team | Pending | — | — |
+| 16B | 5 | Deploy to EC2 and verify the one-time PostgreSQL transfer | Pending | — | — |
 | 17 | 6 | Implement the production scan schedule | Pending | — | — |
 | 18 | 6 | Test scheduling | Pending | — | — |
 | 19 | 7 | Implement the selected retrieval improvement | Pending | — | — |
 | 20 | 7 | Test the retrieval improvement | Pending | — | — |
 
 ## Notes
+
+- 2026-12-16, Steps 5–6 and 9–10. Treat zero-total IOQS responses as upstream failures to prevent accidental deletion of the entire mirror. Client validation rejects them before any checkpoint. Finalization also requires a committed article action. Worker recovery must preserve both checks. Failed scans publish no missing records and allow a fresh scan. `.venv/bin/python -m pytest -q` passed 54 tests and 4 subtests in 56.79s with two existing SQLModel warnings. Verified preservation of indexed content, retry, and deletion after nonempty scans.
+
+- 2026-12-16, future tag and verse explanation ingestion. Defer [shared scanner extraction](spec.md#shared-scanning-for-later-resources) until the second API is understood so its actual guarantees guide reuse. Adapt and regression-test articles first, then add each resource handler. Step 7 remains unchanged.
+
+- 2026-12-16, Steps 5–6, 9–10 and 13–14. The user requested automatic deletion to remove the manual review step. This supersedes earlier review decisions. Finalization now deletes missing articles and their derived content after full validation and locked snapshot checks. Recovery must preserve those checks. Reports keep the Missing section as history, with no deletion action. Prior reports are never replayed for deletion. The original empty-inventory behavior was superseded by the safeguard above. IOQS coverage remains unverified. Verification with `.venv/bin/python -m pytest -q` passed 51 tests and 4 subtests in 59.84s with two existing SQLModel warnings. Disposable Compose PostgreSQL covered cleanup, empty inventories, replay, reappearance, timeout and atomic rollback on snapshot conflict.
+
+- 2026-12-16, Steps 15B–17. Test the local MCP server with the team through a named Cloudflare Tunnel before provisioning EC2. After Step 16, deploy with GitHub and Compose using runtime variables and Cloudflare Flexible SSL subject to the origin security checks in the spec. Transfer verified PostgreSQL data once to reuse existing embeddings and avoid a second initial scan. Preserve production data across releases and begin scheduling after cutover.
+
+- 2026-12-16, Step 7 and later manual implementations. Deliver one focused batch at a time. Wait for the user to apply it, review the actual changes, then generate the next batch so edits made during implementation propagate to later code. Review the final batch before paired testing.
+
+- 2026-12-16, Step 7 and later implementation steps. The user prefers to build each feature in execution order so the purpose of each helper is clear when introduced. Start with the entry point and a few TODOs, then complete each branch down to its leaves before moving to the next TODO. Step scope and testing order stay unchanged.
 
 - 2026-12-15, Step 5. The user authorized direct implementation to finish the existing working tree against the revised ERD. The inline service serializes article scan admission and deletion review. Reopening a job returns its saved report. Step 6 awaits confirmation, and Step 9 owns recovery of interrupted jobs.
 

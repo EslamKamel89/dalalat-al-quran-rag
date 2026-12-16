@@ -26,7 +26,8 @@ def test_path_pagination_and_typed_fields():
     assert first.data[0].updated_at.microsecond == 123456
     assert second.data[0].id == 3
     assert second.data[0].deleted_at is None
-    assert fetch(pages([]))[0].data == ()
+    with pytest.raises(IOQSPaginationError, match="Empty IOQS article inventory"):
+        fetch(pages([]))
 
 
 @pytest.mark.parametrize(
@@ -38,6 +39,7 @@ def test_path_pagination_and_typed_fields():
         ("from", 1),
         ("to", 3),
         ("total", 5),
+        ("data", []),
         ("data", [record(3)]),
         ("data", [record(1), record(4)]),
         ("data", [record(4), record(4)]),

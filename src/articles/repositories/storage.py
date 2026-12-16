@@ -82,7 +82,7 @@ async def get_article_inventory(
         col(Article.name),
         col(Article.last_ingestion_time),
         col(Article.deleted_at),
-    )
+    )  # type: ignore
 
     rows = (await session.exec(statement)).all()
 

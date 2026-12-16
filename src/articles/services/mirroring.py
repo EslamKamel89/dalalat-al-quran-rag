@@ -25,7 +25,6 @@ from src.ingestion.models.jobs import IngestionJob, IngestionJobItem, IngestionJ
 from src.ingestion.repositories.jobs import (
     get_article_items,
     get_article_job,
-    get_review_candidate,
     lock_article_inventory,
     require_idle_inventory,
 )
@@ -138,8 +137,8 @@ async def get_article_scan_result(
     session_factory: SessionFactory, job_id: int
 ) -> ArticleScanResult:
     async with session_factory.begin() as session:
-        job = await get_article_job(session, job_id)
-        rows = await get_article_items(session, job_id)
+        job: IngestionJob = await get_article_job(session, job_id)
+        rows: list[IngestionJobItem] = await get_article_items(session, job_id)
         return ArticleScanResult(
             job_id=job_id,
             status=job.status,
@@ -335,19 +334,29 @@ async def _complete_article_scan(
     job_id: int,
     inventory: dict[int, ArticleSnapshot],
 ) -> None:
-    """Publish missing candidates only after the validated iterator is exhausted."""
+    """Delete missing articles and publish their history in one final transaction."""
     async with session_factory.begin() as session:
         await lock_article_inventory(session)
-        job = await get_article_job(session, job_id)
+        job: IngestionJob = await get_article_job(session, job_id)
         if job.status != IngestionJobStatus.RUNNING or job.next_page == 1:
             raise RuntimeError("No active scan with committed pages")
-        rows = await get_article_items(session, job_id)
-        observed = {row.upstream_id for row in rows if row.action is not None}
+        rows: list[IngestionJobItem] = await get_article_items(session, job_id)
+        observed: set[int] = {row.upstream_id for row in rows if row.action is not None}
+        if not observed:
+            raise RuntimeError("Cannot finalize an empty article inventory")
         if len(observed) != job.expected_total:
             raise RuntimeError("Incomplete committed article inventory")
 
         for upstream_id in sorted(inventory.keys() - observed):
             snapshot = inventory[upstream_id]
+            await lock_article_identity(session, upstream_id)
+            article = await get_article_for_update(session, upstream_id)
+            if article is None:
+                raise ArticleSnapshotConflict("Article disappeared during the scan")
+            validate_article_snapshot(article, snapshot)
+            await retire_article_chunks(session, article)
+            await session.delete(article)
+
             session.add(
                 IngestionJobItem(
                     job_id=job_id,
@@ -410,11 +419,13 @@ async def scan_articles(
 
     title = "ArticleMirror.scan_articles.inventory"
     started_at = perf_counter()
+    # This line creates a new ingestion job in PostgreSQL, ensures no other article
+    # scan is running, marks the new job as running, and returns its generated ID
     job_id = await start_article_scan(session_factory, client.page_size)
     try:
         pr({"status": "started", "job_id": job_id}, title)
         async with session_factory() as session:
-            inventory = await get_article_inventory(session)
+            inventory: dict[int, ArticleSnapshot] = await get_article_inventory(session)
         async for page in client.iter_pages():
             await mirror_page(
                 session_factory,
@@ -462,28 +473,3 @@ async def run_article_scan(
     async with httpx.AsyncClient() as http_client:
         client = IOQSArticleClient(client=http_client, settings=settings)
         return await scan_articles(session_factory, client, job_id=job_id)
-
-
-async def hard_delete_reviewed_article(
-    session_factory: SessionFactory,
-    *,
-    job_id: int,
-    upstream_id: int,
-    confirmed: bool,
-) -> bool:
-    if confirmed is not True:
-        raise ValueError("Manual deletion confirmation is required")
-    async with session_factory.begin() as session:
-        candidate = await get_review_candidate(session, job_id, upstream_id)
-        await lock_article_identity(session, upstream_id)
-        article = await get_article_for_update(session, upstream_id)
-        if article is None:
-            return False
-        validate_article_snapshot(article, missing_snapshot(candidate))
-        await retire_article_chunks(session, article)
-        await session.delete(article)
-    pr(
-        {"status": "success", "job_id": job_id, "upstream_id": upstream_id},
-        "ArticleMirror.hard_delete_reviewed_article.delete",
-    )
-    return True

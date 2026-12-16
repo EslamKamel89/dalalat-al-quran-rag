@@ -10,7 +10,10 @@
 ## Work through the plan
 
 - Check the plan and progress tracker before beginning a step. Keep implementation and testing paired in plan order.
-- For implementation steps, provide code in chat with exact target paths and dependency-ordered edits. The user applies the implementation manually.
+- For implementation steps, provide code in chat with exact target paths and edit locations. The user applies the implementation manually.
+- Generate only one focused batch at a time. Review the working tree before the first batch. After each batch, stop until the user confirms they applied it. Review the actual diff, including staged and unstaged edits and relevant untracked files, before generating more code. Summarize what changed and adapt the remaining work to the user's implementation. If a correction is needed to proceed, provide it as the next batch and review it after application. Review the final batch before moving to testing.
+- Start with the feature entry point. Explain what calls it, give a short example, and sketch the flow with numbered `TODO` comments in execution order. Work through each TODO from top to bottom, following new calls down to their leaves before moving to the next TODO. Introduce dependencies where first needed. Finish with the completed entry point and any prerequisites for running it.
+- Guide Steps 15B and 16B in manual batches with exact commands, expected results and checks. Review redacted results and any file changes before continuing. Use a named Cloudflare Tunnel for local team testing before Step 16. After Step 16, deploy to EC2 and transfer the verified local PostgreSQL data once, following the [deployment plan](docs/master_plan.md#16b-deploy-to-ec2-and-transfer-postgresql). Preserve production data on subsequent releases. Begin scheduling only after production verification.
 - For testing steps, add tests and test-only fixtures directly to the repository. Run the relevant checks and report what passed, failed, or could not be verified. If application changes are needed, provide the fix in chat and rerun the checks after it is applied.
 - Update progress when a step is completed. Record divergences and new decisions in the notes with the date, step, rationale, and impact on later work.
 
