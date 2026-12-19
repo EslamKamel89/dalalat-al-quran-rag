@@ -1,10 +1,12 @@
 # Articles RAG Master Plan
 
-Deliver article context retrieval from IOQS ingestion through a tested FastAPI endpoint and a stateless MCP tool callable from ChatGPT. Add scheduled ingestion after the MCP milestone. [The project specification](spec.md) governs behavior. Use the [IOQS API observations](data_api_ssot.md) for endpoint samples and pagination details. Tags and verse explanations stay outside this plan. ChatGPT owns the conversation and answer generation. Application-managed answering, Rules retrieval, canonical verse lookup, and conversation persistence are outside this article-context milestone.
+Deliver article context retrieval from IOQS ingestion through a tested FastAPI endpoint and a stateless MCP tool callable from ChatGPT. After production verification, deliver optional AI formatting, background job monitoring and finally production scheduling. [The project specification](spec.md) governs behavior. Use the [IOQS API observations](data_api_ssot.md) for endpoint samples and pagination details. Tags and verse explanations stay outside this plan. ChatGPT owns the conversation and answer generation. Application-managed answering, Rules retrieval, canonical verse lookup, and conversation persistence are outside this article-context milestone.
 
 ## How to work through the plan
 
-- Follow the numbered steps in order. Each odd-numbered implementation has a paired even-numbered test step. Steps 15B and 16B add operational checkpoints. Guide each in small batches with exact commands, expected results and verification. Wait for the user’s redacted results and review changes before continuing.
+- Review [open issues](current_step_issues.md) before every step and checkpoint. Record each finding as it arises, including its impact and how to verify the fix. Remove the entry once the fix is verified. Open issues block step completion and entry into the next step, including paired testing. Unverified IOQS inventory authority alone is exempt for Step 7 and remains documented in the API observations. After completing each step, reset the file to its heading and instructions.
+
+- Follow the numbered steps in order. Each odd-numbered implementation has a paired even-numbered test step. Steps 14B and 20B add operational checkpoints. Guide each in small batches with exact commands, expected results and verification. Wait for the user’s redacted results and review changes before continuing.
 - **Implementation steps.** Recheck the repository and any relevant `CODEBASE_MAP.json` entries. Generate the implementation code in the chat, starting at the feature entry point, with each target path and its exact contents or edits. Do not write implementation code into the repository. The user applies one batch at a time.
 - **Before the first batch**, inspect staged and unstaged changes and relevant untracked files. Use this starting state to distinguish existing work from changes made during the step.
 - **For each batch**, give only the next focused piece of the walkthrough, such as the entry point sketch, one TODO, or part of a larger branch. Identify what remains intentionally unfinished. Stop and wait for the user to say they applied the batch.
@@ -13,6 +15,18 @@ Deliver article context retrieval from IOQS ingestion through a tested FastAPI e
 - **Testing steps.** Add test code and test-only fixtures directly to the project. Run the new checks and relevant existing tests. Report what passed, failed, or could not be verified. If an application change is needed, provide the fix in chat for the user to apply, then rerun the tests before continuing.
 - Use Python's built-in `venv` for local Python tools and tests and Docker Compose for integration checks against real services. Use deterministic substitutes for IOQS and OpenAI embeddings in repeatable tests. Run external smoke checks separately when the required credentials or access are available.
 - Reuse existing modules where appropriate and keep feature-specific code together under `src/`. Steps 1–6 retain their original handoff order for historical reference.
+- From Step 7 onward, apply the [resource reuse guidelines](spec.md#preparing-for-reuse-across-content-resources) in each manual batch and paired review. Identify which operations can work unchanged for tags and verse explanations. Keep article assumptions in the caller or a small resource-specific helper. Check that shared logic can be exercised independently of the article database and API.
+- For every HTML page, follow the [static UI checkpoint and review](spec.md#html-pages-and-feature-ownership) first. Supply complete styled markup for the user to copy. Resume the usual entry-point walkthrough after reviewing the copied file. The user adds HTMX and Alpine.js in later checkpoints.
+- Include explanatory comments directly in the code handed over at each checkpoint. Use realistic fictional values to follow data through a loop, branch or function call. Explain why the decision matters and show what changes. Label assumed measurements and check arithmetic, units and boundaries. Keep useful examples when resolving temporary TODOs.
+
+  Example comment above the passage assembly loop in `_group_ranges()`:
+
+  ```python
+  # Example with limit=640 and illustrative counts including the title and section.
+  # The first passage already fits (280 tokens), so start with group[1:].
+  # Adding the second brings the input to 510 tokens. The third would make it 690.
+  # Yield the first two passages, then try to fit overlap before the third.
+  ```
 - For each manual implementation from Step 7 onward, show the entry point first. Explain what calls it and give a short example. Sketch its control flow with a few numbered `TODO` comments in execution order.
 - Replace the first `TODO` with its code. When it calls a new helper, show that helper next and follow its calls down to the smallest operations before returning to the next `TODO`. Introduce imports, settings, models and dependencies where first needed. Give the exact file path and replacement location for each edit.
 - Finish by showing the completed entry point with all temporary TODOs resolved. Flag any prerequisites that must be in place before running the feature.
@@ -48,7 +62,7 @@ Add PostgreSQL integration tests for migrations on a fresh database, async sessi
 
 Build the HTTPS requests using `{limit}/{page}` in the path. Validate pages and track full inventory coverage. Mirror upstream records, stamp `last_ingestion_time` on local writes, and apply the specified comparison with upstream `updated_at`. Apply explicit soft deletes and automatically hard-delete missing articles at the end of a validated full scan. Reject stale writes. When a fresh scan returns the same soft-deleted ID with explicit `deleted_at: null`, restore the existing row and mark it pending regardless of the routine timestamp cutoff. Ignore `enabled` for eligibility.
 
-Create a unique job per scan. Keep `source_type` on both jobs and items. Store historical `source_id` and key each item by `(job_id, source_type, upstream_id)`. Scope article reporting and deletion checks to article items. Persist job transitions, timestamps, coverage and the next page. Commit mirror writes, article snapshots and checkpoints together. Preserve previous pages on failure. Store independent failure flags and prevent duplicate entries on replay. Persist missing snapshots only after full validation. Recheck local snapshots under lock and commit deletions, derived content cleanup, missing records and job completion atomically. Rebuild reports from job history after restarts, edits and article deletion. Return immutable article items with local ID, upstream ID, observed title, and lifecycle action. Derive totals and provide `by_action()` groups. Include local snapshot titles for missing articles and retain page count and inventory completeness.
+Create a unique job per scan. Keep `source_type` on both jobs and items. Store historical `source_id` and key each item by `(job_id, source_type, upstream_id)`. Scope article reporting and deletion checks to article items. Persist job transitions, timestamps, coverage and the next page. Commit mirror writes, article snapshots and checkpoints together. Preserve previous pages on failure. Store independent failure flags and prevent duplicate entries on replay. Persist missing snapshots only after full validation. Recheck local snapshots under lock and commit deletions, derived content cleanup, missing records and inventory completion atomically. Rebuild reports from job history after restarts, edits and article deletion. Return immutable article items with local ID, upstream ID, observed title, and lifecycle action. Derive totals and provide `by_action()` groups. Include local snapshot titles for missing articles and retain page count and inventory completeness.
 
 ### 6. Test the IOQS client, mirroring and durable history
 
@@ -58,13 +72,25 @@ Use storage fixtures to verify that the same upstream ID can occur under distinc
 
 ### 7. Implement cleaning, chunking, and indexing
 
-**Manual walkthrough** — Article indexing service → load and validate the article → clean HTML and classify content → extract passages and split chunks using tokenizer utilities → embed batches through the OpenAI adapter → validate and publish chunks and generations. Follow placeholder and failure paths where they branch.
+Introduce dependencies as each operation is reached. Start with `nh3` and BeautifulSoup using `lxml`. Then use `langchain-core` Documents for passages, `langchain-text-splitters` for chunking and `langchain-openai` for embeddings. Verify compatible versions and record pins at each checkpoint.
 
-Store the full sanitized HTML in `articles.cleaned_html` and preserve readable Arabic passage text and locations. Keep placeholders in the mirror without embeddings. Enforce token limits including prefixes. Use bounded embedding batches. On restoration, rebuild sanitized HTML, chunks, and embeddings from the current indexable content. On each qualifying rebuild, persist pending indexing state with the mirror write, clear the old cleaned HTML, remove old chunks before generating replacements, and publish only complete compatible results. Gate writes on current source identity, version, and lifecycle. Keep failed and pending builds retryable independently of the timestamp cutoff.
+For numbered Step 7 queue commands follow the [autonomous plan](autonomous_step_7/plan.md) and [queue ledger](autonomous_step_7/progress.md). The requested checkpoint authorizes direct implementation and verification in place of the manual handoff.
+
+**Manual walkthrough** — Start at the [four-phase coordinator](spec.md#four-phase-article-ingestion). Finish synchronization, prepare all eligible articles, persist chunks across the inventory, then embed stored chunks. Reuse the existing cleaner, extractor and chunker.
+
+Follow [registry selection and lifecycle](spec.md#43-database-driven-embedding-configuration). Pin the registry ID for chunking and embedding. Open a shared client only for embedding batches. Add a reviewed async Alembic revision for a unique nullable configuration key and a new prefixed-input row. Preserve the historical seed. Thread the selected encoding, limits and input format through chunking and validation. Store vectors under the resolved ID. Close resources on every exit.
+
+Step 7 owns mode and phase routing and reviewed migrations for job progress, CLEANED and CHUNKED milestones, failure phase, local-only items and generation snapshot and model identity. Use the revised initial migrations for the disposable local database and create standalone scans as sync_only. Preserve the standalone scan interface. Step 9 wires workers and recovery.
+
+Store the full sanitized HTML in `articles.cleaned_html` and preserve readable Arabic passage text and locations. Keep placeholders in the mirror without embeddings. Share deterministic `build_embedding_input()` with diagnostics and keep the result transient. Use the [640/64 defaults](chunking_experiment.md). Count prefixes toward the 640-token limit and target 64 tokens of overlap within each section. Use bounded embedding batches. On restoration, rebuild sanitized HTML, chunks, and embeddings from the current indexable content. On each qualifying rebuild, persist pending indexing state with the mirror write, clear the old cleaned HTML, remove old chunks before generating replacements, and publish only complete compatible results. Gate writes on current source identity, version, and lifecycle. Keep unfinished builds retryable independently of the timestamp cutoff.
 
 ### 8. Test cleaning, chunking, and indexing
 
-Add fixture-based tests for RTL HTML, unsafe markup, placeholders, long passages, token limits, section boundaries, and embedding batching and dimension failures. Verify that restored articles become searchable only through a fresh complete generation and that pre-deletion work cannot be published. Verify replacement order, generation completeness, stale result rejection, safe retry after partial failure, visibility during rebuild, and retained citation metadata.
+Test upgrade, downgrade and re-upgrade with the historical seed and new registry row. Scope existing seed assertions by configuration. Verify selector uniqueness, invalid configuration rejection, one configuration resolution per relevant job and no embedding client during local phases, cleanup on failure and cancellation, tokenizer isolation, model limits and incompatible vector rejection.
+
+Verify classification from sanitized text nodes, preservation of Arabic text and citation metadata through Document splitting, and token budgets including prefixes. Test the 640/64 defaults, configurable overrides, reduced overlap when space is limited and zero overlap across sections. Mock the embedding adapter for deterministic checks.
+
+Verify all five mode plans, phase barriers, credential-free local processing, invisible partial generations, cross-article vector mapping and compatible embed-only replay. Verify phase gating, job and identity matching, empty work, bounded batches, cursor progress after failure, unchanged retries and item-level failure reporting. Verify synchronization can leave a running job ready for indexing. Use the [observed IOQS HTML patterns](data_api_ssot.md#article-html-samples) to build deterministic fixtures for adjacent Arabic spans, lists, Word-style markup and articles without explicit headings. Add fixture-based tests for RTL HTML, unsafe markup, placeholders, long passages, token limits, section boundaries, and embedding batching and dimension failures. Verify that restored articles become searchable only through a fresh complete generation and that pre-deletion work cannot be published. Verify replacement order, generation completeness, stale result rejection, safe retry after partial failure, visibility during rebuild, and retained citation metadata.
 
 ## Phase 3 — Background processing and operations
 
@@ -72,35 +98,65 @@ Add fixture-based tests for RTL HTML, unsafe markup, placeholders, long passages
 
 **Manual walkthrough** — Development-only enqueue route → Redis/Dramatiq enqueueing and worker entry point → scan orchestration and recovery → lease operations using Step 5 jobs and items → lease model and migration. Include Compose wiring for the worker.
 
-Reuse Step 5 history and resume interrupted scans from durable page checkpoints, retaining original actions and validating inventory coverage across retries. Use leases, bounded retries, idempotent processing, and terminal failure reporting. Keep the HTTP trigger local-only and enqueue through the same service that scheduled jobs will use. Ensure the local route returns without waiting for IOQS or embedding requests.
+Implement only the article task from the [three-task design](spec.md#61-scheduling-jobs-and-recovery). Bind its entry point to `article` and keep orchestration separate from article-specific operations.
+
+Accept sync_only, prepare_only, chunk_only, embed_only and full (default). Document commands in commands.md. Wire the coordinator into run_ingestion(). Persist mode before work and resume the current phase under the resource lease. Keep the enqueue route local-only and nonblocking. Use bounded retries and durable failure reporting.
 
 ### 10. Test workers, recovery, and the local trigger
 
-Add tests for enqueue behavior, job status and counters, duplicate delivery, overlapping scans, expired leases, durable resume, and retry after the mirror write. Verify failed builds are picked up independently of article timestamps and that production does not expose the manual route. Run a worker integration check using PostgreSQL and Redis.
+Test interruption at each boundary and chunk_only followed by embed_only without another IOQS request. Verify direct full ingestion and two consecutive sync-only runs followed by full ingestion using deterministic IOQS fixtures, mocked embeddings and disposable PostgreSQL. Check distinct job histories, terminal timestamps, no OpenAI calls during sync-only, unchanged pending and failed retries, latest-version indexing, deletion safeguards, no duplicate generations and no overlapping jobs. Check migration upgrade, downgrade and schema drift.
 
-Interrupt a worker after page commit and verify recovery resumes the same job without duplicate items or rewritten actions. Test lease loss, stale worker rejection, retry resolution and resumed coverage validation.
+Verify the article task rejects a job for another resource before writes and leaves unrelated leases and checkpoints untouched. Verify the default full mode, explicit sync-only mode, invalid modes and recovery without unintended indexing. Add tests for enqueue behavior, job status and counters, duplicate delivery, overlapping scans, expired leases, durable resume, and retry after the mirror write. Verify failed builds are picked up independently of article timestamps and that production does not expose the manual route. Run a worker integration check using PostgreSQL and Redis.
+
+Verify synchronization failure prevents indexing, indexing failure preserves coverage, and recovery after inventory completion skips IOQS and deletion. Check terminal timestamps and completion with individual failures. Interrupt a worker after page commit and verify recovery resumes the same job without duplicate items or rewritten actions. Test lease loss, stale worker rejection, retry resolution and resumed coverage validation.
+
+### 11. Synchronize real IOQS articles locally
+
+Start Compose and submit `sync_only` through the development HTTP trigger. Monitor the worker and record the job ID and outcome.
+
+### 12. Verify the local mirror
+
+Compare observed IDs, original HTML and lifecycle metadata with IOQS. Require completed coverage and a nonempty local mirror. Repeat sync-only and verify separate reports, unchanged identities and pending states, and no new embeddings. Record counts and a representative upstream ID before diagnostics.
+
+### 13. Implement article diagnostics
+
+Follow the [diagnostics specification](spec.md#51-ioqs-article-diagnostics).
+
+**Manual walkthrough** — Start each corpus validation, upstream ID lookup and IOQS paste-and-preview page with its complete static UI. After review, implement the corresponding FastAPI routes. Use one read-only validation service and a shared RTL comparison view. Use the [shared page wrappers](spec.md#html-pages-and-feature-ownership) with article-owned templates. Wire the Jinja2 loader and static assets, build Tailwind CSS with daisyUI and verify Alpine.js and HTMX interactions. Provide authenticated team access in production alongside local use.
+
+Implement [chunk diagnostics](spec.md#chunk-diagnostics) for upstream ID lookup and draft preview with an optional title. Run production chunking in memory on sync-only data. Show every chunk in JSON and HTML with `chunk_index`, `content`, `embedding_input`, `token_count`, `section`, `start_offset`, `end_offset`, `source_id`, `upstream_id`. Compare readable and embedding text side by side with highlighted prefixes, both token counts, budget and validation results. Link corpus findings to the detailed lookup.
+
+### 14. Test diagnostics and validate the local corpus
+
+**Verification** — Test mixed outcomes across batches, per-article failure isolation, missing IDs, offset accuracy, safe HTML rendering, draft editing and resubmission, oversized input, malicious textarea markup, and authorized and denied production requests. Verify the draft preview and existing-article lookup by upstream ID display all stage outcomes, internal tools, HTML changes, classification evidence, passage metadata and actionable findings. Compare the lookup’s JSON and HTML results for equivalent detail. Inject a processing exception in each workflow and check that prior results and the technical traceback remain visible without leaking secrets. Verify draft HTML stays out of logs and caches. Verify no writes or external requests. Run against the local mirror, inspect representative comparisons and record coverage, counts, warnings and unresolved failures in the tracker. An empty mirror means corpus coverage remains unverified.
+
+Verify every chunk and field in JSON and rendered HTML for mirrored articles and drafts, including `chunk_index`, `content`, `embedding_input`, `token_count`, `section`, `start_offset`, `end_offset`, `source_id`, `upstream_id`. Compare against production chunking and the shared input builder. Test absent IDs and headings, optional titles, repeated Arabic text, escaped prefixes, overlap, exact budget and overflow, invalid offsets, empty results and current-rule reconstruction. Check corpus summaries and links. Verify sync-only articles work without stored chunks, external calls or writes.
+
+### 14B. Give the IOQS team access to article diagnostics
+
+After Step 14 passes, configure a named Cloudflare Tunnel on a dedicated HTTPS diagnostics hostname pointing to the local Compose app. Require authenticated IOQS team access before exposing any route. Allow only the diagnostics pages, API and required static assets. Deny all other paths. Verify authorized corpus validation, upstream ID lookup and private draft preview. Test anonymous and unauthorized denial, blocked ingestion and reports, and draft privacy. Record the URL, availability window, access checks and shutdown procedure. Keep the host awake during testing. MCP testing follows in Step 20.
 
 ## Phase 4 — Article context retrieval and FastAPI
 
-### 11. Implement the stateless article retrieval service
+### 15. Implement the stateless article retrieval service
 
 **Manual walkthrough** — Retrieval service → request validation and retrieval settings → model-aware article queries → deterministic ranking and filtering → result schema and citation metadata assembly.
 
-Accept the search query on each request. Search compatible vectors from complete generations of live articles. Bound candidate search and returned chunks, apply relevance and deduplication, and return the ranked list. Include chunk text and ID, local and IOQS article IDs, title, absolute article and chunk URLs, generation ID, chunk position or section, embedding configuration, and retrieval configuration version. Include rank and retrieval score for debugging and identify the score metric or ordering convention. Keep each request independent of prior requests.
+Resolve the active registry configuration for the query and constrain search to its exact ID, including when two rows share dimensions. Accept the search query on each request. Search compatible vectors from complete generations of live articles. Bound candidate search and returned chunks, apply relevance and deduplication, and return the ranked list. Include chunk text and ID, local and IOQS article IDs, title, absolute article and chunk URLs, generation ID, chunk position or section, embedding configuration, and retrieval configuration version. Include rank and retrieval score for debugging and identify the score metric or ordering convention. Keep each request independent of prior requests.
 
-### 12. Test article retrieval and traceability
+### 16. Test article retrieval and traceability
 
 Add tests for Arabic queries, deterministic ranking, compatible vectors, deleted and incomplete source exclusion, bounded results, deduplication, empty results, and metadata accuracy. Verify a returned chunk can be traced back to its article, generation, and embedding configuration. Run search against a PostgreSQL fixture corpus.
 
-### 13. Implement FastAPI retrieval, article citations and ingestion reports
+### 17. Implement FastAPI retrieval, article citations and ingestion reports
 
-**Manual walkthrough** — FastAPI router registration → each retrieval, article, chunk and ingestion report handler in turn → its HTTP adapters and read services → applicable Jinja2 templates and HTMX, Tailwind CSS and Alpine.js assets.
+**Manual walkthrough** — Deliver and review each article, chunk and ingestion report page as a styled static template first. Then follow router registration through the handlers, HTTP adapters and read services. Integrate the reviewed templates with Jinja2, HTMX and Alpine.js in later checkpoints. Use the standard entry-point workflow for JSON-only retrieval.
 
 Expose the context retrieval service for testing and serve the full sanitized article and a direct citation view for each chunk. Support RTL Arabic and direct links from ChatGPT, with clear status for removed or superseded passages. Keep the local endpoint for triggering ingestion separate.
 
 Serve a per-job HTML ingestion report from the Step 5 persisted history, following [the report specification](spec.md#64-article-ingestion-reports). Include the summary, coverage, and all nine title and count sections.
 
-### 14. Test the FastAPI endpoints
+### 18. Test the FastAPI endpoints
 
 Add HTTP tests for results and metadata, input validation, empty results, and citation pages, including deleted sources and sanitized HTML. Run an integration check from the manual scan trigger through retrieval, then follow both returned URLs and verify the full article and the exact cited chunk. Check RTL rendering and unavailable historical chunks.
 
@@ -108,62 +164,77 @@ Test report lookup by job, missing jobs, all nine sections, derived totals, empt
 
 ## Phase 5 — MCP context tool and ChatGPT
 
-### 15. Implement the MCP context tool
+### 19. Implement the MCP context tool
 
 **Manual walkthrough** — FastAPI mount and lifecycle → MCP server and connection access configuration → feature tool registration and handler → tool input and output adapters. Include deployment configuration.
 
 Expose one article context tool to ChatGPT. Accept a query and return the same ranked chunk list and metadata as FastAPI. Tool access and caller authentication follow the chosen connection setup. The tool stores no chat state and performs no answer generation. Keep ingestion operations outside its tool surface.
 
-### 15B. Prepare local team testing through Cloudflare Tunnel
+### 20. Test MCP and verify ChatGPT integration
 
-Start the local Compose stack and use the local trigger to index real IOQS articles. Verify retrieval locally. Configure a named Cloudflare Tunnel on a stable development hostname and route only MCP and the required citation paths to the local application. Deny other paths, including ingestion and reports. Configure team access and verify the public HTTPS links, access restrictions and tunnel shutdown procedure. Keep the host awake during testing.
+Trigger full ingestion and verify retrieval locally. Use the Step 14B tunnel setup with a separate MCP hostname restricted to MCP and required citation paths. Verify public HTTPS citations, team access and denial of diagnostics, ingestion and reports before ChatGPT testing. Record team feedback and any access limitations.
 
-### 16. Test MCP and verify ChatGPT integration
+Add tests for discovery, tool invocation, input validation, error handling, and payload parity with FastAPI. Use a real MCP client to retrieve context for an Arabic query and verify the provenance and both absolute citation links. When ChatGPT access is available, verify that ChatGPT can call the tool and use the returned passages to answer. Start evaluating retrieval quality once the tool is usable. Record representative Arabic queries, expected supporting passages, and misses for the Step 22 formatting comparison.
 
-Use the Step 15B endpoint for team testing in ChatGPT. Record team feedback and any access limitations.
+### 20B. Deploy to EC2 and transfer PostgreSQL
 
-Add tests for discovery, tool invocation, input validation, error handling, and payload parity with FastAPI. Use a real MCP client to retrieve context for an Arabic query and verify the provenance and both absolute citation links. When ChatGPT access is available, verify that ChatGPT can call the tool and use the returned passages to answer. Start evaluating retrieval quality once the tool is usable. Record representative Arabic queries, expected supporting passages, and misses so quality testing can continue while scheduled ingestion is built.
-
-### 16B. Deploy to EC2 and transfer PostgreSQL
-
-After Step 16, write and follow a step-by-step guide in `docs/deployment.md`. Record the verified commands without credentials.
+After Step 20, write and follow a step-by-step guide in `docs/deployment.md`. Record the verified commands without credentials.
 
 1. Size and provision a single Ubuntu EC2 instance with persistent storage. Restrict SSH to administrators, install Docker Compose and pull the tested GitHub revision using a read-only deploy key.
 2. Inject production variables at Compose invocation from securely loaded shell values. Configure the production HTTPS base URL and Cloudflare proxy per [the deployment requirements](spec.md#deployment-and-data-transfer). Check origin reachability and host filtering. The current loopback-only API binding needs an explicit ingress path.
 3. Start only PostgreSQL and a fresh Redis service. Match the local PostgreSQL 17 and pgvector versions. Prepare an empty target database and verify its identity before restoring.
 4. Pause local ingestion, drain workers and confirm no active jobs remain. Verify the source contains only intended data. If fixtures are mixed in, prepare a clean copy and validate it first. Record source counts, Alembic revision, embedding configuration and a sample Arabic retrieval result.
 5. Export a custom-format `pg_dump` excluding lease rows. Transfer it over SCP, compare checksums and run `pg_restore` with error stopping and production ownership. Restore the schema before applying any outstanding Alembic migrations. Keep the source intact and retry failed restores in a fresh empty target.
-6. Compare counts, revision, vector dimensions, generation completeness and sample retrieval with the source at the same revision. Start the production API and worker, then verify health, MCP discovery and invocation, production citation URLs and denial of development routes. Confirm no re-embedding was needed.
-7. Secure or remove temporary archives after verification. Document backups, restore rehearsal, rollback and routine releases using Git, Alembic and Compose. Preserve the production volume. Record cutover results before Step 17.
+6. Compare counts, revision, vector dimensions, generation completeness and sample retrieval with the source at the same revision. Start the production API and worker, then verify health, MCP discovery and invocation, production citation URLs and denial of development routes. Verify encrypted origin transport, authorized IOQS access to all Step 13 diagnostics and denial of anonymous access. Confirm no re-embedding was needed.
+7. Secure or remove temporary archives after verification. Document backups, restore rehearsal, rollback and routine releases using Git, Alembic and Compose. Preserve the production volume. Record cutover results before Step 21.
 
-## Phase 6 — Post-MCP scheduled ingestion
+## Phase 6 — Optional agent-based HTML formatting
 
-### 17. Implement the production scan schedule
+### 21. Implement agent-based HTML formatting
+
+Start in preparation after deterministic cleanup and classification, before passage extraction. Follow the [formatting rules](spec.md#optional-agent-based-html-formatting). For eligible articles, reuse matching validated output or send the sanitized HTML with its formatting cues and article title to the agent. Validate the returned [semantic HTML](spec.md#target-article-html-structure) and exact text preservation. Fall back to deterministic HTML when disabled, unavailable or invalid.
+
+Extract passages from the selected HTML and derive offsets, chunks and embeddings from it. Publish that HTML in `articles.cleaned_html` with the matching generation. Preserve `articles.description`. Support a controlled first pass over existing articles, version-aware reuse, stale result rejection and safe rollback.
+
+### 22. Test and evaluate agent-based HTML formatting
+
+Mock the agent and verify that it receives fully cleaned HTML with formatting cues before extraction. Cover the target example, implicit and nested headings, introductory prose, repeated titles, articles without headings, lists and quotations. Verify removal of presentation wrappers and exact Arabic text, punctuation, whitespace, diacritics and Quranic symbols. Reject unsafe HTML, invented headings, text edits, omissions, duplication and reordering.
+
+Test disabled operation, placeholders, timeouts, invalid output, fallback, reuse, configuration changes, retries and stale or concurrent writes. Verify no calls during synchronization, diagnostics or retrieval. Check unchanged raw HTML, atomic publication of selected HTML and generation, reproducible offsets, token limits and historical citations. Run the full suite.
+
+Revisit the [20-article audit](chunking_experiment.md#cleaning-and-passage-extraction-audit) with reviewed examples of headings, quotations, fragments and lists. Compare formatting on and off with the same corpus, Arabic queries, retrieval settings and chunk budget. Record false headings, section accuracy, passage continuity, retrieval relevance, citation precision, token volume, indexing cost and latency. Compare against the deterministic baseline using the Step 20 Arabic queries and document whether enabling formatting is justified.
+
+## Phase 7 — Background job monitoring
+
+### 25. Implement live background job monitoring
+
+Deliver the static job list and detail page with sample progress first. After review, implement authenticated routes and add the HTMX progress fragment and focus-aware polling described in [background job monitoring](spec.md#background-job-monitoring). Trace the read service to existing PostgreSQL records. Add a shared progress reporter at worker and orchestration boundaries for details available only during execution. Keep optional Redis telemetry independent of broker operations. Include AI formatting when enabled. Implement article monitoring first and allow later resource handlers to supply their own stages.
+
+### 26. Test background job monitoring
+
+Check authorized and denied requests on every route, job isolation, safe rendering, accurate counts and unknown totals. Exercise all five modes, skipped work, retries, recovery, worker stalls, terminal states and missing, stale or unavailable Redis telemetry. Verify reporting failures cannot interrupt ingestion. Test focus, visibility, immediate refresh, the 30-second interval, slow requests and stopping after the final refresh. Verify a manually triggered fixture job in Compose before scheduling.
+
+## Phase 8 — Production scheduling
+
+### 27. Implement the production scan schedule
 
 **Manual walkthrough** — Scheduler entry point → startup lifecycle and APScheduler registration → schedule settings and scan callback. Include production Compose wiring.
 
-Configure a single scheduling owner with an explicit timezone and interval. Use the existing enqueue operation, with database leases handling overlap and recovery.
+Register the article task only for this milestone. Add separate registrations for tags and verse explanations when their workers are available. Configure a single scheduling owner with an explicit timezone and interval. Use the existing enqueue operation, with database leases handling overlap and recovery.
 
-### 18. Test scheduling
+### 28. Test scheduling
 
-Add scheduler tests for registration, configured interval and timezone, startup behavior, and the shared enqueue path. Run a Compose smoke check that shows one schedule owner and one successful fixture-backed job through the worker.
-
-## Phase 7 — Later retrieval quality improvements
-
-### 19. Implement the selected retrieval improvement
-
-**Manual walkthrough** — Existing retrieval service at the point where ranking changes → candidate selection or reranking component → evaluation-approved settings and diagnostic metadata.
-
-Use the Arabic query set and baseline results collected during MCP testing. Select reranking or another technique based on observed retrieval misses. Keep article and chunk links stable and preserve the trace metadata as candidates are reordered or filtered.
-
-### 20. Test the retrieval improvement
-
-Add regression and evaluation tests. Compare the baseline and candidate on the same Arabic queries for relevance, latency, and resource cost. Check citation and metadata parity across FastAPI and MCP. Report trade-offs before making the improvement the default.
+Add scheduler tests for registration, configured interval and timezone, startup behavior, and the shared enqueue path. Run a Compose smoke check that shows one schedule owner and one successful fixture-backed job through the worker. For initial scheduled runs, report progress on request using read-only PostgreSQL checks and any available worker telemetry.
 
 ## Later resource milestones
+
+Add a dedicated Dramatiq task for tags and another for verse explanations at their respective milestones. Reuse the common workflow behind each entry point. Test concurrent runs across resources, same-resource exclusion, independent retry and recovery, and isolated reports and deletion decisions with overlapping IDs.
+
+Compare the new resource with the article pipeline stage by stage, including HTML formatting, chunking, embeddings, publication, diagnostics, retrieval and citations. Extract only confirmed common behavior. Move article callers onto each extracted operation and run article regressions before connecting the next resource. Verify that resources sharing IDs cannot affect one another. Extend the same process to the third resource.
+
 
 When work begins on tags or verse explanations, follow the [shared scanning plan](spec.md#shared-scanning-for-later-resources). First verify the new API, then extract the common workflow from the article scanner and run the article regression suite before adding the new handler. Repeat the comparison for the third resource. This work is outside the current article milestone.
 
 ## Completion criteria
 
-The MCP milestone is complete when the manual endpoint can trigger ingestion, FastAPI exposes the article context for testing, and ChatGPT can retrieve traceable chunks through the MCP tool. Verify scheduled ingestion separately after that milestone using the same ingestion service. Record test results and any external access blocker.
+The MCP milestone is complete when the manual endpoint can trigger ingestion, FastAPI exposes the article context for testing, and ChatGPT can retrieve traceable chunks through the MCP tool. Verify scheduled ingestion in Steps 27–28 after monitoring passes using the same ingestion service. Record test results and any external access blocker.

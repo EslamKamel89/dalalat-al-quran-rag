@@ -23,15 +23,20 @@ def test_registry_uniqueness_and_mixed_dimension_search(postgres_settings) -> No
         sessions = create_session_factory(engine)
         try:
             async with sessions.begin() as session:
+                legacy = {
+                    "input_format_version": "1", "document_input": "plain_chunk_text",
+                    "query_input": "plain_query_text",
+                }
                 seed = (await session.exec(select(EmbeddingModel).where(
+                    col(EmbeddingModel.configuration_key).is_(None),
+                    col(EmbeddingModel.configuration) == legacy,
+                    col(EmbeddingModel.version) == "1",
+                    col(EmbeddingModel.dimensions) == 3072,
                     col(EmbeddingModel.provider) == "openai",
                     col(EmbeddingModel.model_name) == "text-embedding-3-large",
                 ))).one()
                 assert seed.dimensions == 3072
-                assert seed.configuration == {
-                    "input_format_version": "1", "document_input": "plain_chunk_text",
-                    "query_input": "plain_query_text",
-                }
+                assert seed.configuration == legacy
                 with pytest.raises(IntegrityError, match="uq_embedding_models_configuration"):
                     async with session.begin_nested():
                         session.add(EmbeddingModel(

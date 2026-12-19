@@ -7,7 +7,9 @@ from uuid import uuid4
 import pytest
 
 
-@pytest.fixture(scope="session")
+# Each importing test module owns a separate Compose project. Release its
+# network before the next module allocates another disposable PostgreSQL.
+@pytest.fixture(scope="module")
 def postgres_settings(tmp_path_factory):
     root = Path(__file__).resolve().parents[4]
     override = tmp_path_factory.mktemp("postgres") / "compose.yaml"

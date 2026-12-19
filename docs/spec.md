@@ -16,7 +16,7 @@ The application answers questions using relevant passages from API-backed articl
 1. Build the RAG functions in the service layer. Integrate IOQS articles as the first content resource. Discover and integrate the tags and verse explanation APIs in later resource milestones.
 2. Expose article context retrieval through FastAPI for testing. Keep the local endpoint that enqueues article ingestion separate.
 3. Expose the same article context retrieval through a stateless MCP tool that ChatGPT can call. Return a ranked list of chunks and trace metadata. ChatGPT handles conversation and answer generation. Application-managed answering, exact verse lookup, Rules retrieval, and persisted conversation memory are separate from this milestone.
-4. Add scheduled ingestion after completing the article MCP milestone. Reuse the ingestion service used by the manual trigger.
+4. After Step 20B, implement and test optional AI formatting (21–22), background job monitoring (25–26) and production scheduling (27–28), in that order. Reuse the ingestion service used by the manual trigger.
 
 Follow each implementation step with tests that exercise its changed behavior. Test the service as it is built, then test the FastAPI and MCP integrations when each is added. See [Testing and verification](#12-testing-and-verification).
 
@@ -40,17 +40,33 @@ Follow each implementation step with tests that exercise its changed behavior. T
 
 Only `__init__.py` may sit directly inside a feature folder under `src/` or inside `src/core/`. Put all other files in subdirectories named for their responsibility. For example, put shared settings in `src/core/config/settings.py`.
 
-Keep the RAG behavior in the service layer so FastAPI and MCP can use the same implementation. Use Docker Compose to run the application and ingestion stack in development and production. In local development, an unauthenticated endpoint may enqueue an article scan. Enable that endpoint only in local development. Production uses scheduled scans. Both triggers use the same article synchronization service. Start the article milestone with the manual trigger and add periodic scheduling after the article MCP milestone.
+Keep the RAG behavior in the service layer so FastAPI and MCP can use the same implementation. Use Docker Compose to run the application and ingestion stack in development and production. In local development, an unauthenticated endpoint may enqueue an article scan. Enable that endpoint only in local development. Production uses scheduled scans. Both triggers use the same article synchronization service. Start the article milestone with the manual trigger and add periodic scheduling after Step 26.
+
+### HTML pages and feature ownership
+
+For every new HTML page, deliver the UI before the page’s routes, data bindings and interactions. Apply this workflow to future features as well as diagnostics, citations, reports and job monitoring.
+
+1. **Static UI checkpoint.** The assistant supplies one complete, copy-ready HTML template in chat with the exact destination path. Include all markup, responsive Tailwind CSS and daisyUI styling, accessible controls, appropriate Arabic RTL layout and representative fictional content. Show relevant visual states with static examples. Use inert controls. Omit live requests, polling, HTMX, Alpine.js and their script imports. If a shared wrapper automatically loads scripts, use a standalone static shell matching its layout and stylesheet for this checkpoint.
+2. **Review.** The user copies the template into the project and can adjust it. Wait for confirmation, then inspect the actual file, including untracked changes, before continuing.
+3. **Integration checkpoints.** Return to the page entry point. Give precise edits for the user to extend the shared Jinja2 wrapper, replace examples with escaped data, and add HTMX and Alpine.js where needed. Reuse the reviewed markup and styles. Remove any temporary shell, sample data and inert placeholders before delivery.
+
+The following ownership and asset rules describe the integrated pages.
+
+Each feature owns its pages, components and HTMX fragments in `src/<feature>/templates/`. Keep article diagnostics and citations in `src/articles/templates/` and ingestion reports in `src/ingestion/templates/`. Features must not depend on another feature’s templates. Reserve `src/core/templates/` for reusable, feature-independent wrappers.
+
+Resolve template names relative to `src/` with HTML autoescaping enabled. Extend `core/templates/page.html` with a plain-text `page_title` and a `content` block. Override `actions` and `notices` as needed. For custom layouts extend `core/templates/base.html` and override `body`. Default to Arabic RTL. HTMX responses return feature fragments without duplicating the shell or scripts.
+
+Use Tailwind CSS and daisyUI for all pages. Build `app.css` from classes across shared and feature templates. Use Alpine.js for local UI state and HTMX for server-rendered updates. Serve the stylesheet, `alpine.min.js` and `htmx.min.js` through the shared named `static` route. Keep page-specific behavior within its feature.
 
 ### Deployment and data transfer
 
-Use a named Cloudflare Tunnel for local ChatGPT team testing. Publish only MCP and citation paths on a dedicated development hostname. Enforce the chosen access policy independently of tunnel routing. Keep ingestion, reports, PostgreSQL and Redis private.
+Step 14B uses a named Cloudflare Tunnel for authenticated IOQS diagnostics and required assets only. Step 20 uses a separate hostname for ChatGPT team testing. Publish only MCP and citation paths on a dedicated development hostname. Enforce the chosen access policy independently of tunnel routing. Keep ingestion, reports, PostgreSQL and Redis private.
 
 For the first production release use a single EC2 host, GitHub pull and Docker Compose with runtime environment injection. Keep secrets out of Git, shell history and diagnostics. Use a separate proxied production hostname and generate absolute HTTPS links for the active environment. Disable the development trigger in production.
 
-[Cloudflare Flexible SSL](https://developers.cloudflare.com/ssl/origin-configuration/ssl-modes/flexible/) encrypts the client connection but leaves origin HTTP readable and modifiable in transit. Limit origin HTTP to [Cloudflare IP ranges](https://developers.cloudflare.com/fundamentals/concepts/cloudflare-ip-addresses/) and validate the hostname. Shared proxy ranges cannot authenticate the caller. Check the Step 15 authentication choice and query sensitivity before cutover. Use encrypted origin transport before transmitting credentials or sensitive queries.
+[Cloudflare Flexible SSL](https://developers.cloudflare.com/ssl/origin-configuration/ssl-modes/flexible/) encrypts the client connection but leaves origin HTTP readable and modifiable in transit. Limit origin HTTP to [Cloudflare IP ranges](https://developers.cloudflare.com/fundamentals/concepts/cloudflare-ip-addresses/) and validate the hostname. Shared proxy ranges cannot authenticate the caller. Check the Step 19 authentication choice and query sensitivity before cutover. Use encrypted origin transport before transmitting credentials or sensitive queries.
 
-Seed an empty production database once from the verified local PostgreSQL snapshot. Preserve article IDs, original and cleaned HTML, generations, chunks, model registry, compatible vectors, durable ingestion history and current Alembic revision. Exclude test data, lease rows and Redis queues. Keep production PostgreSQL authoritative for application state after cutover. Back up and migrate it in place on later releases. IOQS remains the upstream article source. Step 17 starts scheduled synchronization.
+Seed an empty production database once from the verified local PostgreSQL snapshot. Preserve article IDs, original and cleaned HTML, generations, chunks, model registry, compatible vectors, durable ingestion history and current Alembic revision. Exclude test data, lease rows and Redis queues. Keep production PostgreSQL authoritative for application state after cutover. Back up and migrate it in place on later releases. IOQS remains the upstream article source. Keep scheduling disabled at cutover. Steps 27–28 implement and verify it after monitoring passes.
 
 ## 3. Source API contracts
 
@@ -99,29 +115,142 @@ A chunk belongs to one source parent, and a source can have multiple chunks. Use
 
 Store generation status and expected and persisted chunk counts. Enforce uniqueness on `(source_type, source_id, generation_id, chunk_index)`. Resolve current title and URL through the parent. Preserve generation metadata for historical citations, including when first-release article replacement removes old chunk bodies. Signal when an original source changed or was deleted and the historical passage is unavailable.
 
-### 4.3 First embedding configuration
+### 4.3 Database-driven embedding configuration
 
-Use OpenAI's `text-embedding-3-large` at its default **3,072 dimensions** for Arabic document and query embeddings. Store embeddings in the ERD's variable-length `vector` column and validate each vector against the dimensions of its registered configuration. Search only vectors linked to the configuration used for the query. Verify storage and the chosen search strategy in PostgreSQL. [OpenAI embeddings guide](https://developers.openai.com/api/docs/guides/embeddings)
+PostgreSQL `embedding_models` is authoritative for embedding behavior. Settings select one row by unique `configuration_key` through `APP_ACTIVE_EMBEDDING_MODEL` (default `openai-large-v1`). The numeric registry ID identifies stored vectors. Retain the existing full-configuration uniqueness constraint. Allow null keys for historical or unselectable rows. Treat registered configurations as immutable.
 
-The separate registry and vector table support future model migrations. Backfill embeddings for the new configuration, validate coverage and index compatibility, then switch the active retrieval configuration when it is ready. Model, input-format, and chunking changes require compatible vectors and indexes even when dimensions match. The first release uses one chunking configuration. Defer stored chunking versions and version-driven article rebuilds until after the first release.
+A new reviewed Alembic revision adds the unique key and inserts a separate selectable row for the prefixed article format. Preserve the original plain-text seed and its vectors. Use provider `openai`, model `text-embedding-3-large`, dimensions `3072`, version `1` and this JSONB configuration.
+
+```json
+{
+  "encoding": "cl100k_base",
+  "max_input_tokens": 8192,
+  "input_format_version": "v1"
+}
+```
+
+Format `v1` uses the article title, optional section and readable content from `build_embedding_input()` for documents and plain query text for retrieval. Reject missing or unsupported configurations before processing. Credentials, active selector, request batch size, concurrency, timeout, chunk size and overlap belong in settings. Leave chunking versions deferred.
+
+Resolve the selector once per job requiring chunking or embedding, persist the registry ID for recovery and retain an immutable snapshot including its row ID. End the lookup transaction before provider calls. Share one explicitly closed client only during embedding, including on failure and cancellation. Never globally cache async HTTP clients. Cache tokenizers by registry encoding. Use the selected encoding for splitting, overlap and complete input counts. Enforce both model and operational limits, provider aggregate limits and returned vector count, dimensions and finite values. Publish under the captured ID. Sync-only execution bypasses indexing. Diagnostics use the same registry metadata without provider credentials or embedding calls.
+
+Resolve the same compatible configuration for query embedding and filter search by that exact registry ID. Backfill a new row and validate coverage and search compatibility before switching the selector. Preserve historical rows and prevent mixed-configuration search even for matching dimensions.
+
+#### Initial storage and search
+
+Store embeddings in the ERD's variable-length `vector` column and validate each vector against the dimensions of its registered configuration. Search only vectors linked to the configuration used for the query. Verify storage and the chosen search strategy in PostgreSQL. [OpenAI embeddings guide](https://developers.openai.com/api/docs/guides/embeddings)
+
+Model, input-format, and chunking changes require compatible vectors and indexes even when dimensions match. The first release uses one chunking configuration. Defer stored chunking versions and version-driven article rebuilds until after the first release.
+
+### Preparing for reuse across content resources
+
+From Step 7 onward, design each new or changed operation so the same processing logic can later serve articles, tags and verse explanations. Keep the first implementation in its owning feature until a second API confirms what can be shared. Apply these boundaries as code is touched. Avoid speculative interfaces and a separate rewrite of completed work.
+
+| Area | Logic to keep reusable | Decisions owned by each resource |
+| --- | --- | --- |
+| Cleaning and optional AI formatting | Sanitization, text preservation checks, output validation and fallback | Input fields, allowed structure, heading rules, prompt, protected text and eligibility |
+| Passage extraction and chunking | Text traversal, offsets, token counting, splitting, overlap and complete-input budget checks | Section boundaries, title or verse context, attribution and embedding prefix |
+| Embeddings and indexing | Batching, vector validation, generation completeness and retry coordination | Source loading, version comparison, lifecycle, publication guards and cleanup |
+| Diagnostics, retrieval and citations | Validation checks, ranking, compatible vector lookup and result assembly | Access rules, source labels, filters, citation URLs, templates and attribution |
+
+- Pass text, explicit metadata and the settings an operation needs into processing functions. Keep ORM rows, sessions, job state and HTTP clients at the service or repository boundary. Keep provider calls separate from formatting and validation.
+- For example, the chunker can count the complete input using a supplied prefix builder. Keep the Arabic article label and title rules in the article builder. A verse explanation may need a verse reference and provider instead. Never require another resource to fabricate an article title or article ID.
+- Preserve resource type and local identity across processing boundaries. Distinguish upstream IDs from local IDs. Scope shared lookups, locks, cache keys, retries and writes by resource so equal numeric IDs cannot interfere. Keep version and attribution metadata available for publication and citations.
+- Exercise reusable text operations with small in-memory inputs. Test article rules separately through the article service. When extracting shared code, preserve existing article behavior with regression tests and add tests for overlapping identities and distinct resource policies.
+
 
 ## 5. Content cleaning and chunking
+
+Sanitize article HTML with `nh3`. Parse the sanitized fragment with BeautifulSoup (`beautifulsoup4` using `lxml`) for classification and passage extraction. Keep the sanitizer output intact for citations. For initial classification, require at least one Unicode letter or number in a text node. Treat punctuation-only placeholders as non-indexable.
+
+Represent readable passages as `langchain-core` Documents with source identity and location metadata. Use `langchain-text-splitters` within the article chunking service and `langchain-openai` behind the embedding adapter. Verify token limits on the final embedding input, including prefixes. Keep snapshot validation, generation publication, PostgreSQL storage and ingestion reporting in the existing application services and repositories.
 
 1. Use the article's `description` as the original HTML. Clean it to remove styling and unrelated HTML attributes. Preserve meaningful document structure such as headings and paragraphs and remove executable content and unsafe attributes before serving cleaned HTML.
 2. Store the full cleaned HTML in `articles.cleaned_html`. Leave it null until sanitized content for the current version is available. Clear any previous value when saving a qualifying source update, then write the replacement only if the source version is still current. Derive readable passage text and normalized search input separately. Preserve readable Arabic text for context and citations.
 3. Keep empty descriptions and placeholders such as `---` in the mirror. Record that the article has no indexable content and skip embedding it. Reconsider it on a later qualifying update.
-4. Split article bodies, tag descriptions, and verse explanations at paragraph or section boundaries within configurable token limits and overlap. Include title or heading prefixes in the embedding token count when used. Retain the readable passage and its location independently from normalized and prefixed embedding input.
+4. Split article bodies, tag descriptions, and verse explanations at paragraph or section boundaries within configurable token limits and overlap. Default articles to a 640-token maximum per complete embedding input (`APP_CHUNK_SIZE_TOKENS`) and a 64-token target overlap (`APP_CHUNK_OVERLAP_TOKENS`). Count title and heading prefixes toward the maximum. Reduce overlap when needed to fit and reset it at section boundaries. See the [sample experiment](chunking_experiment.md). Retain the readable passage and its location independently from normalized and prefixed embedding input.
 5. Process changed articles as a whole. Within-source chunk reuse is optional in later implementations. Use bounded embedding batches and concurrency.
+
+Use one deterministic `build_embedding_input()` in the chunking service for indexing and diagnostics. Keep embedding inputs transient. For persisted chunks reconstruct the input from parent title, section and content. Label reconstructions as using current settings. Historical equality requires unchanged data and processing rules.
+
+### 5.1 IOQS article diagnostics
+
+Before Step 13, use Steps 11–12 to populate the local mirror and verify a nonzero article count. Diagnostics read the original descriptions and require no prior indexing. Provide the same read-only validation tools locally and in production for ongoing editorial work. Require authenticated IOQS team access on every tunneled or production page and API request. Deny access by default. Use encrypted transport through to the origin for credentials and drafts. Keep diagnostics off the MCP hostname. The development ingestion trigger remains disabled in production.
+
+Run the production cleaning, classification, passage extraction, chunking and embedding input construction functions through one shared service. For mirrored articles read the original PostgreSQL `articles.description`. Use the mirrored article name for the title. For drafts use submitted HTML and an optional title. Omit the title prefix when blank. Preload the tokenizer for offline use. Make no IOQS or OpenAI requests. Leave articles, indexing state, generations, embeddings and ingestion history unchanged.
+
+- `POST /diagnostics/articles/validate` scans every locally mirrored article in bounded batches. Continue after individual errors. Return elapsed time, total examined, passed, expected skips, failed and warnings. Count each article once across passed, skipped and failed. Report warnings separately. Include aggregate chunk counts, failed checks and links to detailed article results. Identify affected upstream IDs, stages and safe error categories without raw payloads or tracebacks.
+- `GET /diagnostics/articles/{upstream_id}/validate` returns JSON by default or HTTP 404 for an unknown ID. Include the outcome, warnings, original and cleaned lengths, indexability, passage and heading counts, and ordered passages with text, element type, section and offsets. Show which stage failed and retain any available earlier results.
+
+- `GET /diagnostics/articles/preview` opens an Arabic RTL page with an optional title, a large multiline HTML field, a validation button and a clear button. Explain that validation does not publish or update an article.
+- `POST /diagnostics/articles/preview` accepts a full article HTML fragment without an upstream ID. Return the comparison and validation findings on the same page. Keep the input editable for correction and resubmission. Show expected skips, actionable errors and warnings. Process drafts in memory only. Keep draft titles, HTML, chunk text and embedding inputs out of URLs, logs and persistent storage. Disable response caching, protect form submissions against CSRF, bound input size and request rates, and explain rejected submissions without silently truncating HTML.
+
+For both draft results and the single-article GET with `Accept: text/html`, render a Jinja2 comparison page with escaped original HTML source, sanitized rendered HTML and numbered passages side by side. Support Arabic RTL, show offsets and diagnostics, and make failures visible. Never render raw source or failed sanitization output as trusted markup. Escape passage text, textarea contents and all other untrusted values. Prevent scripts and external resource loads in the preview.
+
+#### Full diagnostics for drafts and existing IOQS articles
+
+Apply the same diagnostic requirements to `/diagnostics/articles/preview` and `GET /diagnostics/articles/{upstream_id}/validate`. Identify the upstream ID on existing-article results. Return the complete diagnostic record in both JSON and HTML, including structured HTML differences and exception details. Use the same findings for both representations.
+
+Show an Arabic summary of the outcome and recommended edits first, followed by the complete processing details on the same page. Make the same details available in production. Do not truncate findings or require server log access.
+
+- List every stage in execution order with its internal function, library and version, relevant settings, duration, outcome and reason. Distinguish passed, warning, failed, skipped and never reached. Retain completed results if a later stage fails.
+- Show the full escaped source before and after sanitization alongside the rendered preview. Highlight additions, removals and rewrites. Explain which tags or attributes changed, which rules applied, and whether their text survived. Show the classification decision and its evidence.
+- Show every extracted passage with its text, element type, heading, index and offsets. Display the reconstructed readable text and each offset check. Label readable-text offsets separately from HTML source positions.
+- For each finding, give severity, the triggering rule, observed and expected values, the affected source excerpt and location when known, effect on extraction, and a concrete correction or explanation that no action is needed. Identify uncertain locations explicitly.
+- For exceptions, show the failing operation, exception type, message, cause chain and application traceback with function names, project-relative paths and line numbers. Keep credentials, runtime secrets, frame locals and unrelated request data out of the response. Escape all diagnostic text.
+
+#### Chunk diagnostics
+
+For mirrored articles and drafts, return an ordered `chunks` array and render every chunk on the RTL comparison page. Both representations must include all nine `ArticleChunk` fields without truncation.
+
+`chunk_index`, `content`, `embedding_input`, `token_count`, `section`, `start_offset`, `end_offset`, `source_id`, `upstream_id`.
+
+Use null for absent sections and draft IDs in diagnostic responses. Show missing values explicitly in HTML. Display escaped `content` and `embedding_input` side by side and highlight the added prefix without altering either string.
+
+Recompute `content_token_count` and `token_count` (the complete embedding input including prefixes) with the production tokenizer. Show `chunk_size_tokens`, `offset_valid` and `token_limit_valid`. Verify the zero-based, end-exclusive readable-text slice equals `content` and the final token count fits the budget. Flag mismatches, overflows and missing chunks for indexable articles. Preserve earlier results on failure. Expected skips return zero chunks.
+
+Treat empty and placeholder descriptions as expected skips. Flag exceptions, unsafe markup surviving sanitization, lost meaningful text, traversal-induced duplication, missing passages for indexable content and offsets that fail to reproduce their passage. Compare text in order while accounting for intentional removal and whitespace normalization. Preserve legitimate repetitions. Warn on absent headings, unusually long passages and unusually high markup reduction. Document warning thresholds when implementing the checks.
 
 ## 6. Synchronization and background processing
 
 ### 6.1 Scheduling, jobs, and recovery
+
+Define three independently callable Dramatiq ingestion tasks, one per resource.
+
+| Task | Fixed source type | Delivery |
+| --- | --- | --- |
+| Synchronize and index articles | `article` | Current milestone, worker in Step 9 |
+| Synchronize and index tags | `tag` | Later tag milestone |
+| Synchronize and index verse explanations | `verse_explanation` | Later verse explanation milestone |
+
+Each task owns a single resource from enqueue through synchronization and optional indexing. A fresh run creates one job for that resource. Retries and redelivery reuse its job ID. Reject a job whose source type differs from the task before processing. Running all three creates three jobs with independent checkpoints, coverage, leases, retries and reports. A failure in one cannot change another's progress or authorize deletion for another resource.
+
+Use thin task entry points around the [shared scanning workflow](#shared-scanning-for-later-resources) and resource-specific handlers. Different resource types may run concurrently. Tasks can share Redis, workers and a scheduler. Register schedules independently as resources become available.
 
 APScheduler enqueues recurring scans, and Dramatiq workers execute them through Redis. Configure broker durability, acknowledgement and redelivery behavior, bounded backoff, and retry limits. PostgreSQL is the recovery authority. Queued work, worker restarts, and retries must be recoverable from durable application state.
 
 Use a PostgreSQL-backed lease keyed by resource type to prevent overlapping IOQS scans for that resource. Recover expired leases after worker failure. Step 5 persists the next one-based page, job status, timestamps, attempts and article outcomes. Derive failed source IDs and counts from job items. Step 9 adds leases, background execution, bounded retry policies and recovery from these checkpoints. Later cursor-based resources can extend the ERD when needed. Keep batches bounded. Design steps to be idempotent under repeated execution or redelivery.
 
 Record durable progress only after the corresponding record changes or retryable work are persisted. Repeated delivery must not duplicate source records or expose duplicate chunks. Track scan completeness independently of individual article indexing outcomes so only a successful full scan can trigger automatic deletion of absent articles.
+
+#### Background job monitoring
+
+Steps 25–26 add a read-only operational view separate from the Steps 13–14 editorial screens. Require authenticated, authorized access on all three GET routes. Keep them off public MCP routes.
+
+| Route | Result |
+| --- | --- |
+| `/diagnostics/ingestion/jobs` | Job list with resource, mode, status and timestamps |
+| `/diagnostics/ingestion/jobs/{job_id}` | HTML job detail with current phase, stage and progress |
+| `/diagnostics/ingestion/jobs/{job_id}/progress` | HTMX fragment for that job |
+
+Read durable state from existing PostgreSQL jobs, items, leases and relevant processing records. Show committed pages, inventory coverage, mirror outcomes, failures, elapsed time and last update. Show all four phases separately. Mark unrequested phases inapplicable. Show totals, completed and remaining counts only when supported by evidence for this run. Never infer historical job outcomes from the current mirror. No new monitoring tables are planned.
+
+Report the current operation at stage boundaries, including fetching and committing pages, finalizing inventory, loading a record, cleaning, classification, optional AI formatting, extraction, chunking, embedding batches, vector validation, publication and report updates. Include the active record, batch position, passage and chunk counts, stage duration, attempt, heartbeat and recent activity where available. Keep shared processing helpers independent of Redis.
+
+Use optional expiring Redis telemetry keyed by resource, job and execution attempt for transient details. Bound activity history and isolate reporter failures from ingestion. Ignore superseded attempts and prefer PostgreSQL terminal state. Label stale or unavailable data explicitly. A stale heartbeat alone cannot establish job failure. Escape displayed text and exclude credentials, raw payloads and private draft content.
+
+Load immediately. Poll every 30 seconds only while the page is visible and the window has focus. Pause on blur or hide, refresh immediately on return and prevent overlapping requests. Render the final state and stop polling on completion or failure. Short operations may only appear in recent activity.
+
+Before the dashboard is available and during initial scheduled runs, answer progress requests with read-only database queries scoped to the job. Supplement with safe worker logs or telemetry when available. Distinguish committed progress from observed activity and report unknown stages honestly.
 
 ### 6.2 First-release article scan
 
@@ -131,14 +260,14 @@ Perform an initial inventory to populate the mirror, then run scans that insert 
 | --- | --- |
 | New article | Insert the mirrored record and set `last_ingestion_time` to the current time. If it has indexable content and is live, produce cleaned HTML, chunks, and embeddings. |
 | Existing live article with a newer qualifying update | Treat the article as changed when upstream `updated_at` is later than the article's local `last_ingestion_time`. Update its mirror and stamp `last_ingestion_time` at the local write. Rebuild its cleaned content and chunks. |
-| Existing live article without a qualifying update | Leave its current content and chunks in place. Retry pending or failed indexing independently of the timestamp comparison. |
+| Existing live article without a qualifying update | Leave its current content and chunks in place. Resume unfinished processing from the stored milestone independently of the timestamp comparison. |
 | Explicit soft deletion | Apply upstream `deleted_at` as a local soft deletion, exclude the source from retrieval immediately, and retire its chunks. Ignore `enabled` when determining eligibility. |
 | Soft-deleted article reappears with explicit `deleted_at: null` | Restore the existing row for the same `upstream_id` automatically. Refresh the mirror, clear `deleted_at`, stamp `last_ingestion_time`, and set indexing to `pending` in one transaction. Restoration bypasses the routine timestamp cutoff even when `updated_at` is unchanged or null. Ignore `enabled`. |
 | Article absent from the listing | Automatically hard-delete the local article when a full scan validates its absence and the locked local snapshot still matches. Treat partial scans, timeouts, errors, and filtered inventories as insufficient evidence. |
 
 Use the per-article local timestamp cutoff for routine article content changes. The first release omits content hashing for this check. A change made upstream between fetch and local write can go undetected if its `updated_at` precedes the local write time. This limitation is accepted for the first release.
 
-For each qualifying replacement, delete the old chunks before generating and inserting the replacement chunks and embeddings. The affected article can be unavailable in retrieval while its chunks are rebuilding or after a failed build. Persist the pending indexing state with the mirror write so an interrupted worker leaves retryable work. Automatically retry pending or failed builds regardless of timestamps. Expose terminal failures after the retry limit. Validate parent identity, lifecycle, source version, chunk completeness, and embedding compatibility before making a completed replacement searchable. Reject stale worker results that would overwrite newer content or resurrect a deleted article. Only a fresh scan observation can restore an article. Reject delayed work from before deletion, even if the upstream timestamp matches. On restoration, keep the previous generation retired, clear the active generation and cleaned HTML, then sanitize the current content and generate fresh chunks and embeddings. Return the article to retrieval only after the new generation is complete and active. Empty or placeholder content remains skipped. A retrieval snapshot uses only one complete searchable generation per source.
+For each qualifying replacement, delete the old chunks before generating and inserting the replacement chunks and embeddings. The affected article can be unavailable in retrieval while its chunks are rebuilding or after a failed build. Persist the pending indexing state with the mirror write so an interrupted worker leaves retryable work. Retry unfinished work from its last durable milestone regardless of timestamps. Expose terminal failures after the retry limit. Validate parent identity, lifecycle, source version, chunk completeness, and embedding compatibility before making a completed replacement searchable. Reject stale worker results that would overwrite newer content or resurrect a deleted article. Only a fresh scan observation can restore an article. Reject delayed work from before deletion, even if the upstream timestamp matches. On restoration, keep the previous generation retired, clear the active generation and cleaned HTML, then sanitize the current content and generate fresh chunks and embeddings. Return the article to retrieval only after the new generation is complete and active. Empty or placeholder content remains skipped. A retrieval snapshot uses only one complete searchable generation per source.
 
 Invalidate or revalidate affected cached answers when article content or lifecycle changes. Preserve historical citation metadata according to [Chunks, model registry, and vectors](#42-chunks-model-registry-and-vectors).
 
@@ -160,17 +289,48 @@ Accept deletion for these resources from a confirmed tombstone or feed, or a suc
 
 Each scan produces an immutable record of the articles it processed. Step 5 reconstructs an immutable `ArticleScanResult` from PostgreSQL with job ID, status, committed page count, inventory completeness, observed items and separate missing records. Each frozen observed item holds the local ID when available, upstream ID, scan-time title, committed action when available and independent failure flag. Use the incoming title at observation time, including for stale and unchanged observations. For missing articles, capture the local title with the pre-scan inventory snapshot. Expose `by_action()` with all six `MirrorAction` groups, including empty groups. Count observed items once per (source type, upstream ID) pair and group committed actions only. Publish page items only after the page transaction commits. Retain missing records after automatic deletion.
 
-Step 5 creates one `ingestion_jobs` row per scan and persists snapshots in `ingestion_job_items`. Both tables use the existing `source_type` enum. The job records its primary resource. Each item records its concrete resource type and historical local `source_id`, nullable for a failed insert. Use `mirror_action` for the shared lifecycle enum. The item primary key is `(job_id, source_type, upstream_id)`. Scope item reads, writes, retries, failure tracking and deletion by the item’s resource type. Article reports select `article` items. The first release writes `article` on both tables.
+Step 7 reports also expose the saved mode, current or last phase, pinned embedding model ID when selected, and each item’s failed phase. Derive `inventory_applicable` from the mode. For `embed_only` it is false even when there are no local items. Count failures across observed and local items, and derive mirror action totals from observations alone.
 
-A future job may include articles, tags and verse explanations with overlapping IDs. Before enabling mixed scans, track pagination and inventory completeness separately for each resource and acquire each resource’s lease.
+Step 5 creates one `ingestion_jobs` row per scan and persists snapshots in `ingestion_job_items`. Both tables use the existing `source_type` enum. Each job covers exactly one resource type. Each item records its concrete resource type and historical local `source_id`, nullable for a failed insert. Use `mirror_action` for the shared lifecycle enum. The item primary key is `(job_id, source_type, upstream_id)`. Scope item reads, writes, retries, failure tracking and deletion by the item’s resource type. Article reports select `article` items. The first release writes `article` on both tables.
+
+Production tasks write only items matching their job’s source type. Keep resource-scoped item keys and defensive filtering because different resources can share numeric IDs. Mixed-resource storage fixtures test isolation only.
 
 Before worker integration, the async service runs scans inline and admits one running article scan at a time. An interrupted running job requires recovery before a new scan can proceed. A running job records its start, page size and expected inventory total once known. The next page starts at one and advances on commit, so committed pages equal next page minus one. Commit mirror outcomes, report rows and page progress atomically. A retry of a committed page preserves its original titles and actions, including inserts and restores. A new scan has a new job ID. Preserve the local ID as historical data even after article deletion. Store missing rows only once inventory coverage is complete. Retain committed outcomes on interrupted scans and show incomplete coverage. Record identifiable article failures separately from the lifecycle action. An indexing failure can coexist with a committed mirror action. A terminal failure before a mirror write can lack a local ID and action. Record unidentifiable request or page failures at job level. Derive report totals solely from job items. Roll back a failed page and record the failed job in a separate transaction, retaining earlier checkpoints and items. An identifiable failed write can be recorded without a successful action. Reopening a job by ID returns its persisted state. Step 9 owns resuming interrupted jobs and validating resumed coverage against the original scan bounds and committed identities.
 
-After the validated paginator finishes, lock the inventory and running job. Verify that at least one page committed and the number of distinct committed article actions matches the expected total. For each pre-scan article absent from those actions, lock its upstream identity and local row and compare its local ID, title, ingestion time and deletion timestamp with the original snapshot. Retire its generations, remove embeddings and chunks, and permanently delete the article without confirmation. Commit these deletions, historical missing snapshots, inventory completeness and job completion together. A conflict rolls back all finalization changes and fails the job while preserving earlier page commits. Reopening a report never repeats deletion.
+After the validated paginator finishes, lock the inventory and running job. Verify that at least one page committed and the number of distinct committed article actions matches the expected total. For each pre-scan article absent from those actions, lock its upstream identity and local row and compare its local ID, title, ingestion time and deletion timestamp with the original snapshot. Retire its generations, remove embeddings and chunks, and permanently delete the article without confirmation. Commit these deletions and historical missing snapshots together with `inventory_complete = true`. For `sync_only`, commit COMPLETED and `finished_at` in that transaction. For `full`, keep the job running with `finished_at` unset. A conflict rolls back all finalization changes and fails the job while preserving earlier page commits. Reopening a report never repeats deletion.
 
 Reject a zero-total IOQS article inventory with `IOQSPaginationError` before yielding the page, even on the first scan. Mark the job `FAILED` with `inventory_complete = false`. Preserve articles, generations, chunks and embeddings, publish no missing records and allow a new scan. Finalization independently requires at least one committed article action before deletion. IOQS coverage remains unverified, so a consistent but incomplete listing can cause unintended deletion. A later reappearance creates a new local ID. Explicit upstream deletion timestamps still follow the soft-delete rules for observed articles.
 
-Step 13 reads persisted job history. The HTML report for each job shows scan status, inventory coverage, a summary, and title lists with counts for **Observed**, **Inserted**, **Updated**, **Unchanged**, **Soft deleted**, **Stale**, **Restored**, **Missing**, and **Failed**. Observed includes each distinct observed article once, including identifiable failures, and excludes missing records. Failed counts unresolved article failures and may overlap an action group. Show zero counts for empty groups and distinguish incomplete coverage from a complete scan with no missing articles. Escape titles as text and support Arabic RTL. Read historical titles from the job snapshots. A historical missing entry describes the scan and cannot authorize deletion by itself.
+#### Four-phase article ingestion
+
+Persist mode and phase before execution. One job ID covers the requested passes and retries. Step 9 exposes these modes through the development trigger. Reject unknown modes. Default manual and scheduled ingestion to FULL.
+
+| Mode | Ordered passes |
+| --- | --- |
+| `sync_only` | Synchronize |
+| `prepare_only` | Synchronize → prepare |
+| `chunk_only` | Synchronize → prepare → chunk |
+| `embed_only` | Embed compatible stored chunks |
+| `full` | Synchronize → prepare → chunk → embed |
+
+The only article milestones are `pending`, `cleaned`, `chunked`, `indexed` and `skipped`. Keep in-progress work on the job and unresolved failures on job items. Job and generation statuses retain their own `failed` values.
+
+Finish each pass across all eligible articles before advancing. Use bounded keyset batches and PostgreSQL checkpoints. Advance the phase only after every candidate has completed, been skipped or had its failure recorded. Keep the job running between passes. The coordinator uses locked lifecycle helpers for processing completion and systemic failures. Synchronization owns its inventory transaction, including terminal status and finish time for sync_only, and records synchronization failures with any identifiable failed observation. Empty passes may finish immediately.
+
+1. Synchronize the full inventory under the existing safeguards. Only this phase contacts IOQS or authorizes deletion. A failed scan prevents further phases.
+2. Prepare live PENDING articles. Persist full sanitized HTML under snapshot validation. Set CLEANED or SKIPPED for placeholders. Create no chunks or vectors.
+3. Chunk live CLEANED articles from stored HTML. Pin the registry ID. Atomically persist an inactive BUILDING generation, local ingestion timestamp, model ID, counts and readable chunks with CHUNKED. Store each complete prefixed input’s token count in document_chunks.token_count. Historical measurements may be null. Preserve sections and offsets. Keep embedding inputs transient. Local processing needs no embedding credentials, client or provider requests.
+4. Embed live CHUNKED work. Reconstruct inputs from the validated title, section and content using the pinned format. Batch compatible chunks across articles with bounded concurrency. Map responses to generation and chunk IDs. Validate counts and dimensions before idempotent storage. Only after verifying current source, chunk completeness and all compatible vectors, atomically activate the COMPLETE generation and set INDEXED. Partial builds stay invisible.
+
+For synchronized modes match committed observations by job, resource, upstream and local IDs. Include unchanged articles with unfinished work. For `embed_only` create a separate job and local work items without mirror actions. Inventory is inapplicable and `inventory_complete` stays false. Do not fabricate IOQS observations, edit prior reports or repeat deletions. Only process current builds matching the selected registry ID. Report incompatible builds for deliberate reprocessing. For embed_only, snapshot the incompatible generation ID and article title on a local-only EMBED failure. Exclude these items from IOQS observations. Retain that history independently of later article replacement.
+
+Before writes lock and revalidate the job, phase, source identity, lifecycle, local ingestion timestamp and applicable generation and registry ID. Replacement, deletion and restoration invalidate unfinished builds. Retain the last successful milestone on item failure, record the failed phase and continue other articles. Retry independently of upstream timestamps and clear the current item failure on success. Systemic errors fail the job.
+
+Step 9 recovery uses the persisted mode, phase, pinned registry ID and resource lease. Validate resumed inventory coverage. Resume later passes from durable milestones without repeating synchronization. Never rerun terminal jobs. Preserve independent reports across runs.
+
+#### Ingestion report
+
+Step 17 reads persisted job history. The HTML report for each job shows scan status, inventory coverage, a summary, and title lists with counts for **Observed**, **Inserted**, **Updated**, **Unchanged**, **Soft deleted**, **Stale**, **Restored**, **Missing**, and **Failed**. Show local-only work separately and label inventory inapplicable for embed-only jobs. Observed includes each distinct observed article once, including identifiable failures, and excludes missing records. Failed counts unresolved article failures and may overlap an action group. Show zero counts for empty groups and distinguish incomplete coverage from a complete scan with no missing articles. Escape titles as text and support Arabic RTL. Read historical titles from the job snapshots. A historical missing entry describes the scan and cannot authorize deletion by itself.
 
 ## 7. Retrieval configuration and evidence assembly
 
@@ -200,11 +360,41 @@ Return a ranked list of article passages for the supplied query. Include readabl
 
 ### Article and chunk citation pages
 
-Build internal citation pages with FastAPI, Jinja2 templates, HTMX, Tailwind CSS, and Alpine.js. The article URL opens the full sanitized article from the mirror. The chunk URL opens the article with the cited passage in view, or a dedicated view that shows the cited passage with a link to the article. Support Arabic right-to-left layout and direct navigation from ChatGPT. Render the cited text from the correct chunk and generation. If it is no longer available, show its status rather than substituting a passage from a newer generation. Generate absolute URLs from application routes so ChatGPT can show a link for each cited article and can link to the exact passage.
+Build internal citation pages with FastAPI, Jinja2 templates, HTMX, Tailwind CSS, daisyUI and Alpine.js. The article URL opens the full sanitized article from the mirror. The chunk URL opens the article with the cited passage in view, or a dedicated view that shows the cited passage with a link to the article. Support Arabic right-to-left layout and direct navigation from ChatGPT. Render the cited text from the correct chunk and generation. If it is no longer available, show its status rather than substituting a passage from a newer generation. Generate absolute URLs from application routes so ChatGPT can show a link for each cited article and can link to the exact passage.
 
-### Later retrieval quality improvements
+### Optional agent-based HTML formatting
 
-Use the initial retrieval pipeline as the baseline. After the MCP milestone, evaluate reranking and other techniques against representative Arabic questions and expected passages. Compare relevance, latency, and resource cost. Keep candidate search bounded and preserve citation metadata through ranking changes. Select techniques based on evaluation.
+Steps 21–22 address the [sample findings](chunking_experiment.md#cleaning-and-passage-extraction-audit). Keep Step 7's deterministic cleaner and classifier unchanged. During indexing, after full cleanup and before passage extraction, give the optional agent the sanitized HTML and article title. Retain formatting cues such as bold and underlined text in its input. Skip the agent for placeholders. Treat article content as data, including any embedded instructions.
+
+The agent returns a semantic HTML fragment. Validate it before use. When formatting is disabled, unavailable or invalid, select the deterministic cleaned HTML and record a safe reason. Never accept a stale result. Keep formatting off by default pending evaluation.
+
+Use the selected HTML for passage extraction, chunking and embedding. Publish that same HTML in the existing `articles.cleaned_html` column with the corresponding complete generation after rechecking article identity, lifecycle and version. Preserve `articles.description` verbatim. No additional HTML column is needed. Recompute passage indices and readable offsets from the selected structure so citations match the published generation. Keep historical citation metadata intact.
+
+Reuse validated formatting on unchanged scans and retries when article version, title, cleaning rules, model and prompt version match. Distinguish deterministic fallback from validated agent output. Rebuild on relevant changes without exposing partially replaced generations. Synchronization, retrieval and diagnostics never invoke the agent. For mirrored articles, distinguish deterministic previews from checks against published HTML. Draft previews remain deterministic.
+
+Keep the agent invocation, verbatim comparison and fallback independent of article storage. Supply the article prompt, permitted HTML hierarchy, title handling and protected-content rules separately. Apply this formatting policy to tags or verse explanations only after reviewing their source contracts. Include resource identity and the applicable policy version in shared formatting cache keys.
+
+
+#### Target article HTML structure
+
+Step 21 uses the following semantic HTML fragment as the formatting target. The example shows two sibling sections under one article title.
+
+```html
+<h1>دلالات كلمة الكتاب في القرآن الكريم</h1>
+<h2>الكتاب بمعنى الفرض</h2>
+<p>يأتي الكتاب في بعض المواضع بمعنى الفرض والإلزام.</p>
+<h2>الكتاب بمعنى القرآن</h2>
+<p>يأتي الكتاب في مواضع أخرى بمعنى القرآن الكريم.</p>
+```
+
+- Use one `h1` for the article title from `articles.name`. If the opening passage already contains that title, reuse it once and retain its source mapping. Avoid a standalone title chunk or a duplicate title in the embedding prefix.
+- Use `h2` for each main section. Its scope ends at the next `h2` or the end of the article. Use `h3` through `h6` for genuine nested headings in order, without skipping levels.
+- Use `p` for each prose paragraph. Keep introductory paragraphs before the first section and preserve meaningful lists, quotations and tables. A short or bold passage alone is insufficient evidence for a heading.
+- Promote only identifiable source text to headings. Leave uncertain passages in their original roles. An article without clear section titles may contain just the title and body. Never invent headings to fill the example structure.
+
+Remove presentation wrappers such as `strong`, `b`, `em`, `i`, `u` and `span` from the formatted output while preserving their text. Reject unsafe or unexpected markup, attributes, scripts, external resources and commentary. Parse and validate the returned fragment against the permitted semantic structure before storing or rendering it.
+
+Verify verbatim content independently of the agent. Compare decoded source and output text in order, accounting only for structural boundaries, inter-element indentation and the single title supplied from metadata when absent. Preserve meaningful whitespace within text, spelling, punctuation, Arabic diacritics, Quranic symbols and quotations exactly. Reject additions, omissions, duplication, reordering and corrections. Never use broad whitespace or Arabic normalization to conceal changes. If preservation cannot be verified, use the deterministic fallback.
 
 ## 8. Interpretive Rules
 
@@ -264,7 +454,7 @@ Align the final schema with the frontend and ticket API before implementing that
 
 ## 11. Repository navigation and diagnostics
 
-### 11.1 Repository index
+### 15.1 Repository index
 
 Search the repository-root `CODEBASE_MAP.json` by relevant path, symbol, or responsibility before inspecting or changing code. Read the relevant entries, then check source, callers, and tests as needed. Source files are authoritative. Use `rg --files` and `rg -n` when the map is absent or incomplete. Report stale entries during read-only work.
 
@@ -274,7 +464,7 @@ Use static inspection such as Python's `ast` module. Respect `.gitignore`. Exclu
 
 After authorized code changes, check the affected entries. Add relevant new files, including untracked source files, update changed metadata and moved paths, and remove entries for deleted or excluded files. Preserve unaffected entries and formatting. Leave accurate metadata untouched. After map edits, parse the JSON with duplicate-key detection, verify every path is normalized, exists, and matches the allowed scope, confirm values are metadata objects, and verify changed declarations against source.
 
-### 11.2 Developer console diagnostics
+### 15.2 Developer console diagnostics
 
 Use the single shared helper in `src/core/diagnostics/debug.py` for new or changed Python flows. Its generic signature is `pr(value: T, title: str = "debug") -> T`, where `T` is a `TypeVar`. Return the original object with its type and identity preserved.
 
@@ -286,6 +476,8 @@ Use the single shared helper in `src/core/diagnostics/debug.py` for new or chang
 - Log failures at the call site before returning or re-raising. Include retry attempt numbers and safe operation IDs when needed. Avoid duplicate and per-item logging. Exclude credentials, tokens, personal data, and raw requests and responses. Preserve application behavior, return values, and exceptions.
 
 ## 12. Testing and verification
+
+Track every issue found during any step in [open issues](current_step_issues.md). Check outstanding entries at each review. Remove each entry after verifying the fix against the affected behavior. Resolve and verify every blocking issue before completing the current step or starting the next one. The sole Step 7 exception is [unverified IOQS inventory authority](data_api_ssot.md), which remains an external risk with all deletion safeguards in force. After step completion, clear the step-specific sections and retain the reusable heading and instructions.
 
 Follow every implementation step with a testing step. Exercise each change through the closest available entry point and report what passed, failed, or could not be verified. Cover the normal path and the failure modes introduced by the change.
 

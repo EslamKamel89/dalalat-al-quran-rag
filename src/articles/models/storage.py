@@ -22,11 +22,20 @@ class SourceType(StrEnum):
 
 
 class ArticleIndexingStatus(StrEnum):
+    """Track article processing progress across ingestion phases."""
+
     PENDING = "pending"
-    INDEXING = "indexing"
+
+    # Article 17 has persisted sanitized HTML.
+    # indexing_status = CLEANED makes it eligible for chunking.
+    CLEANED = "cleaned"
+
+    # Article 17 now has 12 persisted chunks in a BUILDING generation.
+    # indexing_status = CHUNKED makes it eligible for embedding.
+    CHUNKED = "chunked"
+
     INDEXED = "indexed"
     SKIPPED = "skipped"
-    FAILED = "failed"
 
 
 class DocumentGenerationStatus(StrEnum):
@@ -93,6 +102,14 @@ class DocumentGeneration(SQLModel, table=True):
     source_version_at: datetime | None = Field(
         default=None, sa_type=DateTime(timezone=True)
     )
+    # Generation 73 will copy job 42's embedding_model_id and article 17's
+    # last_ingestion_time. Historical builds have no verified local snapshot.
+    embedding_model_id: int | None = Field(
+        default=None, sa_type=BigInteger, foreign_key="embedding_models.id"
+    )
+    source_ingested_at: datetime | None = Field(
+        default=None, sa_type=DateTime(timezone=True)
+    )
     status: DocumentGenerationStatus = Field(
         sa_type=DOCUMENT_GENERATION_STATUS, nullable=False
     )
@@ -122,6 +139,9 @@ class DocumentChunk(SQLModel, table=True):
     source_type: SourceType = Field(sa_type=SOURCE_TYPE, nullable=False)
     source_id: int = Field(sa_type=BigInteger, nullable=False)
     chunk_index: int
+    # Chunk 0 may have 612 tokens including the title and section. Older
+    # chunks lack a measured input count, so their token_count stays null.
+    token_count: int | None = None
     source_version_at: datetime | None = Field(
         default=None, sa_type=DateTime(timezone=True)
     )

@@ -10,11 +10,11 @@ Enum source_type {
 }
 
 Enum article_indexing_status {
-  pending [note: 'Indexing work is due']
-  indexing [note: 'A worker is building a generation']
+  pending [note: 'Preparation is due']
+  cleaned [note: 'Sanitized HTML is ready for chunking']
+  chunked [note: 'An inactive generation is ready for embedding']
   indexed [note: 'A complete generation is active']
   skipped [note: 'The article has no indexable content or is deleted']
-  failed [note: 'Indexing failed. Retry eligibility depends on the retry limit.']
 }
 
 Enum document_generation_status {
@@ -22,6 +22,21 @@ Enum document_generation_status {
   complete [note: 'Required chunks and embeddings are present']
   failed
   retired [note: 'Superseded or withdrawn from retrieval']
+}
+
+Enum ingestion_mode {
+  sync_only
+  prepare_only
+  chunk_only
+  embed_only
+  full
+}
+
+Enum ingestion_phase {
+  synchronize
+  prepare
+  chunk
+  embed
 }
 
 Enum ingestion_job_status {
@@ -38,7 +53,7 @@ Table articles {
   upstream_id bigint [not null, unique, note: 'Integer article ID from IOQS. Unique in the local article mirror.']
   name text [not null, note: 'Article title mirrored from IOQS and used for citation attribution']
   description text [note: 'Original description returned by IOQS, including HTML or placeholder content']
-  cleaned_html text [note: 'Sanitized HTML for the current article version. Null until available and cleared on a qualifying update.']
+  cleaned_html text [note: 'Current sanitized HTML used for extraction and citations. From Step 21, store validated agent-formatted HTML or deterministic fallback here. Null until available and cleared on a qualifying update.']
   created_at timestamptz [note: 'Creation timestamp reported by IOQS']
   updated_at timestamptz [note: 'Last update timestamp reported by IOQS. Compared with last_ingestion_time to determine whether a live article needs refreshing.']
   deleted_at timestamptz [note: 'Deletion timestamp from IOQS. A non-null value excludes the article from retrieval.']
@@ -49,7 +64,7 @@ Table articles {
   parent integer [note: 'Parent value mirrored from IOQS for series-based articles']
   enabled boolean [note: 'Publication flag mirrored from IOQS. Retrieval eligibility uses deleted_at.']
 
-  indexing_status article_indexing_status [not null, note: 'Article-level indexing state. Used to find pending or failed work independently of upstream changes.']
+  indexing_status article_indexing_status [not null, note: 'Last durable milestone. A failed phase leaves this value unchanged.']
   active_generation_id bigint [ref: > document_generations.id, note: 'Complete generation currently selected for retrieval. It must belong to this article. Null when no generation is active.']
 }
 
@@ -60,6 +75,8 @@ Table document_generations {
   source_type source_type [not null, note: 'Type of source record used for this build. The first release uses article.']
   source_id bigint [not null, note: 'Local parent ID resolved through source_type. Ingestion validates that the parent exists.']
   source_version_at timestamptz [note: 'Snapshot of the upstream update timestamp used for this build. Used to detect stale work.']
+  embedding_model_id bigint [ref: > embedding_models.id, note: 'Required for new builds. Historical generations retain null.']
+  source_ingested_at timestamptz [note: 'Article last_ingestion_time at chunking including restoration. Unknown for historical builds.']
   status document_generation_status [not null, note: 'Lifecycle state of this build. Only a complete generation can become active.']
   expected_chunk_count integer [not null, note: 'Number of chunks the splitter produced for this build']
   persisted_chunk_count integer [not null, note: 'Number of chunks successfully persisted for this build. Required embeddings are verified separately.']
@@ -81,9 +98,10 @@ Table document_chunks {
   chunk_index integer [not null, note: 'Ordinal position of this chunk within its generation']
   source_version_at timestamptz [note: 'Snapshot of the upstream update timestamp of the source text used for this chunk']
   content text [not null, note: 'Readable passage text returned by retrieval and displayed in citations']
+  token_count integer [note: 'Token count of the complete prefixed embedding input. Null on historical rows without a measurement.']
   section text [note: 'Optional heading or section label for the passage. Null when unavailable.']
-  start_offset integer [note: 'Optional starting position in the cleaned source text. The coordinate convention is pending the chunking implementation.']
-  end_offset integer [note: 'Optional ending position in the cleaned source text. The coordinate convention is pending the chunking implementation.']
+  start_offset integer [note: 'Zero-based character position in reconstructed readable text.']
+  end_offset integer [note: 'Exclusive ending character position in reconstructed readable text.']
 
   indexes {
     (source_type, source_id, generation_id, chunk_index) [unique]
@@ -91,14 +109,15 @@ Table document_chunks {
 }
 
 Table embedding_models {
-  Note: 'Registers the configurations used to embed passages and queries. For example, registry row 1 can describe OpenAI text-embedding-3-large at 3072 dimensions with its input format. Retrieval embeds the question using the selected configuration and searches vectors linked to that row. A later provider receives its own configuration so it can be backfilled independently.'
+  Note: 'Revision c38ba48d8ef3 adds the openai-large-v1 prefixed configuration alongside the historical plain-text row. Treat configurations as immutable. For example, registry row 1 can describe OpenAI text-embedding-3-large at 3072 dimensions with its input format. Retrieval embeds the question using the selected configuration and searches vectors linked to that row. A later provider receives its own configuration so it can be backfilled independently.'
 
   id bigint [pk, increment, note: 'Local ID for one embedding configuration, used to select compatible vectors']
+  configuration_key text [unique, note: 'Unique settings selector such as openai-large-v1. Null for historical or unselectable rows.']
   provider text [not null, note: 'Identifier of the embedding provider']
   model_name text [not null, note: 'Provider model identifier used to generate vectors']
   dimensions integer [not null, note: 'Expected vector length for this configuration. The first configuration uses 3072.']
   version text [not null, note: 'Version identifier for the registered model configuration']
-  configuration jsonb [not null, note: 'Options that affect embedding compatibility, including query and document input conventions and input-format version']
+  configuration jsonb [not null, note: 'Selectable rows require encoding, max_input_tokens and input_format_version defining document and query conventions']
 
   indexes {
     (provider, model_name, dimensions, version, configuration) [unique]
@@ -118,16 +137,19 @@ Table chunk_embeddings {
 }
 
 Table ingestion_jobs {
-  Note: 'Step 5. Tracks one IOQS scan. Derive counts and failed IDs from its items. For example, job 12 commits page 1 and saves next_page as 2. If its worker crashes before committing page 2, recovery can resume from page 2. A successful full scan can set inventory_complete while individual article failures still remain for retry or review.'
+  Note: 'Tracks synchronization and optional indexing under one job ID. Derive counts and failed IDs from its items. For example, job 12 commits page 1 and saves next_page as 2. If its worker crashes before committing page 2, recovery can resume from page 2. A successful full scan can set inventory_complete while individual article failures still remain for retry or review.'
 
   id bigint [pk, increment, note: 'Local ID for one durable scan job across retries']
-  source_type source_type [not null, note: 'Primary resource for the job. Step 5 uses article. Each item identifies its own resource.']
+  source_type source_type [not null, note: 'One resource type per job, fixed by the article, tag or verse explanation task.']
+  mode ingestion_mode [not null, default: 'full', note: 'Step 7. Persist before execution and preserve across retries. Standalone scans use sync_only.']
+  phase ingestion_phase [not null, note: 'Current or last attempted phase']
+  embedding_model_id bigint [ref: > embedding_models.id, note: 'Null until pinned for chunking or embedding. Historical jobs retain null.']
   status ingestion_job_status [not null, note: 'Job execution state. Inventory completeness is tracked independently.']
   next_page integer [not null, default: 1, note: 'First uncommitted page. Committed pages equal next_page minus one.']
   page_size integer [not null, note: 'IOQS limit for this scan']
   expected_total integer [note: 'Original total captured with the first committed page']
   started_at timestamptz [note: 'First execution start. Null while queued.']
-  inventory_complete boolean [not null, default: false, note: 'Whether the full inventory was scanned successfully. Automatic deletion of missing articles commits with scan completion.']
+  inventory_complete boolean [not null, default: false, note: 'Whether the full inventory was scanned successfully. Automatic deletion commits with inventory completion. False for embed_only. Read phase separately.']
   attempts integer [not null, default: 0, note: 'Number of job execution attempts, used to enforce the retry limit.']
   created_at timestamptz [not null, note: 'Local timestamp when the job was created']
   finished_at timestamptz [note: 'Local timestamp when the job reached a terminal state. Null while work or retries remain.']
@@ -146,14 +168,17 @@ Table ingestion_job_items {
   Note: 'Step 5. One historical snapshot per job, resource type and upstream ID. Preserve committed titles and actions on replay. Report queries read this table independently of the current article mirror.'
 
   job_id bigint [not null, ref: > ingestion_jobs.id]
-  source_type source_type [not null, note: 'Concrete resource for this item. Different resource types may share an upstream ID in one job.']
+  source_type source_type [not null, note: 'Production tasks write the job resource type. Scoped keys preserve isolation for overlapping IDs.']
   upstream_id bigint [not null, note: 'IOQS identity within this resource type at scan time']
   source_id bigint [note: 'Historical local ID within the item source type, without a foreign key. Nullable for a failure before insertion.']
-  title text [not null, note: 'Observed IOQS title or local inventory title for a missing article']
-  action mirror_action [note: 'Committed mirror action. Missing and failed-before-write entries have no action.']
+  title text [not null, note: 'Observed IOQS title or local title for a missing article or local embedding item']
+  action mirror_action [note: 'Committed mirror action. Missing, local-only and failed-before-write entries have no action.']
   snapshot_ingested_at timestamptz [note: 'Historical ingestion timestamp of the missing article']
   snapshot_deleted_at timestamptz [note: 'Local deletion state at inventory capture']
   is_missing boolean [not null, default: false, note: 'Records absence after full validation. New scans delete the article in the same transaction']
+  incompatible_generation_id bigint [note: 'Historical build ID for incompatible local embedding work. Preserved independently of later replacement.']
+  failed_phase ingestion_phase [note: 'Phase of unresolved failure']
+  local_only boolean [not null, default: false, note: 'Embedding work without IOQS observation']
   failed boolean [not null, default: false, note: 'Unresolved article failure. An indexing failure retains the mirror action.']
 
   indexes {
@@ -161,14 +186,14 @@ Table ingestion_job_items {
   }
 
   checks {
-    `(is_missing AND source_id IS NOT NULL AND snapshot_ingested_at IS NOT NULL AND action IS NULL AND NOT failed) OR (NOT is_missing AND ((action IS NOT NULL AND source_id IS NOT NULL) OR (action IS NULL AND failed)))` [name: 'ck_ingestion_job_items_outcome']
+    `(local_only AND NOT is_missing AND source_id IS NOT NULL AND action IS NULL) OR (NOT local_only AND ((is_missing AND source_id IS NOT NULL AND snapshot_ingested_at IS NOT NULL AND action IS NULL AND NOT failed) OR (NOT is_missing AND ((action IS NOT NULL AND source_id IS NOT NULL) OR (action IS NULL AND failed)))))` [name: 'ck_ingestion_job_items_outcome']
   }
 }
 
 Table ingestion_leases {
-  Note: 'Coordinates workers so only one scan per resource type can run at a time. For example, job 12 acquires the article lease before scanning. A second job cannot acquire that lease while it remains valid. If job 12 stops renewing it, recovery can claim the expired lease atomically. A worker that loses the lease must stop writing scan progress.'
+  Note: 'Planned for Step 9. Coordinates workers so only one scan per resource type can run at a time. For example, job 12 acquires the article lease before scanning. A second job cannot acquire that lease while it remains valid. If job 12 stops renewing it, recovery can claim the expired lease atomically. A worker that loses the lease must stop writing scan progress.'
 
   source_type source_type [pk, note: 'Resource covered by this lease. The primary key limits it to one lease per resource type.']
-  owner_job_id bigint [not null, ref: > ingestion_jobs.id, note: 'Job holding this resource lease. A future mixed job needs a separate lease for each resource it scans.']
+  owner_job_id bigint [not null, ref: > ingestion_jobs.id, note: 'Job holding this resource lease. The job and lease cover the same resource type.']
   expires_at timestamptz [not null, note: 'Lease expiry timestamp. The owner renews it while running, and recovery can claim an expired lease atomically.']
 }

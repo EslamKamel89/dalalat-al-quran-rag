@@ -1,0 +1,360 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Article ingestion · Dalalat Al-Quran</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f6f1;color:#173c39;font:16px/1.55 system-ui,sans-serif}
+main{max-width:1190px;margin:auto;padding:38px 4%}header{background:#103c38;color:white;padding:30px 4%;border-radius:22px}
+small,h3{font:700 12px/1.5 system-ui;letter-spacing:.11em;text-transform:uppercase}small{color:#287165}
+header small{color:#a8e1ca}h1,h2{font:normal 44px Georgia,serif;margin:8px 0}h2{font-size:34px}
+p{margin:6px 0 18px;max-width:78ch;color:#506461}header p{color:#d7e7dc}
+a{color:#08675b;text-underline-offset:3px}header a{color:#bcead1}
+button,input{font:14px ui-monospace,monospace;padding:9px 12px;border:1px solid #ccd8d2;background:white;color:inherit;border-radius:9px}
+button,summary{cursor:pointer}button:hover,summary:hover{background:#e9f5ef}button[aria-pressed=true]{background:#126958;color:white;border-color:#126958}
+nav,aside{display:flex;flex-wrap:wrap;gap:7px;margin:18px 0}
+.route{display:grid;grid-template-columns:repeat(auto-fit,minmax(188px,1fr));gap:13px}
+.route a{border:1px solid #ccd8d2;border-top:4px solid var(--tone);border-radius:13px;background:white;text-decoration:none;padding:15px;color:#163f39}
+.route strong{display:block;font:23px Georgia;margin:7px 0}.route span{display:block;font:12px/1.7 monospace;overflow-wrap:anywhere}
+.route a:hover{background:#e8f3ed}.route small{color:var(--tone)}
+[data-step="1"]{--tone:#106854}[data-step="2"],[data-step="3"]{--tone:#98590c}[data-step="4"]{--tone:#636680}
+aside{position:sticky;top:0;background:#f5f6f1;padding:10px 0;z-index:2;align-items:center}input{flex:1;min-width:145px}
+section{scroll-margin-top:110px;background:white;border:1px solid #dae3dc;border-left:5px solid var(--tone,#15413c);border-radius:15px;padding:24px 3%;margin:20px 0}
+h3{margin:23px 0 6px;color:#617572}details{scroll-margin-top:115px;border-top:1px solid #e2e9e4;padding:4px 0;overflow-wrap:anywhere}
+details:target{outline:2px solid #d4a652;border-radius:6px}summary,code,.file,.refs a{font:14px/1.7 ui-monospace,monospace}
+summary{padding:7px;color:#486762}b{color:#123e36}em{display:inline-block;background:#fff1d7;color:#855518;font:12px system-ui;padding:3px 8px;border-radius:6px;margin-left:10px}
+code{background:#123c38;color:#e6f2e8;display:block;padding:15px;border-radius:8px}strong{color:inherit}code strong{color:#a7ecca}.file{display:inline-block;margin:10px 0}.refs{font-size:13px;color:#617572;padding-bottom:10px}.refs a{font-size:13px;margin-right:8px}
+footer,#hint,#count{font-size:13px;color:#526765}footer{border-top:1px solid #ccd8d2;padding:16px 0}
+[hidden]{display:none!important}
+@media(max-width:600px){h1{font-size:34px}aside{position:static}main{padding:14px 3%}.route{grid-template-columns:1fr 1fr;gap:6px}.route a{padding:10px}.route strong{font-size:19px}}
+@media print{aside,nav{display:none}section{break-inside:auto}details{break-inside:avoid}header,code{background:white;color:#173c39}header p,header a,code strong{color:#173c39}}
+</style>
+<main>
+<header id="top">
+<small>Dalalat Al-Quran &nbsp; / &nbsp; Step 7 · Article ingestion</small>
+<h1>From IOQS to indexed articles</h1>
+<p>Start with <a href="#run_ingestion">run_ingestion()</a> for coordinated ingestion. Follow <a href="#run_article_scan">run_article_scan()</a> for the working standalone sync.</p>
+<small>Step 7 &nbsp; Four phases · Five modes · Historical reports</small>
+</header>
+<section style="padding:14px 3%">
+<small>Implemented calls and execution paths</small>
+<div style="font:14px/2 monospace;overflow-wrap:anywhere">
+<a href="#run_ingestion">run_ingestion()</a> → <a href="#_resolve_phases">_resolve_phases()</a> → <a href="#start_ingestion_job">start_ingestion_job()</a><br>
+　├─ Synchronized routes → <a href="#synchronize_articles">synchronize_articles()</a> → close IOQS client<br>
+　├─ First CHUNK or EMBED → <a href="#pin_embedding_configuration">pin_embedding_configuration()</a> → reuse pinned model<br>
+　├─ EMBED_ONLY → <a href="#report_incompatible_builds">report_incompatible_builds()</a> → local history<br>
+　├─ Local dispatch → <a href="#prepare_articles">prepare_articles()</a> or <a href="#chunk_articles">chunk_articles()</a><br>
+　├─ EMBED → <a href="#embedding_phase">embedding_phase()</a> → <a href="#embed_articles">embed_articles()</a> → <a href="#_request_vectors">request batches</a> → <a href="#_store_batch">store vectors</a> → <a href="#_activate_generation">validate citations and activate</a> → <a href="#close">adapter.close()</a><br>
+　└─ Successful local pass → <a href="#finish_processing_phase">finish_processing_phase()</a> · Error → <a href="#fail_ingestion_job">fail_ingestion_job()</a><br>
+<a href="#run_article_scan">run_article_scan()</a> → <a href="#scan_articles">scan_articles()</a><br>
+　├─ Saved job ID from any mode → <a href="#get_article_scan_result">get_article_scan_result()</a> → observations, missing records and local items<br>
+　└─ New scan → <a href="#start_article_scan">start_article_scan()</a> → <a href="#start_ingestion_job">start_ingestion_job()</a><br>
+　　　↳ <a href="#synchronize_articles">synchronize_articles(job_id=…)</a> → <a href="#iter_pages">iter_pages()</a> → <a href="#mirror_page">mirror_page()</a> → <a href="#_complete_article_synchronization">finalize inventory</a><br>
+<a href="#is_phase_active">is_phase_active()</a> guards the initial job check, page writes, finalization and failure handling. SYNC_ONLY completes here. Multi-phase jobs advance to PREPARE before the coordinator prepares live pending articles.
+</div>
+</section>
+<small>Requested pipeline · choose a mode</small>
+<nav aria-label="Requested mode"><button data-path="1234" aria-pressed="true">full</button><button data-path="1" aria-pressed="false">sync_only</button><button data-path="12" aria-pressed="false">prepare_only</button><button data-path="123" aria-pressed="false">chunk_only</button><button data-path="4" aria-pressed="false">embed_only</button></nav>
+<div class="route">
+<a href="#p01" data-step="1"><small>01 · Existing-job sync ready</small><strong>Synchronize</strong><span>synchronize_articles()</span><span>→ PENDING</span></a>
+<a href="#p02" data-step="2"><small>02 · Implemented</small><strong>Prepare</strong><span>prepare_articles()</span><span>→ CLEANED</span><span>↳ SKIPPED stops here</span></a>
+<a href="#p03" data-step="3"><small>03 · Implemented</small><strong>Chunk</strong><span>chunk_articles()</span><span>→ CHUNKED</span><span>Inactive generation</span></a>
+<a href="#p04" data-step="4"><small>04 · Activation ready</small><strong>Embed</strong><span>Vectors stored</span><span>Complete → INDEXED</span><span>Partial → CHUNKED</span></a>
+</div>
+<p id="hint">sync_only, prepare_only and chunk_only run to completion. FULL and EMBED_ONLY publish complete generations and leave partial work inactive.</p>
+<aside><input type="search" aria-label="Find a function, type or file" placeholder="Find a function, type or file…"><button id="expand">Expand all</button><button id="reset">Reset</button><a href="#top">↑ Top</a><span id="count"></span></aside>
+<p>Open a function for its signature, source path and direct calls within this map. Groups show reading order. An arrow after a function gives its annotated return type. <b>SessionFactory</b> means async_sessionmaker[AsyncSession].</p>
+<section id="p00" data-step="0"><small>00 &nbsp; / &nbsp; Step 7 · Four phases</small><h2>Coordinate</h2><p>The Step 9 trigger will call run_ingestion. It creates one durable job and dispatches the requested phases in order. All five modes return a job ID. Read its saved mode, phase, model pin and item failures separately. EMBED_ONLY inventory is inapplicable. The coordinator scopes a lazy provider adapter to EMBED. Compatible batches persist before job completion. Each complete generation publishes atomically.</p><h3>Choose the route</h3><details id="run_ingestion"><summary><span>async <b>run_ingestion</b>() → int</span></summary>
+<code>async def <strong>run_ingestion</strong>(session_factory: SessionFactory, *, settings: Settings, mode: IngestionMode=IngestionMode.FULL) → int</code>
+<a class="file" href="../src/ingestion/services/ingestion.py#L69">src/ingestion/services/ingestion.py:69</a>
+<div class="refs">Called by &nbsp; —<br>Calls &nbsp; <a href="#_resolve_phases">_resolve_phases()</a> <a href="#chunk_articles">chunk_articles()</a> <a href="#embed_articles">embed_articles()</a> <a href="#embedding_phase">embedding_phase()</a> <a href="#fail_ingestion_job">fail_ingestion_job()</a> <a href="#finish_processing_phase">finish_processing_phase()</a> <a href="#pin_embedding_configuration">pin_embedding_configuration()</a> <a href="#prepare_articles">prepare_articles()</a> <a href="#report_incompatible_builds">report_incompatible_builds()</a> <a href="#start_ingestion_job">start_ingestion_job()</a> <a href="#synchronize_articles">synchronize_articles()</a></div></details><details id="_resolve_phases"><summary><span><b>_resolve_phases</b>() → tuple[IngestionPhase, ...]</span></summary>
+<code>def <strong>_resolve_phases</strong>(mode: IngestionMode) → tuple[IngestionPhase, ...]</code>
+<a class="file" href="../src/ingestion/services/ingestion.py#L27">src/ingestion/services/ingestion.py:27</a>
+<div class="refs">Called by &nbsp; <a href="#finish_processing_phase">finish_processing_phase()</a> <a href="#is_phase_active">is_phase_active()</a> <a href="#run_ingestion">run_ingestion()</a><br>Calls &nbsp; —</div></details><details id="is_phase_active"><summary><span><b>is_phase_active</b>() → bool</span></summary>
+<code>def <strong>is_phase_active</strong>(job: IngestionJob, phase: IngestionPhase) → bool</code>
+<a class="file" href="../src/ingestion/services/jobs.py#L24">src/ingestion/services/jobs.py:24</a>
+<div class="refs">Called by &nbsp; <a href="#_complete_article_synchronization">_complete_article_synchronization()</a> <a href="#_fail_article_synchronization">_fail_article_synchronization()</a> <a href="#_lock_embedding_job">_lock_embedding_job()</a> <a href="#_require_chunking">_require_chunking()</a> <a href="#_require_preparation">_require_preparation()</a> <a href="#fail_ingestion_job">fail_ingestion_job()</a> <a href="#finish_processing_phase">finish_processing_phase()</a> <a href="#mirror_page">mirror_page()</a> <a href="#pin_embedding_configuration">pin_embedding_configuration()</a> <a href="#report_incompatible_builds">report_incompatible_builds()</a> <a href="#synchronize_articles">synchronize_articles()</a><br>Calls &nbsp; <a href="#_resolve_phases">_resolve_phases()</a></div></details><h3>Create one running job</h3><details id="start_ingestion_job"><summary><span>async <b>start_ingestion_job</b>() → int</span></summary>
+<code>async def <strong>start_ingestion_job</strong>(session_factory: SessionFactory, *, mode: IngestionMode, initial_phase: IngestionPhase, page_size: int) → int</code>
+<a class="file" href="../src/ingestion/services/jobs.py#L56">src/ingestion/services/jobs.py:56</a>
+<div class="refs">Called by &nbsp; <a href="#run_ingestion">run_ingestion()</a> <a href="#start_article_scan">start_article_scan()</a><br>Calls &nbsp; <a href="#require_idle_inventory">require_idle_inventory()</a></div></details><details id="require_idle_inventory"><summary><span>async <b>require_idle_inventory</b>() → None</span></summary>
+<code>async def <strong>require_idle_inventory</strong>(session: AsyncSession) → None</code>
+<a class="file" href="../src/ingestion/repositories/jobs.py#L19">src/ingestion/repositories/jobs.py:19</a>
+<div class="refs">Called by &nbsp; <a href="#start_ingestion_job">start_ingestion_job()</a><br>Calls &nbsp; <a href="#lock_article_inventory">lock_article_inventory()</a></div></details><details id="lock_article_inventory"><summary><span>async <b>lock_article_inventory</b>() → None</span></summary>
+<code>async def <strong>lock_article_inventory</strong>(session: AsyncSession) → None</code>
+<a class="file" href="../src/ingestion/repositories/jobs.py#L14">src/ingestion/repositories/jobs.py:14</a>
+<div class="refs">Called by &nbsp; <a href="#_complete_article_synchronization">_complete_article_synchronization()</a> <a href="#_fail_article_synchronization">_fail_article_synchronization()</a> <a href="#require_idle_inventory">require_idle_inventory()</a><br>Calls &nbsp; —</div></details><h3>Pin the model at CHUNK or independent EMBED</h3><details id="pin_embedding_configuration"><summary><span>async <b>pin_embedding_configuration</b>() → EmbeddingConfiguration</span></summary>
+<code>async def <strong>pin_embedding_configuration</strong>(session_factory: SessionFactory, *, job_id: int, phase: IngestionPhase, settings: Settings) → EmbeddingConfiguration</code>
+<a class="file" href="../src/ingestion/services/jobs.py#L179">src/ingestion/services/jobs.py:179</a>
+<div class="refs">Called by &nbsp; <a href="#run_ingestion">run_ingestion()</a><br>Calls &nbsp; <a href="#get_article_job">get_article_job()</a> <a href="#is_phase_active">is_phase_active()</a> <a href="#resolve_embedding_configuration">resolve_embedding_configuration()</a></div></details><details id="resolve_embedding_configuration"><summary><span>async <b>resolve_embedding_configuration</b>() → EmbeddingConfiguration</span></summary>
+<code>async def <strong>resolve_embedding_configuration</strong>(session: AsyncSession, *, selector: str | None=None, model_id: int | None=None) → EmbeddingConfiguration</code>
+<a class="file" href="../src/retrieval/repositories/embeddings.py#L24">src/retrieval/repositories/embeddings.py:24</a>
+<div class="refs">Called by &nbsp; <a href="#_lock_embedding_job">_lock_embedding_job()</a> <a href="#pin_embedding_configuration">pin_embedding_configuration()</a><br>Calls &nbsp; —</div></details><h3>Advance or fail a job</h3><details id="finish_processing_phase"><summary><span>async <b>finish_processing_phase</b>() → None</span></summary>
+<code>async def <strong>finish_processing_phase</strong>(session_factory: SessionFactory, *, job_id: int, phase: IngestionPhase) → None</code>
+<a class="file" href="../src/ingestion/services/jobs.py#L119">src/ingestion/services/jobs.py:119</a>
+<div class="refs">Called by &nbsp; <a href="#run_ingestion">run_ingestion()</a><br>Calls &nbsp; <a href="#_resolve_phases">_resolve_phases()</a> <a href="#get_article_job">get_article_job()</a> <a href="#is_phase_active">is_phase_active()</a></div></details><details id="fail_ingestion_job"><summary><span>async <b>fail_ingestion_job</b>() → None</span></summary>
+<code>async def <strong>fail_ingestion_job</strong>(session_factory: SessionFactory, *, job_id: int, phase: IngestionPhase) → None</code>
+<a class="file" href="../src/ingestion/services/jobs.py#L156">src/ingestion/services/jobs.py:156</a>
+<div class="refs">Called by &nbsp; <a href="#run_ingestion">run_ingestion()</a> <a href="#synchronize_articles">synchronize_articles()</a><br>Calls &nbsp; <a href="#get_article_job">get_article_job()</a> <a href="#is_phase_active">is_phase_active()</a></div></details><h3>Lock job and update outcomes</h3><details id="get_article_job"><summary><span>async <b>get_article_job</b>() → IngestionJob</span></summary>
+<code>async def <strong>get_article_job</strong>(session: AsyncSession, job_id: int) → IngestionJob</code>
+<a class="file" href="../src/ingestion/repositories/jobs.py#L29">src/ingestion/repositories/jobs.py:29</a>
+<div class="refs">Called by &nbsp; <a href="#_complete_article_synchronization">_complete_article_synchronization()</a> <a href="#_fail_article_synchronization">_fail_article_synchronization()</a> <a href="#_lock_embedding_job">_lock_embedding_job()</a> <a href="#_require_chunking">_require_chunking()</a> <a href="#_require_preparation">_require_preparation()</a> <a href="#fail_ingestion_job">fail_ingestion_job()</a> <a href="#finish_processing_phase">finish_processing_phase()</a> <a href="#get_article_scan_result">get_article_scan_result()</a> <a href="#mirror_page">mirror_page()</a> <a href="#pin_embedding_configuration">pin_embedding_configuration()</a> <a href="#report_incompatible_builds">report_incompatible_builds()</a> <a href="#synchronize_articles">synchronize_articles()</a><br>Calls &nbsp; —</div></details><details id="set_processing_item_failure"><summary><span>async <b>set_processing_item_failure</b>() → None</span></summary>
+<code>async def <strong>set_processing_item_failure</strong>(session: AsyncSession, *, job_id: int, source_type: SourceType, upstream_id: int, phase: IngestionPhase, failed: bool, expected_source_id: int) → None</code>
+<a class="file" href="../src/ingestion/repositories/jobs.py#L59">src/ingestion/repositories/jobs.py:59</a>
+<div class="refs">Called by &nbsp; <a href="#_activate_generation">_activate_generation()</a> <a href="#_embedding_failure">_embedding_failure()</a> <a href="#_persist_chunk_result">_persist_chunk_result()</a> <a href="#_persist_preparation">_persist_preparation()</a><br>Calls &nbsp; —</div></details><h3>Read a saved report for any mode</h3><details id="get_article_scan_result"><summary><span>async <b>get_article_scan_result</b>() → ArticleScanResult</span></summary>
+<code>async def <strong>get_article_scan_result</strong>(session_factory: SessionFactory, job_id: int) → ArticleScanResult</code>
+<a class="file" href="../src/articles/services/mirroring.py#L157">src/articles/services/mirroring.py:157</a>
+<div class="refs">Called by &nbsp; <a href="#scan_articles">scan_articles()</a> <a href="#synchronize_articles">synchronize_articles()</a><br>Calls &nbsp; <a href="#get_article_items">get_article_items()</a> <a href="#get_article_job">get_article_job()</a> <a href="#missing_snapshot">missing_snapshot()</a></div></details><details id="get_article_items"><summary><span>async <b>get_article_items</b>() → list[IngestionJobItem]</span></summary>
+<code>async def <strong>get_article_items</strong>(session: AsyncSession, job_id: int) → list[IngestionJobItem]</code>
+<a class="file" href="../src/ingestion/repositories/jobs.py#L45">src/ingestion/repositories/jobs.py:45</a>
+<div class="refs">Called by &nbsp; <a href="#_complete_article_synchronization">_complete_article_synchronization()</a> <a href="#get_article_scan_result">get_article_scan_result()</a><br>Calls &nbsp; —</div></details><details id="missing_snapshot"><summary><span><b>missing_snapshot</b>() → ArticleSnapshot</span></summary>
+<code>def <strong>missing_snapshot</strong>(item: IngestionJobItem) → ArticleSnapshot</code>
+<a class="file" href="../src/articles/services/mirroring.py#L142">src/articles/services/mirroring.py:142</a>
+<div class="refs">Called by &nbsp; <a href="#get_article_scan_result">get_article_scan_result()</a><br>Calls &nbsp; —</div></details><details id="by_action"><summary><span><b>ArticleScanResult.by_action</b>() → dict[MirrorAction, tuple[ArticleScanItem, ...]]</span></summary>
+<code>def <strong>ArticleScanResult.by_action</strong>(self) → dict[MirrorAction, tuple[ArticleScanItem, ...]]</code>
+<a class="file" href="../src/articles/services/mirroring.py#L85">src/articles/services/mirroring.py:85</a>
+<div class="refs">Called by &nbsp; <a href="#synchronize_articles">synchronize_articles()</a><br>Calls &nbsp; —</div></details></section><section id="p01" data-step="1"><small>01 &nbsp; / &nbsp; Existing-job sync ready</small><h2>Synchronize</h2><p>Only this phase contacts IOQS. With a job ID, scan_articles reads the saved report. Without one, it starts a new job. Finalization completes SYNC_ONLY or atomically advances a running multi-phase job to PREPARE. synchronize_articles accepts a fresh running job. The coordinator closes the IOQS client before local work.</p><h3>Standalone entry</h3><details id="run_article_scan"><summary><span>async <b>run_article_scan</b>() → ArticleScanResult</span></summary>
+<code>async def <strong>run_article_scan</strong>(session_factory: SessionFactory, settings: Settings, *, job_id: int | None=None) → ArticleScanResult</code>
+<a class="file" href="../src/articles/services/mirroring.py#L573">src/articles/services/mirroring.py:573</a>
+<div class="refs">Called by &nbsp; —<br>Calls &nbsp; <a href="#scan_articles">scan_articles()</a></div></details><details id="scan_articles"><summary><span>async <b>scan_articles</b>() → ArticleScanResult</span></summary>
+<code>async def <strong>scan_articles</strong>(session_factory: SessionFactory, client: IOQSArticleClient, *, job_id: int | None=None) → ArticleScanResult</code>
+<a class="file" href="../src/articles/services/mirroring.py#L474">src/articles/services/mirroring.py:474</a>
+<div class="refs">Called by &nbsp; <a href="#run_article_scan">run_article_scan()</a><br>Calls &nbsp; <a href="#get_article_scan_result">get_article_scan_result()</a> <a href="#start_article_scan">start_article_scan()</a> <a href="#synchronize_articles">synchronize_articles()</a></div></details><details id="start_article_scan"><summary><span>async <b>start_article_scan</b>() → int</span></summary>
+<code>async def <strong>start_article_scan</strong>(session_factory: SessionFactory, page_size: int) → int</code>
+<a class="file" href="../src/articles/services/mirroring.py#L357">src/articles/services/mirroring.py:357</a>
+<div class="refs">Called by &nbsp; <a href="#scan_articles">scan_articles()</a><br>Calls &nbsp; <a href="#start_ingestion_job">start_ingestion_job()</a></div></details><h3>Validate a fresh job and stream pages</h3><details id="synchronize_articles"><summary><span>async <b>synchronize_articles</b>() → ArticleScanResult</span></summary>
+<code>async def <strong>synchronize_articles</strong>(session_factory: SessionFactory, client: IOQSArticleClient, *, job_id: int) → ArticleScanResult</code>
+<a class="file" href="../src/articles/services/mirroring.py#L489">src/articles/services/mirroring.py:489</a>
+<div class="refs">Called by &nbsp; <a href="#run_ingestion">run_ingestion()</a> <a href="#scan_articles">scan_articles()</a><br>Calls &nbsp; <a href="#_complete_article_synchronization">_complete_article_synchronization()</a> <a href="#_fail_article_synchronization">_fail_article_synchronization()</a> <a href="#by_action">by_action()</a> <a href="#fail_ingestion_job">fail_ingestion_job()</a> <a href="#get_article_inventory">get_article_inventory()</a> <a href="#get_article_job">get_article_job()</a> <a href="#get_article_scan_result">get_article_scan_result()</a> <a href="#is_phase_active">is_phase_active()</a> <a href="#iter_pages">iter_pages()</a> <a href="#mirror_page">mirror_page()</a></div></details><details id="get_article_inventory"><summary><span>async <b>get_article_inventory</b>() → dict[int, ArticleSnapshot]</span></summary>
+<code>async def <strong>get_article_inventory</strong>(session: AsyncSession) → dict[int, ArticleSnapshot]</code>
+<a class="file" href="../src/articles/repositories/storage.py#L158">src/articles/repositories/storage.py:158</a>
+<div class="refs">Called by &nbsp; <a href="#synchronize_articles">synchronize_articles()</a><br>Calls &nbsp; —</div></details><details id="iter_pages"><summary><span>async <b>IOQSArticleClient.iter_pages</b>() → AsyncIterator[IOQSArticlePage]</span></summary>
+<code>async def <strong>IOQSArticleClient.iter_pages</strong>(self) → AsyncIterator[IOQSArticlePage]</code>
+<a class="file" href="../src/articles/clients/ioqs.py#L301">src/articles/clients/ioqs.py:301</a>
+<div class="refs">Called by &nbsp; <a href="#synchronize_articles">synchronize_articles()</a><br>Calls &nbsp; <a href="#fetch_page">fetch_page()</a> <a href="#validate_page">validate_page()</a></div></details><details id="fetch_page"><summary><span>async <b>IOQSArticleClient.fetch_page</b>() → IOQSArticlePage</span></summary>
+<code>async def <strong>IOQSArticleClient.fetch_page</strong>(self, page: int) → IOQSArticlePage</code>
+<a class="file" href="../src/articles/clients/ioqs.py#L58">src/articles/clients/ioqs.py:58</a>
+<div class="refs">Called by &nbsp; <a href="#iter_pages">iter_pages()</a><br>Calls &nbsp; —</div></details><details id="validate_page"><summary><span><b>IOQSArticleClient.validate_page</b>() → None</span></summary>
+<code>def <strong>IOQSArticleClient.validate_page</strong>(self, result: IOQSArticlePage, expected_page: int) → None</code>
+<a class="file" href="../src/articles/clients/ioqs.py#L213">src/articles/clients/ioqs.py:213</a>
+<div class="refs">Called by &nbsp; <a href="#iter_pages">iter_pages()</a><br>Calls &nbsp; —</div></details><h3>Commit each page</h3><details id="mirror_page"><summary><span>async <b>mirror_page</b>() → None</span></summary>
+<code>async def <strong>mirror_page</strong>(session_factory: SessionFactory, *, job_id: int, page: IOQSArticlePage, inventory: dict[int, ArticleSnapshot]) → None</code>
+<a class="file" href="../src/articles/services/mirroring.py#L293">src/articles/services/mirroring.py:293</a>
+<div class="refs">Called by &nbsp; <a href="#synchronize_articles">synchronize_articles()</a><br>Calls &nbsp; <a href="#get_article_job">get_article_job()</a> <a href="#is_phase_active">is_phase_active()</a> <a href="#mirror_article">mirror_article()</a></div></details><details id="mirror_article"><summary><span>async <b>mirror_article</b>() → ArticleScanItem</span></summary>
+<code>async def <strong>mirror_article</strong>(session: AsyncSession, incoming: IOQSArticle, snapshot: ArticleSnapshot | None) → ArticleScanItem</code>
+<a class="file" href="../src/articles/services/mirroring.py#L232">src/articles/services/mirroring.py:232</a>
+<div class="refs">Called by &nbsp; <a href="#mirror_page">mirror_page()</a><br>Calls &nbsp; <a href="#apply_article_fields">apply_article_fields()</a> <a href="#classify_article">classify_article()</a> <a href="#get_article_for_update">get_article_for_update()</a> <a href="#lock_article_identity">lock_article_identity()</a> <a href="#retire_article_chunks">retire_article_chunks()</a> <a href="#validate_article_snapshot">validate_article_snapshot()</a></div></details><details id="classify_article"><summary><span><b>classify_article</b>() → MirrorAction</span></summary>
+<code>def <strong>classify_article</strong>(existing: Article | None, incoming: IOQSArticle) → MirrorAction</code>
+<a class="file" href="../src/articles/services/lifecycle.py#L16">src/articles/services/lifecycle.py:16</a>
+<div class="refs">Called by &nbsp; <a href="#mirror_article">mirror_article()</a><br>Calls &nbsp; —</div></details><details id="apply_article_fields"><summary><span><b>apply_article_fields</b>() → None</span></summary>
+<code>def <strong>apply_article_fields</strong>(article: Article, incoming: IOQSArticle) → None</code>
+<a class="file" href="../src/articles/services/mirroring.py#L220">src/articles/services/mirroring.py:220</a>
+<div class="refs">Called by &nbsp; <a href="#mirror_article">mirror_article()</a><br>Calls &nbsp; —</div></details><h3>Protect source identity</h3><details id="lock_article_identity"><summary><span>async <b>lock_article_identity</b>() → None</span></summary>
+<code>async def <strong>lock_article_identity</strong>(session: AsyncSession, upstream_id: int) → None</code>
+<a class="file" href="../src/articles/repositories/storage.py#L134">src/articles/repositories/storage.py:134</a>
+<div class="refs">Called by &nbsp; <a href="#_activate_generation">_activate_generation()</a> <a href="#_complete_article_synchronization">_complete_article_synchronization()</a> <a href="#_persist_chunk_result">_persist_chunk_result()</a> <a href="#_persist_preparation">_persist_preparation()</a> <a href="#mirror_article">mirror_article()</a><br>Calls &nbsp; —</div></details><details id="get_article_for_update"><summary><span>async <b>get_article_for_update</b>() → Article | None</span></summary>
+<code>async def <strong>get_article_for_update</strong>(session: AsyncSession, upstream_id: int) → Article | None</code>
+<a class="file" href="../src/articles/repositories/storage.py#L144">src/articles/repositories/storage.py:144</a>
+<div class="refs">Called by &nbsp; <a href="#_activate_generation">_activate_generation()</a> <a href="#_complete_article_synchronization">_complete_article_synchronization()</a> <a href="#_persist_chunk_result">_persist_chunk_result()</a> <a href="#_persist_preparation">_persist_preparation()</a> <a href="#mirror_article">mirror_article()</a><br>Calls &nbsp; —</div></details><details id="validate_article_snapshot"><summary><span><b>validate_article_snapshot</b>() → None</span></summary>
+<code>def <strong>validate_article_snapshot</strong>(article: Article | None, snapshot: ArticleSnapshot | None) → None</code>
+<a class="file" href="../src/articles/services/mirroring.py#L204">src/articles/services/mirroring.py:204</a>
+<div class="refs">Called by &nbsp; <a href="#_complete_article_synchronization">_complete_article_synchronization()</a> <a href="#_load_article_for_indexing">_load_article_for_indexing()</a> <a href="#_persist_chunk_result">_persist_chunk_result()</a> <a href="#_persist_preparation">_persist_preparation()</a> <a href="#mirror_article">mirror_article()</a><br>Calls &nbsp; —</div></details><h3>Finalize or fail</h3><details id="_complete_article_synchronization"><summary><span>async <b>_complete_article_synchronization</b>() → None</span></summary>
+<code>async def <strong>_complete_article_synchronization</strong>(session_factory: SessionFactory, job_id: int, inventory: dict[int, ArticleSnapshot]) → None</code>
+<a class="file" href="../src/articles/services/mirroring.py#L373">src/articles/services/mirroring.py:373</a>
+<div class="refs">Called by &nbsp; <a href="#synchronize_articles">synchronize_articles()</a><br>Calls &nbsp; <a href="#get_article_for_update">get_article_for_update()</a> <a href="#get_article_items">get_article_items()</a> <a href="#get_article_job">get_article_job()</a> <a href="#is_phase_active">is_phase_active()</a> <a href="#lock_article_identity">lock_article_identity()</a> <a href="#lock_article_inventory">lock_article_inventory()</a> <a href="#retire_article_chunks">retire_article_chunks()</a> <a href="#validate_article_snapshot">validate_article_snapshot()</a></div></details><details id="retire_article_chunks"><summary><span>async <b>retire_article_chunks</b>() → None</span></summary>
+<code>async def <strong>retire_article_chunks</strong>(session: AsyncSession, article: Article) → None</code>
+<a class="file" href="../src/articles/repositories/storage.py#L187">src/articles/repositories/storage.py:187</a>
+<div class="refs">Called by &nbsp; <a href="#_complete_article_synchronization">_complete_article_synchronization()</a> <a href="#mirror_article">mirror_article()</a><br>Calls &nbsp; —</div></details><details id="_fail_article_synchronization"><summary><span>async <b>_fail_article_synchronization</b>() → None</span></summary>
+<code>async def <strong>_fail_article_synchronization</strong>(session_factory: SessionFactory, job_id: int, failed: ArticleScanItem | None) → None</code>
+<a class="file" href="../src/articles/services/mirroring.py#L433">src/articles/services/mirroring.py:433</a>
+<div class="refs">Called by &nbsp; <a href="#synchronize_articles">synchronize_articles()</a><br>Calls &nbsp; <a href="#get_article_job">get_article_job()</a> <a href="#is_phase_active">is_phase_active()</a> <a href="#lock_article_inventory">lock_article_inventory()</a></div></details></section><section id="p02" data-step="2"><small>02 &nbsp; / &nbsp; 9C · implemented</small><h2>Prepare</h2><p>Read live PENDING articles, including unchanged records with unfinished work. Save sanitized HTML as CLEANED or SKIPPED with the item outcome. Content errors leave PENDING for retry and the cursor advances.</p><h3>Select a bounded batch</h3><details id="prepare_articles"><summary><span>async <b>prepare_articles</b>() → None</span></summary>
+<code>async def <strong>prepare_articles</strong>(session_factory: SessionFactory, *, job_id: int, settings: Settings) → None</code>
+<a class="file" href="../src/articles/services/indexing.py#L41">src/articles/services/indexing.py:41</a>
+<div class="refs">Called by &nbsp; <a href="#run_ingestion">run_ingestion()</a><br>Calls &nbsp; <a href="#_prepare_article">_prepare_article()</a> <a href="#_require_preparation">_require_preparation()</a> <a href="#get_indexing_candidates">get_indexing_candidates()</a></div></details><details id="_require_preparation"><summary><span>async <b>_require_preparation</b>() → None</span></summary>
+<code>async def <strong>_require_preparation</strong>(session: AsyncSession, job_id: int) → None</code>
+<a class="file" href="../src/articles/services/indexing.py#L76">src/articles/services/indexing.py:76</a>
+<div class="refs">Called by &nbsp; <a href="#_persist_preparation">_persist_preparation()</a> <a href="#prepare_articles">prepare_articles()</a><br>Calls &nbsp; <a href="#get_article_job">get_article_job()</a> <a href="#is_phase_active">is_phase_active()</a></div></details><details id="get_indexing_candidates"><summary><span>async <b>get_indexing_candidates</b>() → list[IndexingCandidate]</span></summary>
+<code>async def <strong>get_indexing_candidates</strong>(session: AsyncSession, *, job_id: int, after_article_id: int | None, limit: int, milestone: ArticleIndexingStatus=ArticleIndexingStatus.PENDING) → list[IndexingCandidate]</code>
+<a class="file" href="../src/articles/repositories/storage.py#L34">src/articles/repositories/storage.py:34</a>
+<div class="refs">Called by &nbsp; <a href="#chunk_articles">chunk_articles()</a> <a href="#prepare_articles">prepare_articles()</a><br>Calls &nbsp; —</div></details><h3>Recheck the snapshot</h3><details id="_prepare_article"><summary><span>async <b>_prepare_article</b>() → None</span></summary>
+<code>async def <strong>_prepare_article</strong>(session_factory: SessionFactory, *, job_id: int, candidate: IndexingCandidate) → None</code>
+<a class="file" href="../src/articles/services/indexing.py#L189">src/articles/services/indexing.py:189</a>
+<div class="refs">Called by &nbsp; <a href="#prepare_articles">prepare_articles()</a><br>Calls &nbsp; <a href="#_load_article_for_indexing">_load_article_for_indexing()</a> <a href="#_persist_preparation">_persist_preparation()</a> <a href="#_persist_skipped_article">_persist_skipped_article()</a> <a href="#clean_article_html">clean_article_html()</a></div></details><details id="_load_article_for_indexing"><summary><span>async <b>_load_article_for_indexing</b>() → Article | None</span></summary>
+<code>async def <strong>_load_article_for_indexing</strong>(session_factory: SessionFactory, candidate: IndexingCandidate, *, milestone: ArticleIndexingStatus=ArticleIndexingStatus.PENDING) → Article | None</code>
+<a class="file" href="../src/articles/services/indexing.py#L82">src/articles/services/indexing.py:82</a>
+<div class="refs">Called by &nbsp; <a href="#_prepare_article">_prepare_article()</a> <a href="#chunk_articles">chunk_articles()</a><br>Calls &nbsp; <a href="#get_article_by_upstream_id">get_article_by_upstream_id()</a> <a href="#validate_article_snapshot">validate_article_snapshot()</a></div></details><details id="get_article_by_upstream_id"><summary><span>async <b>get_article_by_upstream_id</b>() → Article | None</span></summary>
+<code>async def <strong>get_article_by_upstream_id</strong>(session: AsyncSession, upstream_id: int) → Article | None</code>
+<a class="file" href="../src/articles/repositories/storage.py#L108">src/articles/repositories/storage.py:108</a>
+<div class="refs">Called by &nbsp; <a href="#_load_article_for_indexing">_load_article_for_indexing()</a><br>Calls &nbsp; —</div></details><h3>Sanitize and classify</h3><details id="clean_article_html"><summary><span><b>clean_article_html</b>() → CleanArticle</span></summary>
+<code>def <strong>clean_article_html</strong>(description: str | None) → CleanArticle</code>
+<a class="file" href="../src/articles/services/cleaning.py#L84">src/articles/services/cleaning.py:84</a>
+<div class="refs">Called by &nbsp; <a href="#_prepare_article">_prepare_article()</a><br>Calls &nbsp; <a href="#_has_indexable_content">_has_indexable_content()</a></div></details><details id="_has_indexable_content"><summary><span><b>_has_indexable_content</b>() → bool</span></summary>
+<code>def <strong>_has_indexable_content</strong>(html: str) → bool</code>
+<a class="file" href="../src/articles/services/cleaning.py#L78">src/articles/services/cleaning.py:78</a>
+<div class="refs">Called by &nbsp; <a href="#clean_article_html">clean_article_html()</a><br>Calls &nbsp; —</div></details><h3>Commit results under lock</h3><details id="_persist_skipped_article"><summary><span>async <b>_persist_skipped_article</b>() → bool</span></summary>
+<code>async def <strong>_persist_skipped_article</strong>(session_factory: SessionFactory, *, job_id: int, candidate: IndexingCandidate, cleaned: CleanArticle) → bool</code>
+<a class="file" href="../src/articles/services/indexing.py#L114">src/articles/services/indexing.py:114</a>
+<div class="refs">Called by &nbsp; <a href="#_prepare_article">_prepare_article()</a><br>Calls &nbsp; <a href="#_persist_preparation">_persist_preparation()</a></div></details><details id="_persist_preparation"><summary><span>async <b>_persist_preparation</b>() → bool</span></summary>
+<code>async def <strong>_persist_preparation</strong>(session_factory: SessionFactory, *, job_id: int, candidate: IndexingCandidate, cleaned: CleanArticle | None) → bool</code>
+<a class="file" href="../src/articles/services/indexing.py#L129">src/articles/services/indexing.py:129</a>
+<div class="refs">Called by &nbsp; <a href="#_persist_skipped_article">_persist_skipped_article()</a> <a href="#_prepare_article">_prepare_article()</a><br>Calls &nbsp; <a href="#_require_preparation">_require_preparation()</a> <a href="#get_article_for_update">get_article_for_update()</a> <a href="#lock_article_identity">lock_article_identity()</a> <a href="#set_processing_item_failure">set_processing_item_failure()</a> <a href="#validate_article_snapshot">validate_article_snapshot()</a></div></details></section><section id="p03" data-step="3"><small>03 &nbsp; / &nbsp; 9F · Implemented</small><h2>Chunk</h2><p>Reconstruct readable text with two newlines between passages. Count the full prefix within 640 tokens and target 64 tokens of overlap per section. The registry now includes openai-large-v1. Jobs and generations have model foreign keys and generations have a local snapshot timestamp. The public chunker uses the pinned encoding, input limit and format. Each batch selects live CLEANED observations. The locked write stores ordered chunks and token counts with an inactive BUILDING generation and marks the article CHUNKED. Content errors keep CLEANED for retry.</p><h3>Phase and single-article entry</h3><details id="chunk_articles"><summary><span>async <b>chunk_articles</b>() → None</span></summary>
+<code>async def <strong>chunk_articles</strong>(session_factory: SessionFactory, *, job_id: int, settings: Settings, configuration: EmbeddingConfiguration) → None</code>
+<a class="file" href="../src/articles/services/indexing.py#L259">src/articles/services/indexing.py:259</a>
+<div class="refs">Called by &nbsp; <a href="#run_ingestion">run_ingestion()</a><br>Calls &nbsp; <a href="#_chunk_prepared_article">_chunk_prepared_article()</a> <a href="#_load_article_for_indexing">_load_article_for_indexing()</a> <a href="#_persist_chunk_result">_persist_chunk_result()</a> <a href="#_require_chunking">_require_chunking()</a> <a href="#get_indexing_candidates">get_indexing_candidates()</a></div></details><details id="_require_chunking"><summary><span>async <b>_require_chunking</b>() → None</span></summary>
+<code>async def <strong>_require_chunking</strong>(session: AsyncSession, job_id: int, configuration: EmbeddingConfiguration) → None</code>
+<a class="file" href="../src/articles/services/indexing.py#L329">src/articles/services/indexing.py:329</a>
+<div class="refs">Called by &nbsp; <a href="#_persist_chunk_result">_persist_chunk_result()</a> <a href="#chunk_articles">chunk_articles()</a><br>Calls &nbsp; <a href="#get_article_job">get_article_job()</a> <a href="#is_phase_active">is_phase_active()</a></div></details><details id="_chunk_prepared_article"><summary><span><b>_chunk_prepared_article</b>() → list[ArticleChunk]</span></summary>
+<code>def <strong>_chunk_prepared_article</strong>(*, cleaned_html: str, candidate: IndexingCandidate, settings: Settings, configuration: EmbeddingConfiguration) → list[ArticleChunk]</code>
+<a class="file" href="../src/articles/services/indexing.py#L441">src/articles/services/indexing.py:441</a>
+<div class="refs">Called by &nbsp; <a href="#chunk_articles">chunk_articles()</a><br>Calls &nbsp; <a href="#chunk_article">chunk_article()</a> <a href="#extract_passages">extract_passages()</a> <a href="#get_metadata">get_metadata()</a></div></details><h3>Extract passages and character offsets [start, end)</h3><details id="extract_passages"><summary><span><b>extract_passages</b>() → list[Document]</span></summary>
+<code>def <strong>extract_passages</strong>(html: str) → list[Document]</code>
+<a class="file" href="../src/articles/services/passages.py#L104">src/articles/services/passages.py:104</a>
+<div class="refs">Called by &nbsp; <a href="#_chunk_prepared_article">_chunk_prepared_article()</a> <a href="#_complete_vectors">_complete_vectors()</a><br>Calls &nbsp; <a href="#_iter_text_blocks">_iter_text_blocks()</a> <a href="#get_metadata">get_metadata()</a></div></details><details id="_iter_text_blocks"><summary><span><b>_iter_text_blocks</b>() → Iterator[tuple[str, str]]</span></summary>
+<code>def <strong>_iter_text_blocks</strong>(root: Tag) → Iterator[tuple[str, str]]</code>
+<a class="file" href="../src/articles/services/passages.py#L61">src/articles/services/passages.py:61</a>
+<div class="refs">Called by &nbsp; <a href="#extract_passages">extract_passages()</a><br>Calls &nbsp; <a href="#_normalize_whitespace">_normalize_whitespace()</a></div></details><details id="_normalize_whitespace"><summary><span><b>_normalize_whitespace</b>() → str</span></summary>
+<code>def <strong>_normalize_whitespace</strong>(text: str) → str</code>
+<a class="file" href="../src/articles/services/passages.py#L56">src/articles/services/passages.py:56</a>
+<div class="refs">Called by &nbsp; <a href="#_iter_text_blocks">_iter_text_blocks()</a><br>Calls &nbsp; —</div></details><details id="get_metadata"><summary><span><b>get_metadata</b>() → PassageMetadata</span></summary>
+<code>def <strong>get_metadata</strong>(passage: Document) → PassageMetadata</code>
+<a class="file" href="../src/articles/services/passages.py#L52">src/articles/services/passages.py:52</a>
+<div class="refs">Called by &nbsp; <a href="#_assemble_chunk_ranges">_assemble_chunk_ranges()</a> <a href="#_build_split_documents">_build_split_documents()</a> <a href="#_chunk_prepared_article">_chunk_prepared_article()</a> <a href="#_complete_vectors">_complete_vectors()</a> <a href="#_group_ranges">_group_ranges()</a> <a href="#_prepare_passage_groups">_prepare_passage_groups()</a> <a href="#_resolve_source_identity">_resolve_source_identity()</a> <a href="#_split_oversized_passage">_split_oversized_passage()</a> <a href="#chunk_article">chunk_article()</a> <a href="#extract_passages">extract_passages()</a><br>Calls &nbsp; —</div></details><h3>Build the embedding input and count tokens</h3><details id="chunk_article"><summary><span><b>chunk_article</b>() → list[ArticleChunk]</span></summary>
+<code>def <strong>chunk_article</strong>(*, configuration: EmbeddingConfiguration, passages: list[Document], article_title: str, settings: Settings) → list[ArticleChunk]</code>
+<a class="file" href="../src/articles/services/chunking.py#L477">src/articles/services/chunking.py:477</a>
+<div class="refs">Called by &nbsp; <a href="#_chunk_prepared_article">_chunk_prepared_article()</a><br>Calls &nbsp; <a href="#_assemble_chunk_ranges">_assemble_chunk_ranges()</a> <a href="#_build_article_chunks">_build_article_chunks()</a> <a href="#_prepare_passage_groups">_prepare_passage_groups()</a> <a href="#count_tokens">count_tokens()</a> <a href="#get_metadata">get_metadata()</a></div></details><details id="build_embedding_input"><summary><span><b>build_embedding_input</b>() → str</span></summary>
+<code>def <strong>build_embedding_input</strong>(*, input_format_version: str, article_title: str, section: str | None, content: str) → str</code>
+<a class="file" href="../src/articles/services/chunking.py#L50">src/articles/services/chunking.py:50</a>
+<div class="refs">Called by &nbsp; <a href="#_build_article_chunks">_build_article_chunks()</a> <a href="#_build_split_documents">_build_split_documents()</a> <a href="#_complete_vectors">_complete_vectors()</a> <a href="#_group_ranges">_group_ranges()</a> <a href="#_split_oversized_passage">_split_oversized_passage()</a> <a href="#embed_articles">embed_articles()</a><br>Calls &nbsp; —</div></details><details id="count_tokens"><summary><span><b>count_tokens</b>() → int</span></summary>
+<code>def <strong>count_tokens</strong>(text: str, *, encoding: str) → int</code>
+<a class="file" href="../src/articles/services/tokenization.py#L26">src/articles/services/tokenization.py:26</a>
+<div class="refs">Called by &nbsp; <a href="#_build_article_chunks">_build_article_chunks()</a> <a href="#_build_split_documents">_build_split_documents()</a> <a href="#_complete_vectors">_complete_vectors()</a> <a href="#_group_ranges">_group_ranges()</a> <a href="#_split_long_word">_split_long_word()</a> <a href="#_split_oversized_passage">_split_oversized_passage()</a> <a href="#_split_passage_text">_split_passage_text()</a> <a href="#_validate_chunk_range">_validate_chunk_range()</a> <a href="#chunk_article">chunk_article()</a> <a href="#embed_articles">embed_articles()</a> <a href="#embed_batch">embed_batch()</a><br>Calls &nbsp; <a href="#get_tokenizer">get_tokenizer()</a></div></details><details id="get_tokenizer"><summary><span><b>get_tokenizer</b>() → Encoding</span><em>Cached by encoding</em></summary>
+<code>def <strong>get_tokenizer</strong>(encoding_name: str) → Encoding</code>
+<a class="file" href="../src/articles/services/tokenization.py#L10">src/articles/services/tokenization.py:10</a>
+<div class="refs">Called by &nbsp; <a href="#count_tokens">count_tokens()</a><br>Calls &nbsp; —</div></details><h3>Respect headings and split oversized passages</h3><details id="_prepare_passage_groups"><summary><span><b>_prepare_passage_groups</b>() → list[list[Document]]</span></summary>
+<code>def <strong>_prepare_passage_groups</strong>(*, configuration: EmbeddingConfiguration, passages: list[Document], article_title: str, chunk_size: int) → list[list[Document]]</code>
+<a class="file" href="../src/articles/services/chunking.py#L222">src/articles/services/chunking.py:222</a>
+<div class="refs">Called by &nbsp; <a href="#chunk_article">chunk_article()</a><br>Calls &nbsp; <a href="#_split_oversized_passage">_split_oversized_passage()</a> <a href="#get_metadata">get_metadata()</a></div></details><details id="_split_oversized_passage"><summary><span><b>_split_oversized_passage</b>() → list[Document]</span></summary>
+<code>def <strong>_split_oversized_passage</strong>(*, configuration: EmbeddingConfiguration, passage: Document, article_title: str, chunk_size: int) → list[Document]</code>
+<a class="file" href="../src/articles/services/chunking.py#L177">src/articles/services/chunking.py:177</a>
+<div class="refs">Called by &nbsp; <a href="#_prepare_passage_groups">_prepare_passage_groups()</a><br>Calls &nbsp; <a href="#_build_split_documents">_build_split_documents()</a> <a href="#_split_passage_text">_split_passage_text()</a> <a href="#build_embedding_input">build_embedding_input()</a> <a href="#count_tokens">count_tokens()</a> <a href="#get_metadata">get_metadata()</a></div></details><details id="_split_passage_text"><summary><span><b>_split_passage_text</b>() → list[str]</span></summary>
+<code>def <strong>_split_passage_text</strong>(*, encoding: str, content: str, available_tokens: int) → list[str]</code>
+<a class="file" href="../src/articles/services/chunking.py#L97">src/articles/services/chunking.py:97</a>
+<div class="refs">Called by &nbsp; <a href="#_split_oversized_passage">_split_oversized_passage()</a><br>Calls &nbsp; <a href="#_split_long_word">_split_long_word()</a> <a href="#count_tokens">count_tokens()</a></div></details><details id="_split_long_word"><summary><span><b>_split_long_word</b>() → list[str]</span></summary>
+<code>def <strong>_split_long_word</strong>(*, encoding: str, content: str, available_tokens: int) → list[str]</code>
+<a class="file" href="../src/articles/services/chunking.py#L70">src/articles/services/chunking.py:70</a>
+<div class="refs">Called by &nbsp; <a href="#_split_passage_text">_split_passage_text()</a><br>Calls &nbsp; <a href="#count_tokens">count_tokens()</a></div></details><details id="_build_split_documents"><summary><span><b>_build_split_documents</b>() → list[Document]</span></summary>
+<code>def <strong>_build_split_documents</strong>(*, configuration: EmbeddingConfiguration, passage: Document, parts: list[str], article_title: str, chunk_size: int) → list[Document]</code>
+<a class="file" href="../src/articles/services/chunking.py#L131">src/articles/services/chunking.py:131</a>
+<div class="refs">Called by &nbsp; <a href="#_split_oversized_passage">_split_oversized_passage()</a><br>Calls &nbsp; <a href="#build_embedding_input">build_embedding_input()</a> <a href="#count_tokens">count_tokens()</a> <a href="#get_metadata">get_metadata()</a></div></details><h3>Assemble ranges and validate coverage</h3><details id="_assemble_chunk_ranges"><summary><span><b>_assemble_chunk_ranges</b>() → list[ChunkRange]</span></summary>
+<code>def <strong>_assemble_chunk_ranges</strong>(*, configuration: EmbeddingConfiguration, groups: list[list[Document]], article_text: str, article_title: str, chunk_size: int, chunk_overlap: int) → list[ChunkRange]</code>
+<a class="file" href="../src/articles/services/chunking.py#L329">src/articles/services/chunking.py:329</a>
+<div class="refs">Called by &nbsp; <a href="#chunk_article">chunk_article()</a><br>Calls &nbsp; <a href="#_group_ranges">_group_ranges()</a> <a href="#get_metadata">get_metadata()</a></div></details><details id="_group_ranges"><summary><span><b>_group_ranges</b>() → Iterator[tuple[int, int]]</span></summary>
+<code>def <strong>_group_ranges</strong>(*, configuration: EmbeddingConfiguration, group: list[Document], text: str, article_title: str, limit: int, overlap: int) → Iterator[tuple[int, int]]</code>
+<a class="file" href="../src/articles/services/chunking.py#L249">src/articles/services/chunking.py:249</a>
+<div class="refs">Called by &nbsp; <a href="#_assemble_chunk_ranges">_assemble_chunk_ranges()</a><br>Calls &nbsp; <a href="#build_embedding_input">build_embedding_input()</a> <a href="#count_tokens">count_tokens()</a> <a href="#get_metadata">get_metadata()</a></div></details><details id="_build_article_chunks"><summary><span><b>_build_article_chunks</b>() → list[ArticleChunk]</span></summary>
+<code>def <strong>_build_article_chunks</strong>(*, configuration: EmbeddingConfiguration, passages: list[Document], ranges: list[ChunkRange], article_text: str, article_title: str, chunk_size: int, chunk_overlap: int) → list[ArticleChunk]</code>
+<a class="file" href="../src/articles/services/chunking.py#L420">src/articles/services/chunking.py:420</a>
+<div class="refs">Called by &nbsp; <a href="#chunk_article">chunk_article()</a><br>Calls &nbsp; <a href="#_resolve_source_identity">_resolve_source_identity()</a> <a href="#_validate_chunk_range">_validate_chunk_range()</a> <a href="#build_embedding_input">build_embedding_input()</a> <a href="#count_tokens">count_tokens()</a></div></details><details id="_resolve_source_identity"><summary><span><b>_resolve_source_identity</b>() → tuple[int | None, int | None]</span></summary>
+<code>def <strong>_resolve_source_identity</strong>(passages: list[Document]) → tuple[int | None, int | None]</code>
+<a class="file" href="../src/articles/services/chunking.py#L363">src/articles/services/chunking.py:363</a>
+<div class="refs">Called by &nbsp; <a href="#_build_article_chunks">_build_article_chunks()</a><br>Calls &nbsp; <a href="#get_metadata">get_metadata()</a></div></details><details id="_validate_chunk_range"><summary><span><b>_validate_chunk_range</b>() → None</span></summary>
+<code>def <strong>_validate_chunk_range</strong>(*, encoding: str, chunk_range: ChunkRange, article_text: str, previous_end: int, chunk_overlap: int) → None</code>
+<a class="file" href="../src/articles/services/chunking.py#L386">src/articles/services/chunking.py:386</a>
+<div class="refs">Called by &nbsp; <a href="#_build_article_chunks">_build_article_chunks()</a><br>Calls &nbsp; <a href="#count_tokens">count_tokens()</a></div></details><h3>Commit an inactive build or record a failure</h3><details id="_persist_chunk_result"><summary><span>async <b>_persist_chunk_result</b>() → bool</span></summary>
+<code>async def <strong>_persist_chunk_result</strong>(session_factory: SessionFactory, *, job_id: int, candidate: IndexingCandidate, loaded: Article, configuration: EmbeddingConfiguration, chunks: list[ArticleChunk] | None) → bool</code>
+<a class="file" href="../src/articles/services/indexing.py#L340">src/articles/services/indexing.py:340</a>
+<div class="refs">Called by &nbsp; <a href="#chunk_articles">chunk_articles()</a><br>Calls &nbsp; <a href="#_require_chunking">_require_chunking()</a> <a href="#_store_chunk_generation">_store_chunk_generation()</a> <a href="#get_article_for_update">get_article_for_update()</a> <a href="#lock_article_identity">lock_article_identity()</a> <a href="#set_processing_item_failure">set_processing_item_failure()</a> <a href="#validate_article_snapshot">validate_article_snapshot()</a></div></details><details id="_store_chunk_generation"><summary><span>async <b>_store_chunk_generation</b>() → None</span></summary>
+<code>async def <strong>_store_chunk_generation</strong>(session: AsyncSession, article: Article, configuration: EmbeddingConfiguration, chunks: list[ArticleChunk]) → None</code>
+<a class="file" href="../src/articles/services/indexing.py#L390">src/articles/services/indexing.py:390</a>
+<div class="refs">Called by &nbsp; <a href="#_persist_chunk_result">_persist_chunk_result()</a><br>Calls &nbsp; —</div></details></section><section id="p04" data-step="4"><small>04 &nbsp; / &nbsp; 9I · Atomic activation</small><h2>Embed</h2><p>EMBED_ONLY records incompatible generation IDs as local failures before entering the adapter context. The first nonempty batch opens one shared client. The indexed endpoint validates and orders vectors before LangChain extracts them. Bounded pages feed cross-article requests. Recheck ownership before storage and reuse valid vectors on retries. Lock the current job, item, article and generation. Reconstruct readable text from stored HTML. Require exact citation slices, coverage, section boundaries, ordering and compatible vectors before activation.</p><h3>Report mismatches for EMBED_ONLY</h3><details id="report_incompatible_builds"><summary><span>async <b>report_incompatible_builds</b>() → None</span></summary>
+<code>async def <strong>report_incompatible_builds</strong>(session_factory: SessionFactory, *, job_id: int, configuration: EmbeddingConfiguration, batch_size: int) → None</code>
+<a class="file" href="../src/ingestion/services/jobs.py#L220">src/ingestion/services/jobs.py:220</a>
+<div class="refs">Called by &nbsp; <a href="#run_ingestion">run_ingestion()</a><br>Calls &nbsp; <a href="#get_article_job">get_article_job()</a> <a href="#get_incompatible_builds">get_incompatible_builds()</a> <a href="#is_phase_active">is_phase_active()</a></div></details><details id="get_incompatible_builds"><summary><span>async <b>get_incompatible_builds</b>() → list[tuple[int, int, str, int]]</span></summary>
+<code>async def <strong>get_incompatible_builds</strong>(session: AsyncSession, *, model_id: int, after_id: int | None, limit: int) → list[tuple[int, int, str, int]]</code>
+<a class="file" href="../src/articles/repositories/storage.py#L241">src/articles/repositories/storage.py:241</a>
+<div class="refs">Called by &nbsp; <a href="#report_incompatible_builds">report_incompatible_builds()</a><br>Calls &nbsp; —</div></details><h3>Phase lifetime and entry</h3><details id="embedding_phase"><summary><span>async <b>embedding_phase</b>() → AsyncIterator[EmbedBatch]</span></summary>
+<code>async def <strong>embedding_phase</strong>(settings: Settings, configuration: EmbeddingConfiguration, *, client_factory: Callable[..., AsyncOpenAI]=AsyncOpenAI) → AsyncIterator[EmbedBatch]</code>
+<a class="file" href="../src/retrieval/clients/embeddings.py#L181">src/retrieval/clients/embeddings.py:181</a>
+<div class="refs">Called by &nbsp; <a href="#run_ingestion">run_ingestion()</a><br>Calls &nbsp; <a href="#close">close()</a></div></details><details id="embed_articles"><summary><span>async <b>embed_articles</b>() → None</span><em>Publish complete generations</em></summary>
+<code>async def <strong>embed_articles</strong>(session_factory: SessionFactory, *, job_id: int, settings: Settings, configuration: EmbeddingConfiguration, embed_batch: EmbedBatch) → None</code>
+<a class="file" href="../src/articles/services/embedding.py#L66">src/articles/services/embedding.py:66</a>
+<div class="refs">Called by &nbsp; <a href="#run_ingestion">run_ingestion()</a><br>Calls &nbsp; <a href="#_activate_generation">_activate_generation()</a> <a href="#_embedding_failure">_embedding_failure()</a> <a href="#_embedding_page">_embedding_page()</a> <a href="#_request_vectors">_request_vectors()</a> <a href="#_store_batch">_store_batch()</a> <a href="#_valid_embedding">_valid_embedding()</a> <a href="#build_embedding_input">build_embedding_input()</a> <a href="#count_tokens">count_tokens()</a></div></details><details id="close"><summary><span>async <b>EmbeddingAdapter.close</b>() → None</span></summary>
+<code>async def <strong>EmbeddingAdapter.close</strong>(self) → None</code>
+<a class="file" href="../src/retrieval/clients/embeddings.py#L167">src/retrieval/clients/embeddings.py:167</a>
+<div class="refs">Called by &nbsp; <a href="#embedding_phase">embedding_phase()</a><br>Calls &nbsp; —</div></details><h3>Lazy batch callback and indexed LangChain endpoint</h3><details id="embed_batch"><summary><span>async <b>EmbeddingAdapter.embed_batch</b>() → list[EmbeddingResult]</span></summary>
+<code>async def <strong>EmbeddingAdapter.embed_batch</strong>(self, inputs: Sequence[str]) → list[EmbeddingResult]</code>
+<a class="file" href="../src/retrieval/clients/embeddings.py#L127">src/retrieval/clients/embeddings.py:127</a>
+<div class="refs">Called by &nbsp; <a href="#_request_vectors">_request_vectors()</a><br>Calls &nbsp; <a href="#_open_model">_open_model()</a> <a href="#count_tokens">count_tokens()</a></div></details><details id="_open_model"><summary><span><b>EmbeddingAdapter._open_model</b>() → OpenAIEmbeddings</span></summary>
+<code>def <strong>EmbeddingAdapter._open_model</strong>(self) → OpenAIEmbeddings</code>
+<a class="file" href="../src/retrieval/clients/embeddings.py#L92">src/retrieval/clients/embeddings.py:92</a>
+<div class="refs">Called by &nbsp; <a href="#embed_batch">embed_batch()</a><br>Calls &nbsp; —</div></details><details id="create"><summary><span>async <b>_IndexedEndpoint.create</b>() → dict</span></summary>
+<code>async def <strong>_IndexedEndpoint.create</strong>(self, *, input: list[str], model: str, dimensions: int) → dict</code>
+<a class="file" href="../src/retrieval/clients/embeddings.py#L63">src/retrieval/clients/embeddings.py:63</a>
+<div class="refs">Called by &nbsp; —<br>Calls &nbsp; <a href="#_ordered_vectors">_ordered_vectors()</a></div></details><details id="_ordered_vectors"><summary><span><b>_ordered_vectors</b>() → list[list[float]]</span></summary>
+<code>def <strong>_ordered_vectors</strong>(payload: object, count: int, dimensions: int) → list[list[float]]</code>
+<a class="file" href="../src/retrieval/clients/embeddings.py#L33">src/retrieval/clients/embeddings.py:33</a>
+<div class="refs">Called by &nbsp; <a href="#create">create()</a><br>Calls &nbsp; <a href="#validate_vector">validate_vector()</a></div></details><h3>Discovery and guarded storage</h3><details id="_embedding_page"><summary><span>async <b>_embedding_page</b>() → list[EmbeddingWork]</span></summary>
+<code>async def <strong>_embedding_page</strong>(session: AsyncSession, job_id: int, configuration: EmbeddingConfiguration, cursor: int, limit: int, *, discover: bool, ids: tuple[int, ...]=()) → list[EmbeddingWork]</code>
+<a class="file" href="../src/articles/services/embedding.py#L143">src/articles/services/embedding.py:143</a>
+<div class="refs">Called by &nbsp; <a href="#_store_batch">_store_batch()</a> <a href="#embed_articles">embed_articles()</a><br>Calls &nbsp; <a href="#_lock_embedding_job">_lock_embedding_job()</a></div></details><details id="_valid_embedding"><summary><span>async <b>_valid_embedding</b>() → bool</span></summary>
+<code>async def <strong>_valid_embedding</strong>(session: AsyncSession, chunk_id: int, configuration: EmbeddingConfiguration) → bool</code>
+<a class="file" href="../src/articles/services/embedding.py#L224">src/articles/services/embedding.py:224</a>
+<div class="refs">Called by &nbsp; <a href="#_complete_vectors">_complete_vectors()</a> <a href="#_store_batch">_store_batch()</a> <a href="#embed_articles">embed_articles()</a><br>Calls &nbsp; <a href="#validate_vector">validate_vector()</a></div></details><details id="_request_vectors"><summary><span>async <b>_request_vectors</b>() → list[list[float]] | None</span></summary>
+<code>async def <strong>_request_vectors</strong>(embed_batch: EmbedBatch, texts: list[str], dimensions: int) → list[list[float]] | None</code>
+<a class="file" href="../src/articles/services/embedding.py#L239">src/articles/services/embedding.py:239</a>
+<div class="refs">Called by &nbsp; <a href="#embed_articles">embed_articles()</a><br>Calls &nbsp; <a href="#embed_batch">embed_batch()</a> <a href="#validate_vector">validate_vector()</a></div></details><details id="_store_batch"><summary><span>async <b>_store_batch</b>() → None</span></summary>
+<code>async def <strong>_store_batch</strong>(session_factory: SessionFactory, job_id: int, configuration: EmbeddingConfiguration, batch: list[EmbeddingWork], vectors: list[list[float]] | None) → None</code>
+<a class="file" href="../src/articles/services/embedding.py#L280">src/articles/services/embedding.py:280</a>
+<div class="refs">Called by &nbsp; <a href="#embed_articles">embed_articles()</a><br>Calls &nbsp; <a href="#_embedding_failure">_embedding_failure()</a> <a href="#_embedding_page">_embedding_page()</a> <a href="#_valid_embedding">_valid_embedding()</a> <a href="#add_chunk_embedding">add_chunk_embedding()</a></div></details><details id="_embedding_failure"><summary><span>async <b>_embedding_failure</b>() → None</span></summary>
+<code>async def <strong>_embedding_failure</strong>(session: AsyncSession, job_id: int, work: EmbeddingWork) → None</code>
+<a class="file" href="../src/articles/services/embedding.py#L266">src/articles/services/embedding.py:266</a>
+<div class="refs">Called by &nbsp; <a href="#_activate_generation">_activate_generation()</a> <a href="#_store_batch">_store_batch()</a> <a href="#embed_articles">embed_articles()</a><br>Calls &nbsp; <a href="#set_processing_item_failure">set_processing_item_failure()</a></div></details><h3>Validate and publish</h3><details id="_lock_embedding_job"><summary><span>async <b>_lock_embedding_job</b>() → bool</span></summary>
+<code>async def <strong>_lock_embedding_job</strong>(session: AsyncSession, job_id: int, configuration: EmbeddingConfiguration) → bool</code>
+<a class="file" href="../src/articles/services/embedding.py#L320">src/articles/services/embedding.py:320</a>
+<div class="refs">Called by &nbsp; <a href="#_activate_generation">_activate_generation()</a> <a href="#_embedding_page">_embedding_page()</a><br>Calls &nbsp; <a href="#get_article_job">get_article_job()</a> <a href="#is_phase_active">is_phase_active()</a> <a href="#resolve_embedding_configuration">resolve_embedding_configuration()</a></div></details><details id="_activate_generation"><summary><span>async <b>_activate_generation</b>() → None</span></summary>
+<code>async def <strong>_activate_generation</strong>(session_factory: SessionFactory, job_id: int, configuration: EmbeddingConfiguration, work: EmbeddingWork) → None</code>
+<a class="file" href="../src/articles/services/embedding.py#L335">src/articles/services/embedding.py:335</a>
+<div class="refs">Called by &nbsp; <a href="#embed_articles">embed_articles()</a><br>Calls &nbsp; <a href="#_complete_vectors">_complete_vectors()</a> <a href="#_embedding_failure">_embedding_failure()</a> <a href="#_lock_embedding_job">_lock_embedding_job()</a> <a href="#get_article_for_update">get_article_for_update()</a> <a href="#lock_article_identity">lock_article_identity()</a> <a href="#set_processing_item_failure">set_processing_item_failure()</a></div></details><details id="_complete_vectors"><summary><span>async <b>_complete_vectors</b>() → bool</span></summary>
+<code>async def <strong>_complete_vectors</strong>(session: AsyncSession, generation: DocumentGeneration, configuration: EmbeddingConfiguration, work: EmbeddingWork, cleaned_html: str | None) → bool</code>
+<a class="file" href="../src/articles/services/embedding.py#L426">src/articles/services/embedding.py:426</a>
+<div class="refs">Called by &nbsp; <a href="#_activate_generation">_activate_generation()</a><br>Calls &nbsp; <a href="#_valid_embedding">_valid_embedding()</a> <a href="#build_embedding_input">build_embedding_input()</a> <a href="#count_tokens">count_tokens()</a> <a href="#extract_passages">extract_passages()</a> <a href="#get_metadata">get_metadata()</a></div></details><h3>Storage helpers</h3><details id="get_generation_chunks"><summary><span>async <b>get_generation_chunks</b>() → list[DocumentChunk]</span></summary>
+<code>async def <strong>get_generation_chunks</strong>(session: AsyncSession, generation_id: int) → list[DocumentChunk]</code>
+<a class="file" href="../src/articles/repositories/storage.py#L115">src/articles/repositories/storage.py:115</a>
+<div class="refs">Called by &nbsp; —<br>Calls &nbsp; —</div></details><details id="add_chunk_embedding"><summary><span>async <b>add_chunk_embedding</b>() → ChunkEmbedding</span></summary>
+<code>async def <strong>add_chunk_embedding</strong>(session: AsyncSession, *, chunk_id: int, embedding_model_id: int, values: Sequence[float]) → ChunkEmbedding</code>
+<a class="file" href="../src/retrieval/repositories/embeddings.py#L87">src/retrieval/repositories/embeddings.py:87</a>
+<div class="refs">Called by &nbsp; <a href="#_store_batch">_store_batch()</a><br>Calls &nbsp; <a href="#validate_vector">validate_vector()</a></div></details><details id="validate_vector"><summary><span><b>validate_vector</b>() → list[float]</span></summary>
+<code>def <strong>validate_vector</strong>(values: Sequence[float], dimensions: int) → list[float]</code>
+<a class="file" href="../src/retrieval/repositories/embeddings.py#L78">src/retrieval/repositories/embeddings.py:78</a>
+<div class="refs">Called by &nbsp; <a href="#_ordered_vectors">_ordered_vectors()</a> <a href="#_request_vectors">_request_vectors()</a> <a href="#_valid_embedding">_valid_embedding()</a> <a href="#add_chunk_embedding">add_chunk_embedding()</a><br>Calls &nbsp; —</div></details></section>
+<footer>Generated from the working tree with <b>.venv/bin/python scripts/ingestion_map.py</b>. Source links are relative to this repository. Line numbers are included for editors. Phase notes and planned routes are maintained alongside the generator.</footer>
+</main>
+<script>
+const all=s=>Array.from(document.querySelectorAll(s)), one=s=>document.querySelector(s)
+const cards=all('details'), modes=all('nav button'), search=one('input')
+let route='1234'
+function filter(){
+ const q=search.value.trim().toLowerCase()
+ modes.forEach(b=>b.setAttribute('aria-pressed',String(route===b.dataset.path)))
+ cards.forEach(c=>c.hidden=!c.querySelector('code').textContent.toLowerCase().includes(q)&&!c.querySelector('.file').textContent.toLowerCase().includes(q))
+ all('h3').forEach(h=>{let n=h.nextElementSibling;h.hidden=true;while(n&&n.matches('details')){if(!n.hidden)h.hidden=false;n=n.nextElementSibling}})
+ all('[data-step]').forEach(e=>e.hidden=(!q&&e.dataset.step!=='0'&&!route.includes(e.dataset.step))||(e.matches('section')&&!e.querySelector('details:not([hidden])')))
+ one('#count').textContent=all('section:not([hidden]) details:not([hidden])').length+' functions'
+ one('#hint').textContent=q?'Search covers all modes.':route==='4'?'A separate job pins its own model and reports incompatible builds before embedding compatible chunks. No IOQS requests. Inventory is inapplicable. Local items have no mirror actions.':'sync_only, prepare_only and chunk_only run to completion. FULL and EMBED_ONLY publish complete generations and leave partial work inactive.'
+ one('#expand').textContent=cards.some(c=>!c.hidden&&!c.closest('section').hidden&&!c.open)?'Expand all':'Collapse all'
+}
+modes.forEach(b=>b.onclick=()=>{search.value='';route=b.dataset.path;filter()})
+search.oninput=filter
+one('#expand').onclick=()=>{const open=one('#expand').textContent==='Expand all';cards.forEach(c=>{if(!c.hidden&&!c.closest('section').hidden)c.open=open});filter()}
+one('#reset').onclick=()=>{route='1234';search.value='';cards.forEach(c=>c.open=false);filter()}
+cards.forEach(c=>c.ontoggle=filter)
+function reveal(){
+ const t=document.getElementById(location.hash.slice(1));if(!t)return
+ if(t.closest('[hidden]')){search.value='';route='1234';filter()}
+ if(t.matches('details'))t.open=true
+ t.scrollIntoView()
+}
+window.onhashchange=reveal
+all('a[href^="#"]').forEach(a=>a.onclick=()=>{if(location.hash===a.hash)reveal()})
+filter();reveal()
+</script>
+</html>

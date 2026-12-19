@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Article ingestion · Dalalat Al-Quran</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f6f1;color:#173c39;font:16px/1.55 system-ui,sans-serif}
+main{max-width:1190px;margin:auto;padding:38px 4%}header{background:#103c38;color:white;padding:30px 4%;border-radius:22px}
+small,h3{font:700 12px/1.5 system-ui;letter-spacing:.11em;text-transform:uppercase}small{color:#287165}
+header small{color:#a8e1ca}h1,h2{font:normal 44px Georgia,serif;margin:8px 0}h2{font-size:34px}
+p{margin:6px 0 18px;max-width:78ch;color:#506461}header p{color:#d7e7dc}
+a{color:#08675b;text-underline-offset:3px}header a{color:#bcead1}
+button,input{font:14px ui-monospace,monospace;padding:9px 12px;border:1px solid #ccd8d2;background:white;color:inherit;border-radius:9px}
+button,summary{cursor:pointer}button:hover,summary:hover{background:#e9f5ef}button[aria-pressed=true]{background:#126958;color:white;border-color:#126958}
+nav,aside{display:flex;flex-wrap:wrap;gap:7px;margin:18px 0}
+.route{display:grid;grid-template-columns:repeat(auto-fit,minmax(188px,1fr));gap:13px}
+.route a{border:1px solid #ccd8d2;border-top:4px solid var(--tone);border-radius:13px;background:white;text-decoration:none;padding:15px;color:#163f39}
+.route strong{display:block;font:23px Georgia;margin:7px 0}.route span{display:block;font:12px/1.7 monospace;overflow-wrap:anywhere}
+.route a:hover{background:#e8f3ed}.route small{color:var(--tone)}
+[data-step="1"]{--tone:#106854}[data-step="2"],[data-step="3"]{--tone:#98590c}[data-step="4"]{--tone:#636680}
+aside{position:sticky;top:0;background:#f5f6f1;padding:10px 0;z-index:2;align-items:center}input{flex:1;min-width:145px}
+section{scroll-margin-top:110px;background:white;border:1px solid #dae3dc;border-left:5px solid var(--tone,#15413c);border-radius:15px;padding:24px 3%;margin:20px 0}
+h3{margin:23px 0 6px;color:#617572}details{scroll-margin-top:115px;border-top:1px solid #e2e9e4;padding:4px 0;overflow-wrap:anywhere}
+details:target{outline:2px solid #d4a652;border-radius:6px}summary,code,.file,.refs a{font:14px/1.7 ui-monospace,monospace}
+summary{padding:7px;color:#486762}b{color:#123e36}em{display:inline-block;background:#fff1d7;color:#855518;font:12px system-ui;padding:3px 8px;border-radius:6px;margin-left:10px}
+code{background:#123c38;color:#e6f2e8;display:block;padding:15px;border-radius:8px}strong{color:inherit}code strong{color:#a7ecca}.file{display:inline-block;margin:10px 0}.refs{font-size:13px;color:#617572;padding-bottom:10px}.refs a{font-size:13px;margin-right:8px}
+footer,#hint,#count{font-size:13px;color:#526765}footer{border-top:1px solid #ccd8d2;padding:16px 0}
+[hidden]{display:none!important}
+@media(max-width:600px){h1{font-size:34px}aside{position:static}main{padding:14px 3%}.route{grid-template-columns:1fr 1fr;gap:6px}.route a{padding:10px}.route strong{font-size:19px}}
+@media print{aside,nav{display:none}section{break-inside:auto}details{break-inside:avoid}header,code{background:white;color:#173c39}header p,header a,code strong{color:#173c39}}
+</style>
+<main>
+<header id="top">
+<small>Dalalat Al-Quran &nbsp; / &nbsp; Step 7 · Article ingestion</small>
+<h1>From IOQS to indexed articles</h1>
+<p>Start with <a href="#run_ingestion">run_ingestion()</a> for coordinated ingestion. Follow <a href="#run_article_scan">run_article_scan()</a> for the working standalone sync.</p>
+<small>Step 7 &nbsp; Four phases · Five modes · Historical reports</small>
+</header>
+<section style="padding:14px 3%">
+<small>Implemented calls and execution paths</small>
+<div style="font:14px/2 monospace;overflow-wrap:anywhere">
+<a href="#run_ingestion">run_ingestion()</a> → <a href="#_resolve_phases">_resolve_phases()</a> → <a href="#start_ingestion_job">start_ingestion_job()</a><br>
+　├─ Synchronized routes → <a href="#synchronize_articles">synchronize_articles()</a> → close IOQS client<br>
+　├─ First CHUNK or EMBED → <a href="#pin_embedding_configuration">pin_embedding_configuration()</a> → reuse pinned model<br>
+　├─ EMBED_ONLY → <a href="#report_incompatible_builds">report_incompatible_builds()</a> → local history<br>
+　├─ Local dispatch → <a href="#prepare_articles">prepare_articles()</a> or <a href="#chunk_articles">chunk_articles()</a><br>
+　├─ EMBED → <a href="#embedding_phase">embedding_phase()</a> → <a href="#embed_articles">embed_articles()</a> → <a href="#_request_vectors">request batches</a> → <a href="#_store_batch">store vectors</a> → <a href="#_activate_generation">validate citations and activate</a> → <a href="#close">adapter.close()</a><br>
+　└─ Successful local pass → <a href="#finish_processing_phase">finish_processing_phase()</a> · Error → <a href="#fail_ingestion_job">fail_ingestion_job()</a><br>
+<a href="#run_article_scan">run_article_scan()</a> → <a href="#scan_articles">scan_articles()</a><br>
+　├─ Saved job ID from any mode → <a href="#get_article_scan_result">get_article_scan_result()</a> → observations, missing records and local items<br>
+　└─ New scan → <a href="#start_article_scan">start_article_scan()</a> → <a href="#start_ingestion_job">start_ingestion_job()</a><br>
+　　　↳ <a href="#synchronize_articles">synchronize_articles(job_id=…)</a> → <a href="#iter_pages">iter_pages()</a> → <a href="#mirror_page">mirror_page()</a> → <a href="#_complete_article_synchronization">finalize inventory</a><br>
+<a href="#is_phase_active">is_phase_active()</a> guards the initial job check, page writes, finalization and failure handling. SYNC_ONLY completes here. Multi-phase jobs advance to PREPARE before the coordinator prepares live pending articles.
+</div>
+</section>
+<small>Requested pipeline · choose a mode</small>
+<nav aria-label="Requested mode">@@ROUTES@@</nav>
+<div class="route">
+<a href="#p01" data-step="1"><small>01 · Existing-job sync ready</small><strong>Synchronize</strong><span>synchronize_articles()</span><span>→ PENDING</span></a>
+<a href="#p02" data-step="2"><small>02 · Implemented</small><strong>Prepare</strong><span>prepare_articles()</span><span>→ CLEANED</span><span>↳ SKIPPED stops here</span></a>
+<a href="#p03" data-step="3"><small>03 · Implemented</small><strong>Chunk</strong><span>chunk_articles()</span><span>→ CHUNKED</span><span>Inactive generation</span></a>
+<a href="#p04" data-step="4"><small>04 · Activation ready</small><strong>Embed</strong><span>Vectors stored</span><span>Complete → INDEXED</span><span>Partial → CHUNKED</span></a>
+</div>
+<p id="hint">sync_only, prepare_only and chunk_only run to completion. FULL and EMBED_ONLY publish complete generations and leave partial work inactive.</p>
+<aside><input type="search" aria-label="Find a function, type or file" placeholder="Find a function, type or file…"><button id="expand">Expand all</button><button id="reset">Reset</button><a href="#top">↑ Top</a><span id="count"></span></aside>
+<p>Open a function for its signature, source path and direct calls within this map. Groups show reading order. An arrow after a function gives its annotated return type. <b>SessionFactory</b> means async_sessionmaker[AsyncSession].</p>
+@@BODY@@
+<footer>Generated from the working tree with <b>.venv/bin/python scripts/ingestion_map.py</b>. Source links are relative to this repository. Line numbers are included for editors. Phase notes and planned routes are maintained alongside the generator.</footer>
+</main>
+<script>
+const all=s=>Array.from(document.querySelectorAll(s)), one=s=>document.querySelector(s)
+const cards=all('details'), modes=all('nav button'), search=one('input')
+let route='1234'
+function filter(){
+ const q=search.value.trim().toLowerCase()
+ modes.forEach(b=>b.setAttribute('aria-pressed',String(route===b.dataset.path)))
+ cards.forEach(c=>c.hidden=!c.querySelector('code').textContent.toLowerCase().includes(q)&&!c.querySelector('.file').textContent.toLowerCase().includes(q))
+ all('h3').forEach(h=>{let n=h.nextElementSibling;h.hidden=true;while(n&&n.matches('details')){if(!n.hidden)h.hidden=false;n=n.nextElementSibling}})
+ all('[data-step]').forEach(e=>e.hidden=(!q&&e.dataset.step!=='0'&&!route.includes(e.dataset.step))||(e.matches('section')&&!e.querySelector('details:not([hidden])')))
+ one('#count').textContent=all('section:not([hidden]) details:not([hidden])').length+' functions'
+ one('#hint').textContent=q?'Search covers all modes.':route==='4'?'A separate job pins its own model and reports incompatible builds before embedding compatible chunks. No IOQS requests. Inventory is inapplicable. Local items have no mirror actions.':'sync_only, prepare_only and chunk_only run to completion. FULL and EMBED_ONLY publish complete generations and leave partial work inactive.'
+ one('#expand').textContent=cards.some(c=>!c.hidden&&!c.closest('section').hidden&&!c.open)?'Expand all':'Collapse all'
+}
+modes.forEach(b=>b.onclick=()=>{search.value='';route=b.dataset.path;filter()})
+search.oninput=filter
+one('#expand').onclick=()=>{const open=one('#expand').textContent==='Expand all';cards.forEach(c=>{if(!c.hidden&&!c.closest('section').hidden)c.open=open});filter()}
+one('#reset').onclick=()=>{route='1234';search.value='';cards.forEach(c=>c.open=false);filter()}
+cards.forEach(c=>c.ontoggle=filter)
+function reveal(){
+ const t=document.getElementById(location.hash.slice(1));if(!t)return
+ if(t.closest('[hidden]')){search.value='';route='1234';filter()}
+ if(t.matches('details'))t.open=true
+ t.scrollIntoView()
+}
+window.onhashchange=reveal
+all('a[href^="#"]').forEach(a=>a.onclick=()=>{if(location.hash===a.hash)reveal()})
+filter();reveal()
+</script>
+</html>

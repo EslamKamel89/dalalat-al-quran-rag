@@ -18,8 +18,14 @@ def database(postgres_settings):
             await connection.execute(
                 text(
                     "TRUNCATE ingestion_jobs, ingestion_job_items, articles, "
-                    "document_generations, document_chunks, chunk_embeddings, embedding_models"
+                    "document_generations, document_chunks, chunk_embeddings"
                 )
+            )
+
+            # Preserve migration seeds across ingestion tests. Remove only
+            # temporary fixture models after their dependent vectors are gone.
+            await connection.execute(
+                text("DELETE FROM embedding_models WHERE provider = 'fixture'")
             )
 
     with asyncio.Runner() as runner:

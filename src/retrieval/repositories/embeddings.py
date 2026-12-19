@@ -1,12 +1,78 @@
 from array import array
 from collections.abc import Sequence
+from dataclasses import dataclass
 from math import isfinite
 
-from sqlalchemy import select
-from sqlmodel import col
+from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from src.retrieval.models.embeddings import ChunkEmbedding, EmbeddingModel
+
+
+@dataclass(frozen=True, slots=True)
+class EmbeddingConfiguration:
+    id: int
+    provider: str
+    model_name: str
+    dimensions: int
+    version: str
+    encoding: str
+    max_input_tokens: int
+    input_format_version: str
+
+
+async def resolve_embedding_configuration(
+    session: AsyncSession,
+    *,
+    selector: str | None = None,
+    model_id: int | None = None,
+) -> EmbeddingConfiguration:
+    """Resolve a selector or recover by ID without initializing a provider."""
+    if (selector is None) == (model_id is None):
+        raise ValueError("Specify one embedding selector or pinned ID")
+    if selector is not None and not selector.strip():
+        raise ValueError("Empty embedding selector")
+
+    # selector="openai-large-v1" may resolve to row 2. Recovery uses model_id=2
+    # even when a later job's selector points at row 3.
+    criterion = (
+        col(EmbeddingModel.id) == model_id
+        if model_id is not None
+        else col(EmbeddingModel.configuration_key) == selector
+    )
+    statement = (
+        select(EmbeddingModel)
+        .where(criterion)
+        .execution_options(populate_existing=True)
+    )
+    model = (await session.exec(statement)).one_or_none()
+    if model is None or model.id is None:
+        raise LookupError("Embedding configuration does not exist")
+
+    data = model.configuration
+    if (
+        model.provider != "openai"
+        or model.model_name != "text-embedding-3-large"
+        or model.dimensions != 3072
+        or not model.version.strip()
+        or not isinstance(data, dict)
+        or set(data) != {"encoding", "max_input_tokens", "input_format_version"}
+        or data["encoding"] != "cl100k_base"
+        or data["input_format_version"] != "v1"
+        or type(data["max_input_tokens"]) is not int
+        or not 1 <= data["max_input_tokens"] <= 8192
+    ):
+        raise ValueError("Unsupported embedding configuration")
+    return EmbeddingConfiguration(
+        id=model.id,
+        provider=model.provider,
+        model_name=model.model_name,
+        dimensions=model.dimensions,
+        version=model.version,
+        encoding=data["encoding"],
+        max_input_tokens=data["max_input_tokens"],
+        input_format_version=data["input_format_version"],
+    )
 
 
 def validate_vector(values: Sequence[float], dimensions: int) -> list[float]:
@@ -92,5 +158,5 @@ async def find_nearest_embeddings(
         .order_by(distance, compatible.c.chunk_id)
         .limit(limit)
     )
-    rows = (await session.execute(statement)).all()
+    rows = (await session.exec(statement)).all()
     return [(chunk_id, float(score)) for chunk_id, score in rows]

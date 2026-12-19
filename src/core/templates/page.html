@@ -1,0 +1,18 @@
+{% extends "core/templates/base.html" %}
+
+{% block title %}{{ page_title }} · {{ super() }}{% endblock %}
+
+{% block body %}
+<div class="mx-auto w-full max-w-7xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+    <div class="flex flex-wrap items-center justify-between gap-4">
+        <h1 class="text-2xl font-bold sm:text-3xl">{{ page_title }}</h1>
+        {% block actions %}{% endblock %}
+    </div>
+    {% block notices %}{% endblock %}
+    <div class="card bg-base-100 shadow-sm">
+        <div class="card-body min-w-0">
+            {% block content %}{% endblock %}
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,4 +1,4 @@
-from asyncio import CancelledError
+from asyncio import CancelledError, create_task, shield
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from time import perf_counter
@@ -21,12 +21,22 @@ from src.articles.schemas.ioqs import IOQSArticle, IOQSArticlePage
 from src.articles.services.lifecycle import MirrorAction, classify_article
 from src.core.config.settings import Settings
 from src.core.diagnostics.debug import pr
-from src.ingestion.models.jobs import IngestionJob, IngestionJobItem, IngestionJobStatus
+from src.ingestion.models.jobs import (
+    IngestionJob,
+    IngestionJobItem,
+    IngestionJobStatus,
+    IngestionMode,
+    IngestionPhase,
+)
 from src.ingestion.repositories.jobs import (
     get_article_items,
     get_article_job,
     lock_article_inventory,
-    require_idle_inventory,
+)
+from src.ingestion.services.jobs import (
+    fail_ingestion_job,
+    is_phase_active,
+    start_ingestion_job,
 )
 
 SessionFactory = async_sessionmaker[AsyncSession]
@@ -43,6 +53,8 @@ class ArticleScanItem:
     title: str
     action: MirrorAction | None
     failed: bool = False
+    incompatible_generation_id: int | None = None
+    failed_phase: IngestionPhase | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -60,6 +72,15 @@ class ArticleScanResult:
     items: tuple[ArticleScanItem, ...]
     missing: tuple[MissingArticle, ...]
     inventory_complete: bool
+    mode: IngestionMode
+    phase: IngestionPhase
+    embedding_model_id: int | None
+    local_items: tuple[ArticleScanItem, ...] = ()
+
+    @property
+    def inventory_applicable(self) -> bool:
+        # Job 43 embeds local chunks. Its false inventory_complete means no scan.
+        return self.mode != IngestionMode.EMBED_ONLY
 
     def by_action(
         self,
@@ -111,7 +132,7 @@ class ArticleScanResult:
 
     @property
     def failed_items(self) -> tuple[ArticleScanItem, ...]:
-        return tuple(item for item in self.items if item.failed)
+        return tuple(item for item in self.items + self.local_items if item.failed)
 
     @property
     def failed(self) -> int:
@@ -142,6 +163,9 @@ async def get_article_scan_result(
         return ArticleScanResult(
             job_id=job_id,
             status=job.status,
+            mode=job.mode,
+            phase=job.phase,
+            embedding_model_id=job.embedding_model_id,
             pages=job.next_page - 1,
             inventory_complete=job.inventory_complete,
             items=tuple(
@@ -151,9 +175,23 @@ async def get_article_scan_result(
                     title=row.title,
                     action=row.action,
                     failed=row.failed,
+                    failed_phase=row.failed_phase,
                 )
                 for row in rows
-                if not row.is_missing
+                if not row.is_missing and not row.local_only
+            ),
+            local_items=tuple(
+                ArticleScanItem(
+                    article_id=row.source_id,
+                    upstream_id=row.upstream_id,
+                    title=row.title,
+                    action=None,
+                    failed=row.failed,
+                    failed_phase=row.failed_phase,
+                    incompatible_generation_id=row.incompatible_generation_id,
+                )
+                for row in rows
+                if row.local_only
             ),
             missing=tuple(
                 MissingArticle(row.upstream_id, row.title, missing_snapshot(row))
@@ -262,10 +300,16 @@ async def mirror_page(
     started_at = perf_counter()
     async with session_factory.begin() as session:
         job = await get_article_job(session, job_id)
+
+        # Job 42 already committed page 1 and now expects page 2.
+        # Replaying page 1 must leave the original observation untouched.
         if page.current_page < job.next_page:
             return
+
+        # A delayed page 2 cannot modify job 42 after synchronization
+        # has finished and job.phase has advanced to PREPARE.
         if (
-            job.status != IngestionJobStatus.RUNNING
+            not is_phase_active(job, IngestionPhase.SYNCHRONIZE)
             or page.current_page != job.next_page
         ):
             raise ValueError("Unexpected page or inactive scan")
@@ -310,35 +354,35 @@ async def mirror_page(
     )
 
 
-async def start_article_scan(session_factory: SessionFactory, page_size: int) -> int:
-    async with session_factory.begin() as session:
-        await require_idle_inventory(session)
-        job = IngestionJob(
-            source_type=SourceType.ARTICLE,
-            status=IngestionJobStatus.QUEUED,
-            page_size=page_size,
-            created_at=datetime.now(UTC),
-        )
-        session.add(job)
-        await session.flush()
-        if job.id is None:
-            raise RuntimeError("Missing ingestion job ID")
-        job.status = IngestionJobStatus.RUNNING
-        job.started_at = datetime.now(UTC)
-        job.attempts = 1
-        return job.id
+async def start_article_scan(
+    session_factory: SessionFactory,
+    page_size: int,
+) -> int:
+    """Start a standalone synchronization job."""
+
+    # scan_articles() without a job_id starts a new standalone scan.
+    # Job 41 synchronizes IOQS articles and stops after inventory completion.
+    return await start_ingestion_job(
+        session_factory,
+        mode=IngestionMode.SYNC_ONLY,
+        initial_phase=IngestionPhase.SYNCHRONIZE,
+        page_size=page_size,
+    )
 
 
-async def _complete_article_scan(
+async def _complete_article_synchronization(
     session_factory: SessionFactory,
     job_id: int,
     inventory: dict[int, ArticleSnapshot],
 ) -> None:
-    """Delete missing articles and publish their history in one final transaction."""
+    """Finalize inventory and complete or advance the job atomically."""
     async with session_factory.begin() as session:
         await lock_article_inventory(session)
         job: IngestionJob = await get_article_job(session, job_id)
-        if job.status != IngestionJobStatus.RUNNING or job.next_page == 1:
+
+        # Job 42 must still be synchronizing and have committed
+        # at least one page before automatic deletion is authorized.
+        if not is_phase_active(job, IngestionPhase.SYNCHRONIZE) or job.next_page == 1:
             raise RuntimeError("No active scan with committed pages")
         rows: list[IngestionJobItem] = await get_article_items(session, job_id)
         observed: set[int] = {row.upstream_id for row in rows if row.action is not None}
@@ -369,12 +413,24 @@ async def _complete_article_scan(
                     snapshot_deleted_at=snapshot.deleted_at,
                 )
             )
-        job.status = IngestionJobStatus.COMPLETED
+
+        # The complete inventory and all missing-article deletions
+        # commit together with the resulting job state.
         job.inventory_complete = True
-        job.finished_at = datetime.now(UTC)
+
+        if job.mode == IngestionMode.SYNC_ONLY:
+            # Job 41 requested synchronization only.
+            # Its final phase remains SYNCHRONIZE.
+            job.status = IngestionJobStatus.COMPLETED
+            job.finished_at = datetime.now(UTC)
+        else:
+            # Job 42 requested FULL ingestion.
+            # Its existing RUNNING status and null finished_at remain
+            # unchanged while phase advances to PREPARE.
+            job.phase = IngestionPhase.PREPARE
 
 
-async def _fail_article_scan(
+async def _fail_article_synchronization(
     session_factory: SessionFactory,
     job_id: int,
     failed: ArticleScanItem | None,
@@ -382,7 +438,10 @@ async def _fail_article_scan(
     async with session_factory.begin() as session:
         await lock_article_inventory(session)
         job = await get_article_job(session, job_id)
-        if job.status != IngestionJobStatus.RUNNING:
+
+        # A delayed synchronization failure must not fail job 42
+        # after inventory completion moved it into PREPARE.
+        if not is_phase_active(job, IngestionPhase.SYNCHRONIZE):
             return
         job.status = IngestionJobStatus.FAILED
         job.finished_at = datetime.now(UTC)
@@ -398,7 +457,11 @@ async def _fail_article_scan(
                         upstream_id=failed.upstream_id,
                         source_id=failed.article_id,
                         title=failed.title,
+                        # Job 42 could not mirror upstream article 17.
+                        # The page rolled back, so action remains None
+                        # and failed_phase records where the write failed.
                         failed=True,
+                        failed_phase=IngestionPhase.SYNCHRONIZE,
                     )
                 )
         except DBAPIError as exc:
@@ -414,14 +477,37 @@ async def scan_articles(
     *,
     job_id: int | None = None,
 ) -> ArticleScanResult:
+    """Start a standalone synchronization or read a saved report."""
+    # job_id=41 replays its saved report without another IOQS request.
     if job_id is not None:
         return await get_article_scan_result(session_factory, job_id)
 
-    title = "ArticleMirror.scan_articles.inventory"
-    started_at = perf_counter()
-    # This line creates a new ingestion job in PostgreSQL, ensures no other article
-    # scan is running, marks the new job as running, and returns its generated ID
     job_id = await start_article_scan(session_factory, client.page_size)
+    return await synchronize_articles(session_factory, client, job_id=job_id)
+
+
+async def synchronize_articles(
+    session_factory: SessionFactory,
+    client: IOQSArticleClient,
+    *,
+    job_id: int,
+) -> ArticleScanResult:
+    """Synchronize a fresh running job using its existing durable identity."""
+    title = "ArticleMirror.synchronize_articles"
+    started_at = perf_counter()
+
+    # Reject invalid invocations without failing another phase or a partial scan.
+    async with session_factory.begin() as session:
+        job = await get_article_job(session, job_id)
+        # FULL job 42 can start here. EMBED_ONLY job 43 never contacts IOQS.
+        if not is_phase_active(job, IngestionPhase.SYNCHRONIZE):
+            raise RuntimeError("Job is not eligible for synchronization")
+        if job.page_size != client.page_size:
+            raise ValueError("IOQS page size does not match the ingestion job")
+        # next_page=2 means page 1 already committed. Recovery owns that checkpoint.
+        if job.next_page != 1 or job.expected_total is not None:
+            raise RuntimeError("Synchronization has already started")
+
     try:
         pr({"status": "started", "job_id": job_id}, title)
         async with session_factory() as session:
@@ -433,19 +519,39 @@ async def scan_articles(
                 page=page,
                 inventory=inventory,
             )
-        await _complete_article_scan(session_factory, job_id, inventory)
+        # Job 42 advances to PREPARE with the same job_id and committed inventory.
+        finalization = create_task(
+            _complete_article_synchronization(session_factory, job_id, inventory)
+        )
+        try:
+            await shield(finalization)
+        except CancelledError:
+            # If job 42 committed PREPARE while cancellation was pending,
+            # its old SYNCHRONIZE failure handler can no longer close it.
+            await finalization
+            await fail_ingestion_job(
+                session_factory, job_id=job_id, phase=IngestionPhase.PREPARE
+            )
+            raise
     except (Exception, CancelledError) as exc:
         failed = exc.item if isinstance(exc, ArticleWriteError) else None
         pr(
             {"status": "failed", "job_id": job_id, "error_type": type(exc).__name__},
             title,
         )
-        await _fail_article_scan(session_factory, job_id, failed)
+        await _fail_article_synchronization(session_factory, job_id, failed)
         if isinstance(exc, ArticleWriteError) and exc.__cause__ is not None:
             raise exc.__cause__ from None
         raise
 
-    result = await get_article_scan_result(session_factory, job_id)
+    try:
+        result = await get_article_scan_result(session_factory, job_id)
+    except (Exception, CancelledError):
+        # Only this invocation's successful handoff can own the PREPARE failure.
+        await fail_ingestion_job(
+            session_factory, job_id=job_id, phase=IngestionPhase.PREPARE
+        )
+        raise
     pr(
         {
             "status": "success",

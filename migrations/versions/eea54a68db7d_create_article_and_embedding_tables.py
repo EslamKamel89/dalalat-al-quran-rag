@@ -26,7 +26,7 @@ generation_status = postgresql.ENUM(
     name='document_generation_status', create_type=False,
 )
 article_indexing_status = postgresql.ENUM(
-    'pending', 'indexing', 'indexed', 'skipped', 'failed',
+    'pending', 'cleaned', 'chunked', 'indexed', 'skipped',
     name='article_indexing_status', create_type=False,
 )
 

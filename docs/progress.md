@@ -10,24 +10,101 @@ Track the [approved master plan](master_plan.md). Record completion dates as YYY
 | 4 | 1 | Test migrations and storage | Complete | 2026-12-14 | All 15 tests passed. Fresh PostgreSQL migrations had no Alembic drift. Verified async storage, identity and registry uniqueness, generation history, and exact search across 3,072- and 3-dimensional configurations. |
 | 5 | 2 | Implement the IOQS client, mirroring and durable scan history | Complete | 2026-12-15 | Applied the mirror service, durable jobs, report reconstruction and automatic deletion (revised 2026-12-16). Revision `826905648d0f` passed upgrade, downgrade, re-upgrade and Alembic drift checks on disposable PostgreSQL. Verified in Step 6. |
 | 6 | 2 | Test the IOQS client, mirroring and durable scan history | Complete | 2026-12-15 | `.venv/bin/python -m pytest` passed all 50 tests including 35 new cases. Verified migrations, pagination, lifecycle, cleanup, atomic rollback, replay, historical reports, resource isolation and deletion review. Two existing SQLModel deprecation warnings in the embedding repository. Separate [live IOQS page check](data_api_ssot.md) passed. |
-| 7 | 2 | Implement cleaning, chunking, and indexing | Pending | — | — |
+| 7 | 2 | Implement cleaning, chunking, and indexing | Complete | 2026-12-19 | All [12 checkpoints](autonomous_step_7/progress.md) verified. Final root `.venv/bin/python -m pytest -q` passed 164 tests and 4 subtests in 153.42s. Disposable migration checks and production corpus replay passed. |
 | 8 | 2 | Test cleaning, chunking, and indexing | Pending | — | — |
 | 9 | 3 | Implement background execution, leases, recovery and the local trigger | Pending | — | — |
 | 10 | 3 | Test workers, lease recovery, checkpoint resume and the local trigger | Pending | — | — |
-| 11 | 4 | Implement the stateless article retrieval service | Pending | — | — |
-| 12 | 4 | Test article retrieval and traceability | Pending | — | — |
-| 13 | 4 | Implement retrieval, citation and ingestion report endpoints | Pending | — | — |
-| 14 | 4 | Test FastAPI endpoints and HTML ingestion reports | Pending | — | — |
-| 15 | 5 | Implement the MCP context tool | Pending | — | — |
-| 15B | 5 | Prepare local team testing through Cloudflare Tunnel | Pending | — | — |
-| 16 | 5 | Test MCP and verify ChatGPT integration with the team | Pending | — | — |
-| 16B | 5 | Deploy to EC2 and verify the one-time PostgreSQL transfer | Pending | — | — |
-| 17 | 6 | Implement the production scan schedule | Pending | — | — |
-| 18 | 6 | Test scheduling | Pending | — | — |
-| 19 | 7 | Implement the selected retrieval improvement | Pending | — | — |
-| 20 | 7 | Test the retrieval improvement | Pending | — | — |
+| 11 | 3 | Run local IOQS sync-only ingestion | Pending | — | — |
+| 12 | 3 | Verify mirror integrity and repeated synchronization | Pending | — | — |
+| 13 | 3 | Implement article and chunk diagnostics in JSON and RTL pages | Pending | — | — |
+| 14 | 3 | Verify chunk fields, text, offsets and token budgets across JSON, RTL pages and the real corpus | Pending | — | — |
+| 14B | 3 | Open authenticated Cloudflare Tunnel access for IOQS diagnostics | Pending | — | — |
+| 15 | 4 | Implement the stateless article retrieval service | Pending | — | — |
+| 16 | 4 | Test article retrieval and traceability | Pending | — | — |
+| 17 | 4 | Implement retrieval, citation and ingestion report endpoints | Pending | — | — |
+| 18 | 4 | Test FastAPI endpoints and HTML ingestion reports | Pending | — | — |
+| 19 | 5 | Implement the MCP context tool | Pending | — | — |
+| 20 | 5 | Test MCP and verify ChatGPT integration with the team | Pending | — | — |
+| 20B | 5 | Deploy to EC2 and verify the one-time PostgreSQL transfer | Pending | — | — |
+| 21 | 6 | Implement optional agent-based HTML formatting before passage extraction | Pending | — | — |
+| 22 | 6 | Verify verbatim HTML formatting and compare with the deterministic baseline | Pending | — | — |
+| 25 | 7 | Implement live background job monitoring | Pending | — | — |
+| 26 | 7 | Test monitoring accuracy, polling, access and failure isolation | Pending | — | — |
+| 27 | 8 | Implement the production scan schedule | Pending | — | — |
+| 28 | 8 | Test production scheduling | Pending | — | — |
 
 ## Notes
+
+- 2026-12-19, Step 7 closure. The approved autonomous queue finished through 9J and the final audit. Verified all five modes on disposable PostgreSQL with mocked IOQS and provider traffic. Strengthened activation after finding that a changed earlier chunk could retain the same token count. Check all citations against the locked cleaned source, including section boundaries and coverage. The [sample](chunking_experiment.md) reproduced 397 chunks and 216,875 tokens. All 20 articles published with deterministic vectors. Formal Step 8 remains pending under the normal workflow.
+- 2026-12-19, Step 7 handoff. [Development upgrade instructions](local_postgres_reset.md) distinguish the historical disposable rebuild from normal upgrades to 5185606d4d6d. Development state was not queried or modified during the audit. Before a live scan, review the unverified [IOQS inventory authority](data_api_ssot.md). A consistently filtered nonempty response could delete valid articles. Confirm completeness with IOQS and compare with an authoritative inventory. This is the sole approved non-blocking dependency for Step 7 closure and Step 8 entry.
+
+- 2026-12-19, Step 7, 9J. Preserve the coordinator’s job ID return value. Reconstruct mode, phase, pinned model and item failure phase from saved history. An empty EMBED_ONLY job and a rejected empty IOQS inventory both have zero observations and incomplete inventory. Only the synchronized job has inventory_applicable set. Verified all routes with mocked transports, including cleanup during cancellation and report replay after deletion.
+- 2026-12-19, Step 7, 9I. Publish each generation in its own transaction after vector storage. Lock the running job, item, live source, generation, ordered chunks and compatible vectors before marking COMPLETE, setting the article pointer and INDEXED milestone, and clearing the matching EMBED failure. Partial builds stay inactive. Independent retries can publish already stored vectors after a rollback without changing citations or earlier job reports.
+- 2026-12-19, Step 7, 9H. FULL uses existing observations and EMBED_ONLY creates independent local items. Limit each window to batch size times concurrency, release locks during requests and recheck the pinned configuration and source snapshot before each batch commit. Timeouts and invalid responses fail affected items. Provider setup and database errors fail the job. Retries reuse valid vectors. Job completion still leaves articles CHUNKED and generations BUILDING until 9I implements publication.
+- 2026-12-19, Step 7, 9G. The coordinator owns a lazy async embedding adapter for EMBED. LangChain OpenAI 1.8.11 drops response indices during extraction, so its injected endpoint validates and orders the indexed response before returning vectors. Automatic splitting and SDK retries are disabled. The callback accepts a bounded batch of complete strings and returns validated indexed results. Use this callback in 9H. No live or paid traffic was used.
+- 2026-12-19, Step 7, verification. The combined run exhausted Docker address pools because each importing module retained a separate disposable project until session teardown. Scope postgres_settings to each module so its network and volume are released before the next module. The combined run passed after this change.
+
+- 2026-12-19, Step 7, 9F. CHUNK_ONLY now persists ordered chunks and an inactive BUILDING generation with both source timestamps, pinned model and counts. The same transaction sets CHUNKED and updates the job item. Individual content failures leave CLEANED for retry. Revision 5185606d4d6d adds document_chunks.token_count for the complete prefixed input without storing that input. Historical rows remain null and downgrade refuses to lose measurements. Embedding must reconstruct the same input and publication remains a separate transaction.
+
+- 2026-12-19, Step 7, 9E. The public chunker and prepared-article helper now require the captured embedding configuration. Tokenizers are cached by encoding. Reject an operational budget above the model limit and unsupported prefix versions. The [production corpus regression](chunking_experiment.md#production-chunker-verification--2026-12-19) reproduced 397 chunks, 216,875 tokens, maximum 640 and 360 overlaps with zero budget, offset, boundary or coverage violations. Use the same pinned configuration for generation persistence and input reconstruction.
+
+- 2026-12-19, Step 7, 9D–2. Resolve the selector once at CHUNK or independent EMBED and retain the immutable snapshot through FULL. Recovery reads the pinned ID. Validate the supported OpenAI large configuration and enforce the chunk budget against its input limit. No provider initialization is required.
+- 2026-12-19, Step 7, 9D–2. Added revision ccb67868dc86 for a nullable incompatible_generation_id on job items. Failure phase alone cannot distinguish a model mismatch after replacement. EMBED_ONLY records current incompatible builds in local history and excludes them from IOQS counts. This brings the local report split forward from 9J. Preserve these outcomes in 9H and 9J. Compatible discovery and provider work remain pending.
+
+- 2026-12-19, Step 7, 9D–1. Revision c38ba48d8ef3 follows 071b7cb014c1. Historical job and generation model IDs and local snapshots remain null because they cannot be inferred safely. The plain-text seed stays unselectable. A separate openai-large-v1 row supports prefixed input. Exact configuration collisions abort upgrade to protect ownership. Downgrade requires the unchanged, unused seed and no history in the added fields. Fresh and populated disposable upgrades, protected downgrades, re-upgrade and Alembic check passed. No development database changes. Job pinning follows in 9D–2.
+
+- 2026-12-19, Step 7, 9C. PREPARE_ONLY now completes with bounded batches and atomic HTML, milestone and item updates. ValueError and ParserRejectedMarkup from cleaning mark only that item failed so later rows can proceed. Unexpected exceptions, storage errors and cancellation stop the pass. Unchanged PENDING articles remain retryable. CHUNK and EMBED remain pending.
+
+- 2026-12-19, Step 7, 9B–6D. The coordinator dispatches one job across the selected route. It waits for in-flight job creation and finalization transactions on cancellation to identify the committed phase safely. Report and IOQS cleanup failures after handoff target PREPARE. SYNC_ONLY is operational with mocked IOQS. Other routes still have explicit local placeholders. Replace their pending-error tests with phase-specific regressions as each service lands.
+
+- 2026-12-19, Step 7, 9B–6C. Processing completion rejects stale calls so duplicate finishers cannot advance twice. Stale failure notifications are harmless. Synchronization keeps atomic inventory finalization and its specialized failure history. Coordinator dispatch follows in 6D.
+
+- 2026-12-19, Step 7. The owner approved [12 sequential implementation checkpoints](autonomous_step_7/plan.md) starting at 9B–6C to reduce manual handoffs. Each numbered command authorizes direct implementation, testing, review and staging of that checkpoint. Record evidence in the [queue ledger](autonomous_step_7/progress.md). No commits or automatic advancement into Step 8.
+- 2026-12-19, Step 7. The owner exempted only [IOQS inventory authority](data_api_ssot.md) from the issue gate for Step 7 completion and entry into Step 8. This supersedes the blanket gate below for this dependency. A consistently filtered nonempty inventory could still cause deletion of valid articles. Confirm completeness with IOQS and compare against an authoritative inventory. Keep all deletion safeguards and carry this unresolved risk forward.
+
+- 2026-12-19, Step 7, 9B. Added revision `071b7cb014c1` for local-only items and failure phases. Historical observations default to local_only=false and unknown failure phases stay null. Downgrade refuses to discard local-only history or recorded phases. Verified on disposable PostgreSQL with existing rows, invalid outcomes, a blocked downgrade, downgrade and re-upgrade, and Alembic check. The development database was not upgraded in this verification.
+
+- 2026-12-19, Step 7, 9B. The owner confirmed local data is disposable. Revised eea54a68db7d and 826905648d0f in place for five article milestones and explicit job mode and phase. The [local PostgreSQL rebuild](local_postgres_reset.md) reached head and Alembic detected no new operations. Read-only SQL confirmed all three enums, required mode and phase, the full default on mode only, the plain_chunk_text seed and pgvector 0.8.7. No legacy article conversion or job backfill is needed locally. This exception does not apply to deployed databases.
+
+- 2026-12-19, Step 7 and all subsequent steps. Long steps span multiple reviews. Record every finding in [open issues](current_step_issues.md) as it arises and remove it after verifying the fix. Keep open issues across checkpoints within the current step. Any open issue blocks completion and advancement. After completing the step, reset the file for the next step. Step 8 cannot begin while any Step 7 issue remains open.
+
+- 2026-12-19, Steps 7–10. Replace the two-phase coordinator with synchronization, preparation, chunking and embedding passes. This enables local processing without embedding credentials and later vector generation from stored chunks. Only synchronization depends on IOQS inventory stability. Step 7 owns mode and phase persistence. Step 9 owns worker recovery. Pin registry identity and keep incomplete builds invisible. The ERD shows planned changes. No migration applied.
+
+- 2026-12-19, Steps 7–8 and 15–16. PostgreSQL owns embedding configuration so indexing and retrieval can select compatible vectors across migrations. Plan a unique nullable configuration key and a separate prefixed-input row because the existing composite constraint cannot identify a named configuration and the historical seed describes plain text. Resolve once per indexing job, inject one client and close it on exit. Keep chunk size and overlap in settings. Step 8 covers migration and lifecycle checks. Diagnostics use registry metadata without OpenAI calls. No migration applied yet.
+
+- 2026-12-19, Step 7 and all later checkpoints. Include realistic data-flow examples as inline comments in generated code so the reader can follow decisions and intermediate values while implementing each batch.
+
+- 2026-12-19, Steps 13, 17, 25 and all future HTML pages. Start with a [complete static UI](spec.md#html-pages-and-feature-ownership) so the user can copy the styled markup once. Review the copied template before the user adds data bindings, HTMX and Alpine.js in later checkpoints. This changes handoff order only.
+
+- 2026-12-19, post-deployment order. Preserve Steps 13–14 and early IOQS access at 14B. Remove the retrieval improvement pair without a placeholder. After Step 20B, deliver AI formatting (21–22), [job monitoring](spec.md#background-job-monitoring) (25–26) and scheduling (27–28). The numbering gap is intentional. Use read-only job checks on request, including initial scheduled runs. This order supersedes earlier numbering.
+
+- 2026-12-19, Steps 9–10, 27–28 and later resource milestones. Adopt [three independent background tasks](spec.md#61-scheduling-jobs-and-recovery) for articles, tags and verse explanations. Each run covers one resource so progress, retries and failures remain independent. This supersedes the mixed-job plan while retaining defensive storage tests. Build articles first and reuse the workflow behind each later task.
+
+- 2026-12-19, Step 7 onward. Apply [resource reuse guidelines](spec.md#preparing-for-reuse-across-content-resources) during implementation and review to reduce rework for tags and verse explanations. Separate processing from article-specific policy now, including Steps 21–22 formatting. Extract shared modules after verifying the next API. Article delivery scope and step order are unchanged.
+
+
+- 2026-12-19, Steps 21–22. Supersede the earlier passage-role approach with [HTML formatting before extraction](spec.md#optional-agent-based-html-formatting). Give the agent fully sanitized HTML so it can use formatting cues before removing them. Validate verbatim content and publish the selected HTML in `articles.cleaned_html` with its matching generation so citations and indexed text agree. Preserve raw HTML and deterministic fallback. Step 7 remains unchanged.
+
+- 2026-12-19, Steps 21–22. Adopt the [target article HTML structure](spec.md#target-article-html-structure) to clarify section boundaries for chunking and citations. Use one article title, sibling section headings and paragraphs. Validate agent-proposed roles before rendering and test text preservation against the deterministic baseline. Step 7 remains unchanged.
+
+- 2026-12-18, Steps 7 and 21–22. The [20-article audit](chunking_experiment.md#cleaning-and-passage-extraction-audit) found accurate readable offsets but limited section context. Continue Step 7 with the current cleaner, extractor and 640/64 defaults. Defer structural enrichment to the final implementation and testing pair so its value can be measured against real retrieval results. Reuse validated metadata per article version and processing configuration.
+
+- 2026-12-18, Step 7, Checkpoint 8A. Approved 640/64 as the initial article token limit and target overlap. The [20-article simulation](chunking_experiment.md) reduced oversized passages from 12 to 2 and total input tokens by 7.4% versus 512/64. Apply the settings manually, verify them in Step 8 and record baseline retrieval results in Step 20.
+
+- 2026-12-18, Steps 7 and 13–14. Share deterministic embedding input construction so editors can inspect all chunk fields without embedding costs or extra storage. Compare readable and prefixed text for mirrored articles and optionally titled drafts. Test field parity, offsets and token budgets. Reconstructed inputs reflect current rules.
+
+- 2026-12-18, Steps 9–20B. Supersedes earlier numbering through deployment. Both modes move into worker delivery and tests. Steps 11–12 populate and verify the mirror before diagnostics in Steps 13–14. Step 14B gives IOQS editors protected access immediately after validation. Later numbered steps shift by four, with separate MCP access in Step 20 and deployment in Step 20B.
+
+
+- 2026-12-18, Steps 8A–10. Move inline orchestration and mode selection ahead of diagnostics so Step 8B can inspect real mirrored articles without embedding costs. Verify direct full runs and repeated sync-only runs followed by a full run. Step 8A requires evidence of a populated local mirror. Steps 9–10 reuse both modes for queueing and recovery.
+
+- 2026-12-18, Steps 8B and 13–14. Use shared Jinja2 document and page wrappers for consistent RTL layouts while each feature owns its pages and fragments. Use Tailwind CSS, daisyUI, Alpine.js and HTMX. Wrappers created in advance. Step 8B wires assets and rendering for the first feature pages.
+
+- 2026-12-18, Step 8B. Add repeatable local and production validation after Step 8 and before worker integration in Step 9. Check real mirrored HTML for extraction errors and silent text or citation defects. IOQS editors continue updating articles after deployment. Support corpus validation, lookup by upstream ID and private paste-and-preview of unpublished HTML using one read-only flow. Show editors the complete processing flow, technical diagnostics and suggested fixes so they can investigate both pasted drafts and existing articles by upstream ID directly. Verify protected production access in Step 16B. Record corpus coverage separately from deterministic test results.
+
+- 2026-12-18, Steps 7–8. Use BeautifulSoup with lxml for classification and passage extraction after nh3 sanitization. Adopt LangChain Documents, splitters and the OpenAI integration incrementally to share a passage representation across processing stages. Retain application-owned persistence and lifecycle checks. Step 8 verifies metadata and token limits across these boundaries.
+
+- 2026-12-16, Steps 7–10. Finish synchronization before indexing so embedding latency cannot extend IOQS pagination. Share one job ID. Inventory completion now marks the planned phase boundary. Step 7 starts with `index_pending_articles()` and Step 8 tests the coordinator. Steps 9–10 wire and verify orchestration, terminal status and phase-aware recovery. This supersedes the Step 5 combined inventory and job completion behavior for two-phase ingestion.
 
 - 2026-12-16, Steps 5–6 and 9–10. Treat zero-total IOQS responses as upstream failures to prevent accidental deletion of the entire mirror. Client validation rejects them before any checkpoint. Finalization also requires a committed article action. Worker recovery must preserve both checks. Failed scans publish no missing records and allow a fresh scan. `.venv/bin/python -m pytest -q` passed 54 tests and 4 subtests in 56.79s with two existing SQLModel warnings. Verified preservation of indexed content, retry, and deletion after nonempty scans.
 

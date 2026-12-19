@@ -3,6 +3,12 @@
     "summary": "Marks the application source package.",
     "namespace": "src"
   },
+  "src/core/templates/base.html": {
+    "summary": "Shared RTL document shell, accessibility landmarks and frontend assets."
+  },
+  "src/core/templates/page.html": {
+    "summary": "Shared responsive page layout with heading, actions, notices and content."
+  },
   "src/core/__init__.py": {
     "summary": "Marks the package for shared application utilities.",
     "namespace": "src.core"
@@ -49,7 +55,7 @@
     ]
   },
   "src/retrieval/models/embeddings.py": {
-    "summary": "Defines the embedding model registry and variable-length chunk vectors.",
+    "summary": "Defines the embedding registry, nullable unique configuration selector and variable-length chunk vectors.",
     "namespace": "src.retrieval.models.embeddings",
     "classes": [
       {
@@ -179,7 +185,7 @@
     ]
   },
   "src/articles/models/storage.py": {
-    "summary": "Defines the article mirror, generation and chunk tables, and their lifecycle enums.",
+    "summary": "Defines the article mirror, generations with model and local source snapshots, chunks and lifecycle enums.",
     "namespace": "src.articles.models.storage",
     "classes": [
       {
@@ -221,11 +227,14 @@
     ]
   },
   "src/articles/repositories/storage.py": {
-    "summary": "Reads articles and chunks, locks identities, snapshots the inventory and retires derived content.",
+    "summary": "Selects bounded preparation and chunking observations, reads incompatible builds, locks identities, snapshots inventory and retires derived content.",
     "namespace": "src.articles.repositories.storage",
     "classes": [
       {
         "name": "ArticleSnapshot"
+      },
+      {
+        "name": "IndexingCandidate"
       }
     ],
     "functions": [
@@ -325,11 +334,261 @@
           }
         ],
         "returns": "None"
+      },
+      {
+        "name": "get_indexing_candidates",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session",
+            "kind": "positional_or_keyword",
+            "type": "AsyncSession"
+          },
+          {
+            "name": "job_id",
+            "kind": "keyword_only",
+            "type": "int"
+          },
+          {
+            "name": "after_article_id",
+            "kind": "keyword_only",
+            "type": "int | None"
+          },
+          {
+            "name": "limit",
+            "kind": "keyword_only",
+            "type": "int"
+          },
+          {
+            "name": "milestone",
+            "kind": "keyword_only",
+            "type": "ArticleIndexingStatus",
+            "default": "ArticleIndexingStatus.PENDING"
+          }
+        ],
+        "returns": "list[IndexingCandidate]"
+      },
+      {
+        "name": "get_incompatible_builds",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session",
+            "kind": "positional_or_keyword",
+            "type": "AsyncSession"
+          },
+          {
+            "name": "model_id",
+            "kind": "keyword_only",
+            "type": "int"
+          },
+          {
+            "name": "after_id",
+            "kind": "keyword_only",
+            "type": "int | None"
+          },
+          {
+            "name": "limit",
+            "kind": "keyword_only",
+            "type": "int"
+          }
+        ],
+        "returns": "list[tuple[int, int, str, int]]"
+      }
+    ]
+  },
+  "src/retrieval/clients/embeddings.py": {
+    "summary": "Owns one lazy async LangChain OpenAI adapter per embedding phase and validates response indices and vectors.",
+    "namespace": "src.retrieval.clients.embeddings",
+    "classes": [
+      {
+        "name": "EmbeddingResult"
+      },
+      {
+        "name": "EmbeddingResponseError",
+        "bases": [
+          "ValueError"
+        ]
+      },
+      {
+        "name": "_IndexedEndpoint"
+      },
+      {
+        "name": "EmbeddingAdapter"
+      }
+    ],
+    "functions": [
+      {
+        "name": "_ordered_vectors",
+        "parameters": [
+          {
+            "name": "payload",
+            "kind": "positional_or_keyword",
+            "type": "object"
+          },
+          {
+            "name": "count",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          },
+          {
+            "name": "dimensions",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          }
+        ],
+        "returns": "list[list[float]]"
+      },
+      {
+        "name": "embedding_phase",
+        "async": true,
+        "decorators": [
+          "asynccontextmanager"
+        ],
+        "parameters": [
+          {
+            "name": "settings",
+            "kind": "positional_or_keyword",
+            "type": "Settings"
+          },
+          {
+            "name": "configuration",
+            "kind": "positional_or_keyword",
+            "type": "EmbeddingConfiguration"
+          },
+          {
+            "name": "client_factory",
+            "kind": "keyword_only",
+            "type": "Callable[..., AsyncOpenAI]",
+            "default": "AsyncOpenAI"
+          }
+        ],
+        "returns": "AsyncIterator[EmbedBatch]"
+      }
+    ]
+  },
+  "src/retrieval/tests/clients/test_embeddings.py": {
+    "summary": "Exercises the real SDK with mocked HTTP, including exact forwarding, ordering, limits and cleanup.",
+    "namespace": "src.retrieval.tests.clients.test_embeddings",
+    "functions": [
+      {
+        "name": "configuration",
+        "decorators": [
+          "pytest.fixture"
+        ],
+        "parameters": []
+      },
+      {
+        "name": "settings",
+        "decorators": [
+          "pytest.fixture"
+        ],
+        "parameters": []
+      },
+      {
+        "name": "mock_factory",
+        "parameters": [
+          {
+            "name": "handler",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "clients",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_lazy_and_limits",
+        "parameters": [
+          {
+            "name": "settings",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "configuration",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_exact_indexed_requests_and_concurrency",
+        "parameters": [
+          {
+            "name": "settings",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "configuration",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_malformed_response",
+        "decorators": [
+          "pytest.mark.parametrize('bad', ['missing', 'duplicate', 'bad_index', 'range', 'dimension', 'nonfinite', 'type', 'json'])"
+        ],
+        "parameters": [
+          {
+            "name": "settings",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "configuration",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "bad",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_cleanup",
+        "decorators": [
+          "pytest.mark.parametrize('point', ['timeout', 'cancel', 'http', 'setup'])"
+        ],
+        "parameters": [
+          {
+            "name": "settings",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "configuration",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "monkeypatch",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "point",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_setup_failure_does_not_replace_owned_client",
+        "parameters": [
+          {
+            "name": "settings",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "configuration",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "monkeypatch",
+            "kind": "positional_or_keyword"
+          }
+        ]
       }
     ]
   },
   "src/retrieval/repositories/embeddings.py": {
-    "summary": "Validates and stores vectors and searches a single registry configuration.",
+    "summary": "Resolves immutable embedding configurations, validates and stores vectors and searches one registry ID.",
     "namespace": "src.retrieval.repositories.embeddings",
     "functions": [
       {
@@ -401,17 +660,46 @@
           }
         ],
         "returns": "list[tuple[int, float]]"
+      },
+      {
+        "name": "resolve_embedding_configuration",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session",
+            "kind": "positional_or_keyword",
+            "type": "AsyncSession"
+          },
+          {
+            "name": "selector",
+            "kind": "keyword_only",
+            "type": "str | None",
+            "default": "None"
+          },
+          {
+            "name": "model_id",
+            "kind": "keyword_only",
+            "type": "int | None",
+            "default": "None"
+          }
+        ],
+        "returns": "EmbeddingConfiguration"
+      }
+    ],
+    "classes": [
+      {
+        "name": "EmbeddingConfiguration"
       }
     ]
   },
   "src/core/tests/persistence/postgres.py": {
-    "summary": "Starts disposable PostgreSQL and verifies vector setup, migration rollback, shared enum retention and schema drift.",
+    "summary": "Starts disposable PostgreSQL per module and verifies vector setup, migration rollback, shared enum retention and schema drift.",
     "namespace": "src.core.tests.persistence.postgres",
     "functions": [
       {
         "name": "postgres_settings",
         "decorators": [
-          "pytest.fixture(scope='session')"
+          "pytest.fixture(scope='module')"
         ],
         "parameters": [
           {
@@ -435,6 +723,21 @@
           }
         ],
         "returns": "None"
+      }
+    ]
+  },
+  "src/retrieval/tests/storage/test_registry_migration.py": {
+    "summary": "Checks populated registry upgrades, preserved vectors, foreign keys, selector uniqueness and guarded downgrade round trips.",
+    "namespace": "src.retrieval.tests.storage.test_registry_migration",
+    "functions": [
+      {
+        "name": "test_populated_registry_migration",
+        "parameters": [
+          {
+            "name": "postgres_settings",
+            "kind": "positional_or_keyword"
+          }
+        ]
       }
     ]
   },
@@ -536,9 +839,21 @@
     ]
   },
   "src/ingestion/models/jobs.py": {
-    "summary": "Defines durable ingestion jobs and historical outcomes keyed by job, resource type and upstream ID.",
+    "summary": "Defines durable ingestion jobs with an optional model reference and historical outcomes keyed by job, resource type and upstream ID.",
     "namespace": "src.ingestion.models.jobs",
     "classes": [
+      {
+        "name": "IngestionMode",
+        "bases": [
+          "StrEnum"
+        ]
+      },
+      {
+        "name": "IngestionPhase",
+        "bases": [
+          "StrEnum"
+        ]
+      },
       {
         "name": "IngestionJobStatus",
         "bases": [
@@ -622,7 +937,7 @@
         "returns": "list[IngestionJobItem]"
       },
       {
-        "name": "set_job_item_failure",
+        "name": "set_processing_item_failure",
         "async": true,
         "parameters": [
           {
@@ -646,9 +961,19 @@
             "type": "int"
           },
           {
+            "name": "phase",
+            "kind": "keyword_only",
+            "type": "IngestionPhase"
+          },
+          {
             "name": "failed",
             "kind": "keyword_only",
             "type": "bool"
+          },
+          {
+            "name": "expected_source_id",
+            "kind": "keyword_only",
+            "type": "int"
           }
         ],
         "returns": "None"
@@ -656,7 +981,7 @@
     ]
   },
   "src/articles/services/mirroring.py": {
-    "summary": "Commits mirrored pages with checkpoints, reconstructs immutable reports with by_action(), count() and derived totals, and automatically deletes missing articles during finalization.",
+    "summary": "Commits mirrored pages with checkpoints, reconstructs mode-aware reports with separate IOQS observations, local work and failure phases, and automatically deletes missing articles during finalization.",
     "namespace": "src.articles.services.mirroring",
     "classes": [
       {
@@ -809,7 +1134,7 @@
         "returns": "int"
       },
       {
-        "name": "_complete_article_scan",
+        "name": "_complete_article_synchronization",
         "async": true,
         "parameters": [
           {
@@ -831,7 +1156,7 @@
         "returns": "None"
       },
       {
-        "name": "_fail_article_scan",
+        "name": "_fail_article_synchronization",
         "async": true,
         "parameters": [
           {
@@ -871,6 +1196,28 @@
             "kind": "keyword_only",
             "type": "int | None",
             "default": "None"
+          }
+        ],
+        "returns": "ArticleScanResult"
+      },
+      {
+        "name": "synchronize_articles",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session_factory",
+            "kind": "positional_or_keyword",
+            "type": "SessionFactory"
+          },
+          {
+            "name": "client",
+            "kind": "positional_or_keyword",
+            "type": "IOQSArticleClient"
+          },
+          {
+            "name": "job_id",
+            "kind": "keyword_only",
+            "type": "int"
           }
         ],
         "returns": "ArticleScanResult"
@@ -985,7 +1332,7 @@
       {
         "name": "test_invalid_inventory",
         "decorators": [
-          "pytest.mark.parametrize('field,value', [('current_page', 1), ('last_page', 3), ('per_page', 1), ('from', 1), ('to', 3), ('total', 5), ('data', [record(3)]), ('data', [record(1), record(4)]), ('data', [record(4), record(4)])])"
+          "pytest.mark.parametrize('field,value', [('current_page', 1), ('last_page', 3), ('per_page', 1), ('from', 1), ('to', 3), ('total', 5), ('data', []), ('data', [record(3)]), ('data', [record(1), record(4)]), ('data', [record(4), record(4)])])"
         ],
         "parameters": [
           {
@@ -1030,6 +1377,74 @@
           },
           {
             "name": "error",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      }
+    ]
+  },
+  "src/articles/tests/ingestion/test_preparation.py": {
+    "summary": "Tests preparation, stale results, item retries, rollback, cancellation and empty passes.",
+    "namespace": "src.articles.tests.ingestion.test_preparation",
+    "functions": [
+      {
+        "name": "test_preparation_rechecks_pending_milestone",
+        "parameters": [
+          {
+            "name": "database",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "prepare_run",
+        "decorators": [
+          "pytest.fixture"
+        ],
+        "parameters": [
+          {
+            "name": "monkeypatch",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_prepare_only_batches_and_retry",
+        "parameters": [
+          {
+            "name": "database",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "prepare_run",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "monkeypatch",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_preparation_write_guards",
+        "decorators": [
+          "pytest.mark.parametrize('point', ['mode', 'skip_mode', 'inventory', 'snapshot', 'stale_failure', 'deleted', 'rollback', 'cancel'])"
+        ],
+        "parameters": [
+          {
+            "name": "database",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "prepare_run",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "monkeypatch",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "point",
             "kind": "positional_or_keyword"
           }
         ]
@@ -1107,7 +1522,7 @@
     ]
   },
   "src/ingestion/tests/storage/database.py": {
-    "summary": "Isolates committed ingestion scenarios on the disposable PostgreSQL database.",
+    "summary": "Resets disposable ingestion data between cases while preserving registry seeds.",
     "namespace": "src.ingestion.tests.storage.database",
     "functions": [
       {
@@ -1124,16 +1539,223 @@
       }
     ]
   },
+  "src/ingestion/tests/storage/test_configuration.py": {
+    "summary": "Checks registry validation, concurrent pinning, recovery and incompatible generation history.",
+    "namespace": "src.ingestion.tests.storage.test_configuration",
+    "functions": [
+      {
+        "name": "test_registry_validation",
+        "parameters": [
+          {
+            "name": "database",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_serialized_pin_and_recovery",
+        "parameters": [
+          {
+            "name": "database",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "monkeypatch",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_embed_only_compatibility_history",
+        "parameters": [
+          {
+            "name": "database",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "monkeypatch",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      }
+    ]
+  },
+  "src/ingestion/tests/storage/test_coordinator.py": {
+    "summary": "Tests coordinator dispatch, client lifetime, stale failures and cancellation across durable phase transitions.",
+    "namespace": "src.ingestion.tests.storage.test_coordinator",
+    "functions": [
+      {
+        "name": "only_job",
+        "async": true,
+        "parameters": [
+          {
+            "name": "sessions",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "coordinator",
+        "decorators": [
+          "pytest.fixture"
+        ],
+        "parameters": [
+          {
+            "name": "monkeypatch",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_coordinator_routes",
+        "decorators": [
+          "pytest.mark.parametrize('mode', list(IngestionMode))"
+        ],
+        "parameters": [
+          {
+            "name": "database",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "coordinator",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "monkeypatch",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "mode",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_coordinator_errors",
+        "decorators": [
+          "pytest.mark.parametrize('point', ['setup', 'request', 'report', 'close', 'prepare', 'chunk', 'embed', 'stale'])"
+        ],
+        "parameters": [
+          {
+            "name": "database",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "coordinator",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "monkeypatch",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "point",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_coordinator_cancellation",
+        "decorators": [
+          "pytest.mark.parametrize('point', ['creation', 'finalization', 'report', 'prepare', 'transition'])"
+        ],
+        "parameters": [
+          {
+            "name": "database",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "coordinator",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "monkeypatch",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "point",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      }
+    ]
+  },
   "src/ingestion/tests/storage/test_jobs.py": {
     "summary": "Checks job transitions, atomic checkpoints, replay, failure tracking, resource isolation, empty inventory rejection and automatic deletion.",
     "namespace": "src.ingestion.tests.storage.test_jobs",
     "functions": [
+      {
+        "name": "test_local_embedding_failure_and_retry",
+        "parameters": [
+          {
+            "name": "database",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
       {
         "name": "latest",
         "async": true,
         "parameters": [
           {
             "name": "sessions",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_job_start_by_mode",
+        "decorators": [
+          "pytest.mark.parametrize('mode', list(IngestionMode))"
+        ],
+        "parameters": [
+          {
+            "name": "database",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "mode",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_competing_job_starts",
+        "parameters": [
+          {
+            "name": "database",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_synchronization_handoff",
+        "decorators": [
+          "pytest.mark.parametrize('mode', list(IngestionMode))"
+        ],
+        "parameters": [
+          {
+            "name": "database",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "mode",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_existing_job_synchronization",
+        "decorators": [
+          "pytest.mark.parametrize('mode', list(IngestionMode))"
+        ],
+        "parameters": [
+          {
+            "name": "database",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "mode",
             "kind": "positional_or_keyword"
           }
         ]
@@ -1167,6 +1789,9 @@
       },
       {
         "name": "test_empty_inventory_fails_without_deletion",
+        "decorators": [
+          "pytest.mark.parametrize('bypass_validation', [False, True])"
+        ],
         "parameters": [
           {
             "name": "database",
@@ -1201,6 +1826,1565 @@
         "parameters": [
           {
             "name": "database",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_processing_transitions",
+        "decorators": [
+          "pytest.mark.parametrize('mode', list(IngestionMode))"
+        ],
+        "parameters": [
+          {
+            "name": "database",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "mode",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_systemic_failure",
+        "decorators": [
+          "pytest.mark.parametrize('mode', list(IngestionMode))"
+        ],
+        "parameters": [
+          {
+            "name": "database",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "mode",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_ingestion_fixture_preserves_registry",
+        "parameters": [
+          {
+            "name": "database",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      }
+    ]
+  },
+  "src/ingestion/services/jobs.py": {
+    "summary": "Locks jobs and transitions, pins registry IDs and records incompatible local builds.",
+    "namespace": "src.ingestion.services.jobs",
+    "functions": [
+      {
+        "name": "is_phase_active",
+        "parameters": [
+          {
+            "name": "job",
+            "kind": "positional_or_keyword",
+            "type": "IngestionJob"
+          },
+          {
+            "name": "phase",
+            "kind": "positional_or_keyword",
+            "type": "IngestionPhase"
+          }
+        ],
+        "returns": "bool"
+      },
+      {
+        "name": "start_ingestion_job",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session_factory",
+            "kind": "positional_or_keyword",
+            "type": "SessionFactory"
+          },
+          {
+            "name": "mode",
+            "kind": "keyword_only",
+            "type": "IngestionMode"
+          },
+          {
+            "name": "initial_phase",
+            "kind": "keyword_only",
+            "type": "IngestionPhase"
+          },
+          {
+            "name": "page_size",
+            "kind": "keyword_only",
+            "type": "int"
+          }
+        ],
+        "returns": "int"
+      },
+      {
+        "name": "finish_processing_phase",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session_factory",
+            "kind": "positional_or_keyword",
+            "type": "SessionFactory"
+          },
+          {
+            "name": "job_id",
+            "kind": "keyword_only",
+            "type": "int"
+          },
+          {
+            "name": "phase",
+            "kind": "keyword_only",
+            "type": "IngestionPhase"
+          }
+        ],
+        "returns": "None"
+      },
+      {
+        "name": "fail_ingestion_job",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session_factory",
+            "kind": "positional_or_keyword",
+            "type": "SessionFactory"
+          },
+          {
+            "name": "job_id",
+            "kind": "keyword_only",
+            "type": "int"
+          },
+          {
+            "name": "phase",
+            "kind": "keyword_only",
+            "type": "IngestionPhase"
+          }
+        ],
+        "returns": "None"
+      },
+      {
+        "name": "pin_embedding_configuration",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session_factory",
+            "kind": "positional_or_keyword",
+            "type": "SessionFactory"
+          },
+          {
+            "name": "job_id",
+            "kind": "keyword_only",
+            "type": "int"
+          },
+          {
+            "name": "phase",
+            "kind": "keyword_only",
+            "type": "IngestionPhase"
+          },
+          {
+            "name": "settings",
+            "kind": "keyword_only",
+            "type": "Settings"
+          }
+        ],
+        "returns": "EmbeddingConfiguration"
+      },
+      {
+        "name": "report_incompatible_builds",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session_factory",
+            "kind": "positional_or_keyword",
+            "type": "SessionFactory"
+          },
+          {
+            "name": "job_id",
+            "kind": "keyword_only",
+            "type": "int"
+          },
+          {
+            "name": "configuration",
+            "kind": "keyword_only",
+            "type": "EmbeddingConfiguration"
+          },
+          {
+            "name": "batch_size",
+            "kind": "keyword_only",
+            "type": "int"
+          }
+        ],
+        "returns": "None"
+      }
+    ]
+  },
+  "src/ingestion/services/ingestion.py": {
+    "summary": "Coordinates durable phase dispatch, reuses the pinned configuration and scopes the lazy embedding callback to EMBED.",
+    "namespace": "src.ingestion.services.ingestion",
+    "functions": [
+      {
+        "name": "_resolve_phases",
+        "parameters": [
+          {
+            "name": "mode",
+            "kind": "positional_or_keyword",
+            "type": "IngestionMode"
+          }
+        ],
+        "returns": "tuple[IngestionPhase, ...]"
+      },
+      {
+        "name": "run_ingestion",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session_factory",
+            "kind": "positional_or_keyword",
+            "type": "SessionFactory"
+          },
+          {
+            "name": "settings",
+            "kind": "keyword_only",
+            "type": "Settings"
+          },
+          {
+            "name": "mode",
+            "kind": "keyword_only",
+            "type": "IngestionMode",
+            "default": "IngestionMode.FULL"
+          }
+        ],
+        "returns": "int"
+      }
+    ]
+  },
+  "src/articles/services/cleaning.py": {
+    "summary": "Sanitizes article HTML and classifies readable content.",
+    "namespace": "src.articles.services.cleaning",
+    "classes": [
+      {
+        "name": "CleanArticle"
+      }
+    ],
+    "functions": [
+      {
+        "name": "_has_indexable_content",
+        "parameters": [
+          {
+            "name": "html",
+            "kind": "positional_or_keyword",
+            "type": "str"
+          }
+        ],
+        "returns": "bool"
+      },
+      {
+        "name": "clean_article_html",
+        "parameters": [
+          {
+            "name": "description",
+            "kind": "positional_or_keyword",
+            "type": "str | None"
+          }
+        ],
+        "returns": "CleanArticle"
+      }
+    ]
+  },
+  "src/articles/services/passages.py": {
+    "summary": "Extracts readable passages, sections and end-exclusive character offsets from sanitized HTML.",
+    "namespace": "src.articles.services.passages",
+    "classes": [
+      {
+        "name": "PassageMetadata",
+        "bases": [
+          "TypedDict"
+        ]
+      }
+    ],
+    "functions": [
+      {
+        "name": "get_metadata",
+        "parameters": [
+          {
+            "name": "passage",
+            "kind": "positional_or_keyword",
+            "type": "Document"
+          }
+        ],
+        "returns": "PassageMetadata"
+      },
+      {
+        "name": "_normalize_whitespace",
+        "parameters": [
+          {
+            "name": "text",
+            "kind": "positional_or_keyword",
+            "type": "str"
+          }
+        ],
+        "returns": "str"
+      },
+      {
+        "name": "_iter_text_blocks",
+        "parameters": [
+          {
+            "name": "root",
+            "kind": "positional_or_keyword",
+            "type": "Tag"
+          }
+        ],
+        "returns": "Iterator[tuple[str, str]]"
+      },
+      {
+        "name": "extract_passages",
+        "parameters": [
+          {
+            "name": "html",
+            "kind": "positional_or_keyword",
+            "type": "str"
+          }
+        ],
+        "returns": "list[Document]"
+      }
+    ]
+  },
+  "src/articles/services/tokenization.py": {
+    "summary": "Caches tokenizer instances per encoding and counts ordinary tokens.",
+    "namespace": "src.articles.services.tokenization",
+    "functions": [
+      {
+        "name": "get_tokenizer",
+        "decorators": [
+          "lru_cache(maxsize=8)"
+        ],
+        "parameters": [
+          {
+            "name": "encoding_name",
+            "kind": "positional_or_keyword",
+            "type": "str"
+          }
+        ],
+        "returns": "Encoding"
+      },
+      {
+        "name": "count_tokens",
+        "parameters": [
+          {
+            "name": "text",
+            "kind": "positional_or_keyword",
+            "type": "str"
+          },
+          {
+            "name": "encoding",
+            "kind": "keyword_only",
+            "type": "str"
+          }
+        ],
+        "returns": "int"
+      }
+    ]
+  },
+  "src/articles/services/chunking.py": {
+    "summary": "Builds prefixed article chunks with registry-based token budgets, bounded overlap and readable offsets.",
+    "namespace": "src.articles.services.chunking",
+    "classes": [
+      {
+        "name": "ChunkRange"
+      },
+      {
+        "name": "ArticleChunk"
+      }
+    ],
+    "functions": [
+      {
+        "name": "build_embedding_input",
+        "parameters": [
+          {
+            "name": "input_format_version",
+            "kind": "keyword_only",
+            "type": "str"
+          },
+          {
+            "name": "article_title",
+            "kind": "keyword_only",
+            "type": "str"
+          },
+          {
+            "name": "section",
+            "kind": "keyword_only",
+            "type": "str | None"
+          },
+          {
+            "name": "content",
+            "kind": "keyword_only",
+            "type": "str"
+          }
+        ],
+        "returns": "str"
+      },
+      {
+        "name": "_split_long_word",
+        "parameters": [
+          {
+            "name": "encoding",
+            "kind": "keyword_only",
+            "type": "str"
+          },
+          {
+            "name": "content",
+            "kind": "keyword_only",
+            "type": "str"
+          },
+          {
+            "name": "available_tokens",
+            "kind": "keyword_only",
+            "type": "int"
+          }
+        ],
+        "returns": "list[str]"
+      },
+      {
+        "name": "_split_passage_text",
+        "parameters": [
+          {
+            "name": "encoding",
+            "kind": "keyword_only",
+            "type": "str"
+          },
+          {
+            "name": "content",
+            "kind": "keyword_only",
+            "type": "str"
+          },
+          {
+            "name": "available_tokens",
+            "kind": "keyword_only",
+            "type": "int"
+          }
+        ],
+        "returns": "list[str]"
+      },
+      {
+        "name": "_build_split_documents",
+        "parameters": [
+          {
+            "name": "configuration",
+            "kind": "keyword_only",
+            "type": "EmbeddingConfiguration"
+          },
+          {
+            "name": "passage",
+            "kind": "keyword_only",
+            "type": "Document"
+          },
+          {
+            "name": "parts",
+            "kind": "keyword_only",
+            "type": "list[str]"
+          },
+          {
+            "name": "article_title",
+            "kind": "keyword_only",
+            "type": "str"
+          },
+          {
+            "name": "chunk_size",
+            "kind": "keyword_only",
+            "type": "int"
+          }
+        ],
+        "returns": "list[Document]"
+      },
+      {
+        "name": "_split_oversized_passage",
+        "parameters": [
+          {
+            "name": "configuration",
+            "kind": "keyword_only",
+            "type": "EmbeddingConfiguration"
+          },
+          {
+            "name": "passage",
+            "kind": "keyword_only",
+            "type": "Document"
+          },
+          {
+            "name": "article_title",
+            "kind": "keyword_only",
+            "type": "str"
+          },
+          {
+            "name": "chunk_size",
+            "kind": "keyword_only",
+            "type": "int"
+          }
+        ],
+        "returns": "list[Document]"
+      },
+      {
+        "name": "_prepare_passage_groups",
+        "parameters": [
+          {
+            "name": "configuration",
+            "kind": "keyword_only",
+            "type": "EmbeddingConfiguration"
+          },
+          {
+            "name": "passages",
+            "kind": "keyword_only",
+            "type": "list[Document]"
+          },
+          {
+            "name": "article_title",
+            "kind": "keyword_only",
+            "type": "str"
+          },
+          {
+            "name": "chunk_size",
+            "kind": "keyword_only",
+            "type": "int"
+          }
+        ],
+        "returns": "list[list[Document]]"
+      },
+      {
+        "name": "_group_ranges",
+        "parameters": [
+          {
+            "name": "configuration",
+            "kind": "keyword_only",
+            "type": "EmbeddingConfiguration"
+          },
+          {
+            "name": "group",
+            "kind": "keyword_only",
+            "type": "list[Document]"
+          },
+          {
+            "name": "text",
+            "kind": "keyword_only",
+            "type": "str"
+          },
+          {
+            "name": "article_title",
+            "kind": "keyword_only",
+            "type": "str"
+          },
+          {
+            "name": "limit",
+            "kind": "keyword_only",
+            "type": "int"
+          },
+          {
+            "name": "overlap",
+            "kind": "keyword_only",
+            "type": "int"
+          }
+        ],
+        "returns": "Iterator[tuple[int, int]]"
+      },
+      {
+        "name": "_assemble_chunk_ranges",
+        "parameters": [
+          {
+            "name": "configuration",
+            "kind": "keyword_only",
+            "type": "EmbeddingConfiguration"
+          },
+          {
+            "name": "groups",
+            "kind": "keyword_only",
+            "type": "list[list[Document]]"
+          },
+          {
+            "name": "article_text",
+            "kind": "keyword_only",
+            "type": "str"
+          },
+          {
+            "name": "article_title",
+            "kind": "keyword_only",
+            "type": "str"
+          },
+          {
+            "name": "chunk_size",
+            "kind": "keyword_only",
+            "type": "int"
+          },
+          {
+            "name": "chunk_overlap",
+            "kind": "keyword_only",
+            "type": "int"
+          }
+        ],
+        "returns": "list[ChunkRange]"
+      },
+      {
+        "name": "_resolve_source_identity",
+        "parameters": [
+          {
+            "name": "passages",
+            "kind": "positional_or_keyword",
+            "type": "list[Document]"
+          }
+        ],
+        "returns": "tuple[int | None, int | None]"
+      },
+      {
+        "name": "_validate_chunk_range",
+        "parameters": [
+          {
+            "name": "encoding",
+            "kind": "keyword_only",
+            "type": "str"
+          },
+          {
+            "name": "chunk_range",
+            "kind": "keyword_only",
+            "type": "ChunkRange"
+          },
+          {
+            "name": "article_text",
+            "kind": "keyword_only",
+            "type": "str"
+          },
+          {
+            "name": "previous_end",
+            "kind": "keyword_only",
+            "type": "int"
+          },
+          {
+            "name": "chunk_overlap",
+            "kind": "keyword_only",
+            "type": "int"
+          }
+        ],
+        "returns": "None"
+      },
+      {
+        "name": "_build_article_chunks",
+        "parameters": [
+          {
+            "name": "configuration",
+            "kind": "keyword_only",
+            "type": "EmbeddingConfiguration"
+          },
+          {
+            "name": "passages",
+            "kind": "keyword_only",
+            "type": "list[Document]"
+          },
+          {
+            "name": "ranges",
+            "kind": "keyword_only",
+            "type": "list[ChunkRange]"
+          },
+          {
+            "name": "article_text",
+            "kind": "keyword_only",
+            "type": "str"
+          },
+          {
+            "name": "article_title",
+            "kind": "keyword_only",
+            "type": "str"
+          },
+          {
+            "name": "chunk_size",
+            "kind": "keyword_only",
+            "type": "int"
+          },
+          {
+            "name": "chunk_overlap",
+            "kind": "keyword_only",
+            "type": "int"
+          }
+        ],
+        "returns": "list[ArticleChunk]"
+      },
+      {
+        "name": "chunk_article",
+        "parameters": [
+          {
+            "name": "configuration",
+            "kind": "keyword_only",
+            "type": "EmbeddingConfiguration"
+          },
+          {
+            "name": "passages",
+            "kind": "keyword_only",
+            "type": "list[Document]"
+          },
+          {
+            "name": "article_title",
+            "kind": "keyword_only",
+            "type": "str"
+          },
+          {
+            "name": "settings",
+            "kind": "keyword_only",
+            "type": "Settings"
+          }
+        ],
+        "returns": "list[ArticleChunk]"
+      }
+    ]
+  },
+  "src/articles/tests/ingestion/test_chunk_storage.py": {
+    "summary": "Verifies CHUNK_ONLY persistence, retry, rollback, concurrent writes, replacement and restoration.",
+    "namespace": "src.articles.tests.ingestion.test_chunk_storage",
+    "functions": [
+      {
+        "name": "chunk_run",
+        "decorators": [
+          "pytest.fixture"
+        ],
+        "parameters": [
+          {
+            "name": "monkeypatch",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_chunk_only_persistence_and_retry",
+        "parameters": [
+          {
+            "name": "database",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "chunk_run",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_locked_chunk_writes",
+        "decorators": [
+          "pytest.mark.parametrize('change', ['version', 'restored', 'html', 'deleted', 'duplicate', 'ownership', 'pin', 'rollback', 'cancel'])"
+        ],
+        "parameters": [
+          {
+            "name": "database",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "chunk_run",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "monkeypatch",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "change",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_build_retirement_and_restoration",
+        "parameters": [
+          {
+            "name": "database",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "chunk_run",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      }
+    ]
+  },
+  "src/articles/tests/ingestion/test_chunking.py": {
+    "summary": "Checks the saved corpus, encoding isolation, grapheme safety, budgets, section boundaries and source identities.",
+    "namespace": "src.articles.tests.ingestion.test_chunking",
+    "functions": [
+      {
+        "name": "configuration",
+        "decorators": [
+          "pytest.fixture"
+        ],
+        "parameters": []
+      },
+      {
+        "name": "test_saved_corpus",
+        "parameters": [
+          {
+            "name": "database",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_encoding_isolation_and_boundaries",
+        "parameters": [
+          {
+            "name": "configuration",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "monkeypatch",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_format_limits_and_sections",
+        "parameters": [
+          {
+            "name": "configuration",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      }
+    ]
+  },
+  "src/articles/services/indexing.py": {
+    "summary": "Prepares and chunks observed articles in bounded batches, atomically storing inactive builds and job outcomes.",
+    "namespace": "src.articles.services.indexing",
+    "functions": [
+      {
+        "name": "chunk_articles",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session_factory",
+            "kind": "positional_or_keyword",
+            "type": "SessionFactory"
+          },
+          {
+            "name": "job_id",
+            "kind": "keyword_only",
+            "type": "int"
+          },
+          {
+            "name": "settings",
+            "kind": "keyword_only",
+            "type": "Settings"
+          },
+          {
+            "name": "configuration",
+            "kind": "keyword_only",
+            "type": "EmbeddingConfiguration"
+          }
+        ],
+        "returns": "None"
+      },
+      {
+        "name": "prepare_articles",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session_factory",
+            "kind": "positional_or_keyword",
+            "type": "SessionFactory"
+          },
+          {
+            "name": "job_id",
+            "kind": "keyword_only",
+            "type": "int"
+          },
+          {
+            "name": "settings",
+            "kind": "keyword_only",
+            "type": "Settings"
+          }
+        ],
+        "returns": "None"
+      },
+      {
+        "name": "_load_article_for_indexing",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session_factory",
+            "kind": "positional_or_keyword",
+            "type": "SessionFactory"
+          },
+          {
+            "name": "candidate",
+            "kind": "positional_or_keyword",
+            "type": "IndexingCandidate"
+          },
+          {
+            "name": "milestone",
+            "kind": "keyword_only",
+            "type": "ArticleIndexingStatus",
+            "default": "ArticleIndexingStatus.PENDING"
+          }
+        ],
+        "returns": "Article | None"
+      },
+      {
+        "name": "_persist_skipped_article",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session_factory",
+            "kind": "positional_or_keyword",
+            "type": "SessionFactory"
+          },
+          {
+            "name": "job_id",
+            "kind": "keyword_only",
+            "type": "int"
+          },
+          {
+            "name": "candidate",
+            "kind": "keyword_only",
+            "type": "IndexingCandidate"
+          },
+          {
+            "name": "cleaned",
+            "kind": "keyword_only",
+            "type": "CleanArticle"
+          }
+        ],
+        "returns": "bool"
+      },
+      {
+        "name": "_prepare_article",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session_factory",
+            "kind": "positional_or_keyword",
+            "type": "SessionFactory"
+          },
+          {
+            "name": "job_id",
+            "kind": "keyword_only",
+            "type": "int"
+          },
+          {
+            "name": "candidate",
+            "kind": "keyword_only",
+            "type": "IndexingCandidate"
+          }
+        ],
+        "returns": "None"
+      },
+      {
+        "name": "_chunk_prepared_article",
+        "parameters": [
+          {
+            "name": "cleaned_html",
+            "kind": "keyword_only",
+            "type": "str"
+          },
+          {
+            "name": "candidate",
+            "kind": "keyword_only",
+            "type": "IndexingCandidate"
+          },
+          {
+            "name": "settings",
+            "kind": "keyword_only",
+            "type": "Settings"
+          },
+          {
+            "name": "configuration",
+            "kind": "keyword_only",
+            "type": "EmbeddingConfiguration"
+          }
+        ],
+        "returns": "list[ArticleChunk]"
+      },
+      {
+        "name": "_require_preparation",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session",
+            "kind": "positional_or_keyword",
+            "type": "AsyncSession"
+          },
+          {
+            "name": "job_id",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          }
+        ],
+        "returns": "None"
+      },
+      {
+        "name": "_persist_preparation",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session_factory",
+            "kind": "positional_or_keyword",
+            "type": "SessionFactory"
+          },
+          {
+            "name": "job_id",
+            "kind": "keyword_only",
+            "type": "int"
+          },
+          {
+            "name": "candidate",
+            "kind": "keyword_only",
+            "type": "IndexingCandidate"
+          },
+          {
+            "name": "cleaned",
+            "kind": "keyword_only",
+            "type": "CleanArticle | None"
+          }
+        ],
+        "returns": "bool"
+      },
+      {
+        "name": "_require_chunking",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session",
+            "kind": "positional_or_keyword",
+            "type": "AsyncSession"
+          },
+          {
+            "name": "job_id",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          },
+          {
+            "name": "configuration",
+            "kind": "positional_or_keyword",
+            "type": "EmbeddingConfiguration"
+          }
+        ],
+        "returns": "None"
+      },
+      {
+        "name": "_persist_chunk_result",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session_factory",
+            "kind": "positional_or_keyword",
+            "type": "SessionFactory"
+          },
+          {
+            "name": "job_id",
+            "kind": "keyword_only",
+            "type": "int"
+          },
+          {
+            "name": "candidate",
+            "kind": "keyword_only",
+            "type": "IndexingCandidate"
+          },
+          {
+            "name": "loaded",
+            "kind": "keyword_only",
+            "type": "Article"
+          },
+          {
+            "name": "configuration",
+            "kind": "keyword_only",
+            "type": "EmbeddingConfiguration"
+          },
+          {
+            "name": "chunks",
+            "kind": "keyword_only",
+            "type": "list[ArticleChunk] | None"
+          }
+        ],
+        "returns": "bool"
+      },
+      {
+        "name": "_store_chunk_generation",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session",
+            "kind": "positional_or_keyword",
+            "type": "AsyncSession"
+          },
+          {
+            "name": "article",
+            "kind": "positional_or_keyword",
+            "type": "Article"
+          },
+          {
+            "name": "configuration",
+            "kind": "positional_or_keyword",
+            "type": "EmbeddingConfiguration"
+          },
+          {
+            "name": "chunks",
+            "kind": "positional_or_keyword",
+            "type": "list[ArticleChunk]"
+          }
+        ],
+        "returns": "None"
+      }
+    ]
+  },
+  "src/articles/services/embedding.py": {
+    "summary": "Batches compatible chunks, stores vectors and atomically activates complete article generations.",
+    "namespace": "src.articles.services.embedding",
+    "classes": [
+      {
+        "name": "EmbeddingWork"
+      }
+    ],
+    "functions": [
+      {
+        "name": "embed_articles",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session_factory",
+            "kind": "positional_or_keyword",
+            "type": "SessionFactory"
+          },
+          {
+            "name": "job_id",
+            "kind": "keyword_only",
+            "type": "int"
+          },
+          {
+            "name": "settings",
+            "kind": "keyword_only",
+            "type": "Settings"
+          },
+          {
+            "name": "configuration",
+            "kind": "keyword_only",
+            "type": "EmbeddingConfiguration"
+          },
+          {
+            "name": "embed_batch",
+            "kind": "keyword_only",
+            "type": "EmbedBatch"
+          }
+        ],
+        "returns": "None"
+      },
+      {
+        "name": "_embedding_page",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session",
+            "kind": "positional_or_keyword",
+            "type": "AsyncSession"
+          },
+          {
+            "name": "job_id",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          },
+          {
+            "name": "configuration",
+            "kind": "positional_or_keyword",
+            "type": "EmbeddingConfiguration"
+          },
+          {
+            "name": "cursor",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          },
+          {
+            "name": "limit",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          },
+          {
+            "name": "discover",
+            "kind": "keyword_only",
+            "type": "bool"
+          },
+          {
+            "name": "ids",
+            "kind": "keyword_only",
+            "type": "tuple[int, ...]",
+            "default": "()"
+          }
+        ],
+        "returns": "list[EmbeddingWork]"
+      },
+      {
+        "name": "_valid_embedding",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session",
+            "kind": "positional_or_keyword",
+            "type": "AsyncSession"
+          },
+          {
+            "name": "chunk_id",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          },
+          {
+            "name": "configuration",
+            "kind": "positional_or_keyword",
+            "type": "EmbeddingConfiguration"
+          }
+        ],
+        "returns": "bool"
+      },
+      {
+        "name": "_request_vectors",
+        "async": true,
+        "parameters": [
+          {
+            "name": "embed_batch",
+            "kind": "positional_or_keyword",
+            "type": "EmbedBatch"
+          },
+          {
+            "name": "texts",
+            "kind": "positional_or_keyword",
+            "type": "list[str]"
+          },
+          {
+            "name": "dimensions",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          }
+        ],
+        "returns": "list[list[float]] | None"
+      },
+      {
+        "name": "_embedding_failure",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session",
+            "kind": "positional_or_keyword",
+            "type": "AsyncSession"
+          },
+          {
+            "name": "job_id",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          },
+          {
+            "name": "work",
+            "kind": "positional_or_keyword",
+            "type": "EmbeddingWork"
+          }
+        ],
+        "returns": "None"
+      },
+      {
+        "name": "_store_batch",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session_factory",
+            "kind": "positional_or_keyword",
+            "type": "SessionFactory"
+          },
+          {
+            "name": "job_id",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          },
+          {
+            "name": "configuration",
+            "kind": "positional_or_keyword",
+            "type": "EmbeddingConfiguration"
+          },
+          {
+            "name": "batch",
+            "kind": "positional_or_keyword",
+            "type": "list[EmbeddingWork]"
+          },
+          {
+            "name": "vectors",
+            "kind": "positional_or_keyword",
+            "type": "list[list[float]] | None"
+          }
+        ],
+        "returns": "None"
+      },
+      {
+        "name": "_lock_embedding_job",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session",
+            "kind": "positional_or_keyword",
+            "type": "AsyncSession"
+          },
+          {
+            "name": "job_id",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          },
+          {
+            "name": "configuration",
+            "kind": "positional_or_keyword",
+            "type": "EmbeddingConfiguration"
+          }
+        ],
+        "returns": "bool"
+      },
+      {
+        "name": "_activate_generation",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session_factory",
+            "kind": "positional_or_keyword",
+            "type": "SessionFactory"
+          },
+          {
+            "name": "job_id",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          },
+          {
+            "name": "configuration",
+            "kind": "positional_or_keyword",
+            "type": "EmbeddingConfiguration"
+          },
+          {
+            "name": "work",
+            "kind": "positional_or_keyword",
+            "type": "EmbeddingWork"
+          }
+        ],
+        "returns": "None"
+      },
+      {
+        "name": "_complete_vectors",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session",
+            "kind": "positional_or_keyword",
+            "type": "AsyncSession"
+          },
+          {
+            "name": "generation",
+            "kind": "positional_or_keyword",
+            "type": "DocumentGeneration"
+          },
+          {
+            "name": "configuration",
+            "kind": "positional_or_keyword",
+            "type": "EmbeddingConfiguration"
+          },
+          {
+            "name": "work",
+            "kind": "positional_or_keyword",
+            "type": "EmbeddingWork"
+          },
+          {
+            "name": "cleaned_html",
+            "kind": "positional_or_keyword",
+            "type": "str | None"
+          }
+        ],
+        "returns": "bool"
+      }
+    ]
+  },
+  "src/articles/tests/ingestion/test_vector_storage.py": {
+    "summary": "Tests batch ownership, retries, publication races, rollback and citation preservation on PostgreSQL.",
+    "namespace": "src.articles.tests.ingestion.test_vector_storage",
+    "functions": [
+      {
+        "name": "vector_run",
+        "decorators": [
+          "pytest.fixture"
+        ],
+        "parameters": [
+          {
+            "name": "monkeypatch",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_mixed_batches_retry_and_history",
+        "parameters": [
+          {
+            "name": "database",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "vector_run",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_bad_responses_stale_source_and_systemic_error",
+        "parameters": [
+          {
+            "name": "database",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "vector_run",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_batch_write_rollback",
+        "parameters": [
+          {
+            "name": "database",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "vector_run",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "monkeypatch",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_publication_rechecks_locked_state",
+        "decorators": [
+          "pytest.mark.parametrize('change', ['replace', 'delete', 'restore', 'model', 'content', 'gap', 'count', 'vector', 'missing', 'owner', 'phase'])"
+        ],
+        "parameters": [
+          {
+            "name": "database",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "vector_run",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "monkeypatch",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "change",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_activation_rollback_and_cached_retry",
+        "parameters": [
+          {
+            "name": "database",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "vector_run",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "monkeypatch",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_multi_window_activation",
+        "parameters": [
+          {
+            "name": "database",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "vector_run",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_earlier_chunk_must_still_match_citation",
+        "parameters": [
+          {
+            "name": "database",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "vector_run",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "monkeypatch",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_saved_corpus_publication",
+        "parameters": [
+          {
+            "name": "database",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "vector_run",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      }
+    ]
+  },
+  "src/articles/tests/ingestion/test_mode_integration.py": {
+    "summary": "Verifies all five coordinator routes, phase barriers, lifecycle changes, cancellation and historical reports with mocked transports.",
+    "namespace": "src.articles.tests.ingestion.test_mode_integration",
+    "functions": [
+      {
+        "name": "pipeline",
+        "decorators": [
+          "pytest.fixture"
+        ],
+        "parameters": [
+          {
+            "name": "database",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "monkeypatch",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_split_modes_and_empty_replay",
+        "parameters": [
+          {
+            "name": "pipeline",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_full_barriers_and_lifecycle",
+        "parameters": [
+          {
+            "name": "pipeline",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "monkeypatch",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_embedding_cancellation_and_local_failure_replay",
+        "parameters": [
+          {
+            "name": "pipeline",
             "kind": "positional_or_keyword"
           }
         ]

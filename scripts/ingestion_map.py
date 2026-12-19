@@ -1,0 +1,127 @@
+"""Rebuild the offline ingestion diagram from annotations without importing the app."""
+import argparse
+import ast
+import html
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+OUTPUT = ROOT / "docs/ingestion_map.html"
+# A group is a reading order. Only links extracted from calls imply actual wiring.
+GROUPS = [
+    ("00", "Coordinate", "Step 7 · Four phases", "The Step 9 trigger will call run_ingestion. It creates one durable job and dispatches the requested phases in order. All five modes return a job ID. Read its saved mode, phase, model pin and item failures separately. EMBED_ONLY inventory is inapplicable. The coordinator scopes a lazy provider adapter to EMBED. Compatible batches persist before job completion. Each complete generation publishes atomically.", [
+        ("Choose the route", "run_ingestion _resolve_phases is_phase_active"),
+        ("Create one running job", "start_ingestion_job require_idle_inventory lock_article_inventory"),
+        ("Pin the model at CHUNK or independent EMBED", "pin_embedding_configuration resolve_embedding_configuration"),
+        ("Advance or fail a job", "finish_processing_phase fail_ingestion_job"),
+        ("Lock job and update outcomes", "get_article_job set_processing_item_failure"),
+        ("Read a saved report for any mode", "get_article_scan_result get_article_items missing_snapshot by_action"),
+    ]),
+    ("01", "Synchronize", "Existing-job sync ready", "Only this phase contacts IOQS. With a job ID, scan_articles reads the saved report. Without one, it starts a new job. Finalization completes SYNC_ONLY or atomically advances a running multi-phase job to PREPARE. synchronize_articles accepts a fresh running job. The coordinator closes the IOQS client before local work.", [
+        ("Standalone entry", "run_article_scan scan_articles start_article_scan"),
+        ("Validate a fresh job and stream pages", "synchronize_articles get_article_inventory iter_pages fetch_page validate_page"),
+        ("Commit each page", "mirror_page mirror_article classify_article apply_article_fields"),
+        ("Protect source identity", "lock_article_identity get_article_for_update validate_article_snapshot"),
+        ("Finalize or fail", "_complete_article_synchronization retire_article_chunks _fail_article_synchronization"),
+    ]),
+    ("02", "Prepare", "9C · implemented", "Read live PENDING articles, including unchanged records with unfinished work. Save sanitized HTML as CLEANED or SKIPPED with the item outcome. Content errors leave PENDING for retry and the cursor advances.", [
+        ("Select a bounded batch", "prepare_articles _require_preparation get_indexing_candidates"),
+        ("Recheck the snapshot", "_prepare_article _load_article_for_indexing get_article_by_upstream_id"),
+        ("Sanitize and classify", "clean_article_html _has_indexable_content"),
+        ("Commit results under lock", "_persist_skipped_article _persist_preparation"),
+    ]),
+    ("03", "Chunk", "9F · Implemented", "Reconstruct readable text with two newlines between passages. Count the full prefix within 640 tokens and target 64 tokens of overlap per section. The registry now includes openai-large-v1. Jobs and generations have model foreign keys and generations have a local snapshot timestamp. The public chunker uses the pinned encoding, input limit and format. Each batch selects live CLEANED observations. The locked write stores ordered chunks and token counts with an inactive BUILDING generation and marks the article CHUNKED. Content errors keep CLEANED for retry.", [
+        ("Phase and single-article entry", "chunk_articles _require_chunking _chunk_prepared_article"),
+        ("Extract passages and character offsets [start, end)", "extract_passages _iter_text_blocks _normalize_whitespace get_metadata"),
+        ("Build the embedding input and count tokens", "chunk_article build_embedding_input count_tokens get_tokenizer"),
+        ("Respect headings and split oversized passages", "_prepare_passage_groups _split_oversized_passage _split_passage_text _split_long_word _build_split_documents"),
+        ("Assemble ranges and validate coverage", "_assemble_chunk_ranges _group_ranges _build_article_chunks _resolve_source_identity _validate_chunk_range"),
+        ("Commit an inactive build or record a failure", "_persist_chunk_result _store_chunk_generation"),
+    ]),
+    ("04", "Embed", "9I · Atomic activation", "EMBED_ONLY records incompatible generation IDs as local failures before entering the adapter context. The first nonempty batch opens one shared client. The indexed endpoint validates and orders vectors before LangChain extracts them. Bounded pages feed cross-article requests. Recheck ownership before storage and reuse valid vectors on retries. Lock the current job, item, article and generation. Reconstruct readable text from stored HTML. Require exact citation slices, coverage, section boundaries, ordering and compatible vectors before activation.", [
+        ("Report mismatches for EMBED_ONLY", "report_incompatible_builds get_incompatible_builds"),
+        ("Phase lifetime and entry", "embedding_phase embed_articles close"),
+        ("Lazy batch callback and indexed LangChain endpoint", "embed_batch _open_model create _ordered_vectors"),
+        ("Discovery and guarded storage", "_embedding_page _valid_embedding _request_vectors _store_batch _embedding_failure"),
+        ("Validate and publish", "_lock_embedding_job _activate_generation _complete_vectors"),
+        ("Storage helpers", "get_generation_chunks add_chunk_embedding validate_vector"),
+    ]),
+]
+ROUTES = {"full": "1234", "sync_only": "1", "prepare_only": "12", "chunk_only": "123", "embed_only": "4"}
+NOTES = {"embed_articles": "Publish complete generations",
+         "get_tokenizer": "Cached by encoding"}
+esc = html.escape
+
+
+def symbols():
+    result = {}
+    wanted = {name for *_, groups in GROUPS for _, names in groups for name in names.split()}
+    for path in sorted((ROOT / "src").glob("*/*/*.py")):
+        if path.parent.name not in {"clients", "repositories", "services"}:
+            continue
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for parent in [tree] + [n for n in tree.body if isinstance(n, ast.ClassDef)]:
+            for fn in parent.body:
+                if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)) or fn.name not in wanted:
+                    continue
+                if fn.name in result:
+                    raise ValueError(f"Ambiguous function: {fn.name}")
+                owner = parent.name + "." if isinstance(parent, ast.ClassDef) else ""
+                # For client.iter_pages(), link the method to its class definition.
+                calls = set()
+                for node in ast.walk(fn):
+                    if isinstance(node, ast.Call):
+                        name = getattr(node.func, "id", None)
+                        if isinstance(node.func, ast.Attribute):
+                            receiver = ast.unparse(node.func.value)
+                            # client.close() on the SDK does not call EmbeddingAdapter.close().
+                            if receiver in ("self", "result", "adapter") or (
+                                receiver == "client" and node.func.attr == "iter_pages"
+                            ):
+                                name = node.func.attr
+                        if name in wanted:
+                            calls.add(name)
+                result[fn.name] = (fn, owner, path.relative_to(ROOT).as_posix(), calls)
+    if missing := wanted - result.keys():
+        raise ValueError(f"Update GROUPS for missing declarations: {sorted(missing)}")
+    return result
+
+
+def render():
+    index = symbols()
+
+    def links(names):
+        return " ".join(f'<a href="#{n}">{n}()</a>' for n in sorted(names)) or "—"
+
+    def card(name):
+        fn, owner, file, calls = index[name]
+        callers = [key for key, entry in index.items() if name in entry[3]]
+        kind = "async " if isinstance(fn, ast.AsyncFunctionDef) else ""
+        args = esc(ast.unparse(fn.args))
+        ret = esc(ast.unparse(fn.returns)) if fn.returns else "unannotated"
+        note = NOTES.get(name, "")
+        status = f'<em>{note}</em>' if note else ""
+        return f'''<details id="{name}"><summary><span>{kind}<b>{owner}{name}</b>() → {ret}</span>{status}</summary>
+<code>{kind}def <strong>{owner}{name}</strong>({args}) → {ret}</code>
+<a class="file" href="../{file}#L{fn.lineno}">{file}:{fn.lineno}</a>
+<div class="refs">Called by &nbsp; {links(callers)}<br>Calls &nbsp; {links(calls)}</div></details>'''
+
+    body = ""
+    for number, title, stage, description, groups in GROUPS:
+        content = "".join(f'<h3>{label}</h3>' + "".join(card(n) for n in names.split())
+                          for label, names in groups)
+        body += f'<section id="p{number}" data-step="{number[-1]}"><small>{number} &nbsp; / &nbsp; {stage}</small><h2>{title}</h2><p>{description}</p>{content}</section>'
+    buttons = "".join(f'<button data-path="{route}" aria-pressed="{str(mode=="full").lower()}">{mode}</button>' for mode, route in ROUTES.items())
+    return (ROOT / "scripts/ingestion_map.template.html").read_text(encoding="utf-8").replace(
+        "@@ROUTES@@", buttons).replace("@@BODY@@", body)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--check", action="store_true")
+    args = parser.parse_args()
+    content = render()
+    if args.check:
+        if not OUTPUT.exists() or OUTPUT.read_bytes() != content.encode():
+            raise SystemExit("Stale ingestion map. Run .venv/bin/python scripts/ingestion_map.py")
+    else:
+        OUTPUT.write_text(content, encoding="utf-8")

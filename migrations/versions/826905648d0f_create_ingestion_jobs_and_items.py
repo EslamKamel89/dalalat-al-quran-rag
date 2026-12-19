@@ -23,6 +23,14 @@ depends_on: Union[str, Sequence[str], None] = None
 source_type = postgresql.ENUM(
     "article", "tag", "verse_explanation", name="source_type", create_type=False
 )
+ingestion_mode = postgresql.ENUM(
+    "sync_only", "prepare_only", "chunk_only", "embed_only", "full",
+    name="ingestion_mode", create_type=False,
+)
+ingestion_phase = postgresql.ENUM(
+    "synchronize", "prepare", "chunk", "embed",
+    name="ingestion_phase", create_type=False,
+)
 ingestion_job_status = postgresql.ENUM(
     "queued",
     "running",
@@ -45,12 +53,18 @@ mirror_action = postgresql.ENUM(
 
 def upgrade() -> None:
     """Upgrade schema."""
+    ingestion_mode.create(op.get_bind())
+    ingestion_phase.create(op.get_bind())
     ingestion_job_status.create(op.get_bind())
     mirror_action.create(op.get_bind())
     op.create_table(
         "ingestion_jobs",
         sa.Column("id", sa.BigInteger(), nullable=False),
         sa.Column("source_type", source_type, nullable=False),
+        # Job 42 with mode="embed_only" starts at phase="embed".
+        # The caller supplies phase even when mode defaults to "full".
+        sa.Column("mode", ingestion_mode, server_default=sa.text("'full'"), nullable=False),
+        sa.Column("phase", ingestion_phase, nullable=False),
         sa.Column("status", ingestion_job_status, nullable=False),
         sa.Column(
             "next_page", sa.Integer(), server_default=sa.text("1"), nullable=False
@@ -105,3 +119,5 @@ def downgrade() -> None:
     op.drop_table("ingestion_jobs")
     mirror_action.drop(op.get_bind())
     ingestion_job_status.drop(op.get_bind())
+    ingestion_phase.drop(op.get_bind())
+    ingestion_mode.drop(op.get_bind())

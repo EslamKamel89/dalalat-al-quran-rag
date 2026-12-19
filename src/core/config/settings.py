@@ -1,7 +1,7 @@
 from functools import lru_cache
-from typing import Literal
+from typing import Literal, Self
 
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -33,6 +33,47 @@ class Settings(BaseSettings):
         gt=0,
         allow_inf_nan=False,
     )
+    indexing_batch_size: int = Field(default=10, ge=1, le=500)
+    # 640 tokens equal approximately 843 characters
+    chunk_size_tokens: int = Field(
+        default=640,
+        ge=64,
+    )
+    # 64 tokens equal approximately 84 characters
+    chunk_overlap_tokens: int = Field(
+        default=64,
+        ge=0,
+    )
+
+    openai_api_key: SecretStr | None = None
+
+    active_embedding_model: str = Field(
+        default="openai-large-v1",
+        min_length=1,
+    )
+
+    embedding_batch_size: int = Field(
+        default=32,
+        ge=1,
+        le=32,
+    )
+    embedding_concurrency: int = Field(
+        default=2,
+        ge=1,
+        le=8,
+    )
+
+    embedding_timeout_seconds: float = Field(
+        default=60.0,
+        gt=0,
+        allow_inf_nan=False,
+    )
+
+    @model_validator(mode="after")
+    def validate_chunking_settings(self) -> Self:
+        if self.chunk_overlap_tokens >= self.chunk_size_tokens:
+            raise ValueError("Chunk overlap must be smaller than chunk size")
+        return self
 
 
 @lru_cache(maxsize=1)
