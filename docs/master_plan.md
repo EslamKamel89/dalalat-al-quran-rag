@@ -74,8 +74,6 @@ Use storage fixtures to verify that the same upstream ID can occur under distinc
 
 Introduce dependencies as each operation is reached. Start with `nh3` and BeautifulSoup using `lxml`. Then use `langchain-core` Documents for passages, `langchain-text-splitters` for chunking and `langchain-openai` for embeddings. Verify compatible versions and record pins at each checkpoint.
 
-For numbered Step 7 queue commands follow the [autonomous plan](autonomous_step_7/plan.md) and [queue ledger](autonomous_step_7/progress.md). The requested checkpoint authorizes direct implementation and verification in place of the manual handoff.
-
 **Manual walkthrough** — Start at the [four-phase coordinator](spec.md#four-phase-article-ingestion). Finish synchronization, prepare all eligible articles, persist chunks across the inventory, then embed stored chunks. Reuse the existing cleaner, extractor and chunker.
 
 Follow [registry selection and lifecycle](spec.md#43-database-driven-embedding-configuration). Pin the registry ID for chunking and embedding. Open a shared client only for embedding batches. Add a reviewed async Alembic revision for a unique nullable configuration key and a new prefixed-input row. Preserve the historical seed. Thread the selected encoding, limits and input format through chunking and validation. Store vectors under the resolved ID. Close resources on every exit.

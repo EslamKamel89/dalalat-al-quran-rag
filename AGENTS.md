@@ -9,10 +9,6 @@
 - [Open issues](docs/current_step_issues.md) tracks unresolved findings for the current step only.
 - [IOQS API observations](docs/data_api_ssot.md) documents the upstream article endpoint and observed responses.
 
-## Step 7 queue commands
-
-When the user says `implement checkpoint <number>` for the Step 7 queue (1–12, optional leading zero), read the [execution plan](docs/autonomous_step_7/plan.md) and [queue progress](docs/autonomous_step_7/progress.md). Execute only that numbered checkpoint directly, including corrections, tests, map regeneration, review and staging. This command replaces manual copying and confirmation pauses for that checkpoint only. Never commit. Outside this queue use the normal workflow below.
-
 ## Work through the plan
 
 - Read [open issues](docs/current_step_issues.md) before each step and checkpoint. Maintain the file directly during implementation, review, testing and operations. Record every issue when found. After verifying a fix, remove its entry. Keep open entries across checkpoints within the same step. Open issues block completion and advancement. The sole Step 7 exception is unverified IOQS inventory authority. Keep it documented in project progress and the API observations without blocking Step 7 closure or entry into Step 8. After completing the step, reset the file to its reusable heading and instructions.
