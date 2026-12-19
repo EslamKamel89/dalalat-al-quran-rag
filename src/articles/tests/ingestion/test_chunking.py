@@ -227,3 +227,137 @@ def test_format_limits_and_sections(configuration):
         == "عنوان المقال: س\n\nنص"
     )
     assert count_tokens("<|endoftext|>", encoding=configuration.encoding) > 1
+
+
+@pytest.mark.parametrize(
+    "html",
+    [
+        None,
+        "",
+        "<p>&nbsp; … --- ۝</p>",
+        '<div lang="ar" dir="rtl" title="عنوان">---</div>',
+        "<script>نص</script><style>body{color:red}</style><!--تعليق-->",
+        "<iframe>مقال</iframe><svg><text>عنوان</text></svg>",
+    ],
+)
+def test_only_sanitized_text_is_indexable(html):
+    cleaned = clean_article_html(html)
+    assert not cleaned.indexable
+    assert clean_article_html(cleaned.html) == cleaned
+    assert not any(
+        word in cleaned.html for word in ("تعليق", "عنوان", "نص", "مقال", "color")
+    )
+
+
+@pytest.fixture
+def word_article():
+    # Styled spans split one Arabic word. Neither bold nor underline starts a section.
+    return """
+    <div dir="rtl" lang="ar" onclick="unsafe()">
+      <p class="MsoNormal"><span style="color:red">كُتِ</span><span>بَ</span> عَلَيْكُمُ<o:p>&nbsp;</o:p></p>
+      <p><b>الصِّيَامُ</b><br><u>شرح الآية</u></p>
+      <ol><li>الأول</li><li>الثاني</li></ol>
+      <ul><li>فوائد</li><li>أحكام</li></ul>
+      <script>unsafe()</script><a href="javascript:unsafe()">المصدر</a>
+    </div>"""
+
+
+def test_word_html_without_headings(word_article):
+    cleaned = clean_article_html(word_article)
+    assert cleaned.indexable and clean_article_html(cleaned.html) == cleaned
+    assert 'dir="rtl"' in cleaned.html and 'lang="ar"' in cleaned.html
+    assert not any(
+        x in cleaned.html
+        for x in ("MsoNormal", "unsafe", "href", "style=", "o:p", "onclick")
+    )
+    passages = extract_passages(cleaned.html)
+    expected = [
+        "كُتِبَ عَلَيْكُمُ",
+        "الصِّيَامُ",
+        "شرح الآية",
+        "الأول",
+        "الثاني",
+        "فوائد",
+        "أحكام",
+        "المصدر",
+    ]
+    assert [p.page_content for p in passages] == expected
+    assert [p.metadata["element_type"] for p in passages[3:7]] == ["li"] * 4
+    readable = "\n\n".join(expected)
+    for index, passage in enumerate(passages):
+        meta = passage.metadata
+        assert meta["passage_index"] == index and meta["section"] is None
+        assert readable[meta["start_offset"] : meta["end_offset"]] == expected[index]
+    assert clean_article_html("<p>١٢٣</p>").indexable
+
+
+@pytest.mark.parametrize("size,overlap", [(640, 64), (96, 12), (96, 0)])
+def test_rtl_split_citations_and_section_reset(
+    configuration, monkeypatch, size, overlap
+):
+    for key in ("APP_CHUNK_SIZE_TOKENS", "APP_CHUNK_OVERLAP_TOKENS"):
+        monkeypatch.delenv(key, raising=False)
+    settings = (
+        Settings(_env_file=None)
+        if size == 640
+        else Settings(
+            _env_file=None, chunk_size_tokens=size, chunk_overlap_tokens=overlap
+        )
+    )
+    assert (settings.chunk_size_tokens, settings.chunk_overlap_tokens) == (
+        size,
+        overlap,
+    )
+    phrase = "كُتِبَ عَلَيْكُمُ الصِّيَامُ"
+    paragraph = " ".join([phrase] * 100)
+    html = f'<h2>باب<br>الصيام</h2><p dir="rtl">{paragraph}</p><h2>باب الصيام</h2><p>الخاتمة</p>'
+    readable = "\n\n".join(["باب الصيام", paragraph, "باب الصيام", "الخاتمة"])
+    boundary = readable.rindex("باب الصيام")
+    candidate = IndexingCandidate(
+        817, ArticleSnapshot(17, "فقه", datetime.now(UTC), None)
+    )
+    chunks = _chunk_prepared_article(
+        cleaned_html=clean_article_html(html).html,
+        candidate=candidate,
+        settings=settings,
+        configuration=configuration,
+    )
+    assert len(chunks) > 2 and chunks[-1].start_offset == boundary
+    assert chunks[-2].end_offset == boundary - 2
+    tokenizer = tiktoken.get_encoding(configuration.encoding)
+    previous = 0
+    for index, chunk in enumerate(chunks):
+        start, end = chunk.start_offset, chunk.end_offset
+        assert (chunk.source_id, chunk.upstream_id, chunk.chunk_index) == (
+            17,
+            817,
+            index,
+        )
+        assert chunk.section == "باب الصيام" and readable[start:end] == chunk.content
+        assert end > previous and not readable[previous:start].strip()
+        assert len(tokenizer.encode_ordinary(readable[start:previous])) <= overlap
+        expected = "عنوان المقال: فقه\nالقسم: باب الصيام\n\n" + chunk.content
+        assert chunk.embedding_input == expected
+        assert len(tokenizer.encode_ordinary(expected)) == chunk.token_count <= size
+        previous = end
+    assert previous == len(readable)
+
+
+@pytest.mark.parametrize(
+    "metadata,reason",
+    [
+        ({"source_id": 17}, "Incomplete"),
+        ({"source_id": 17, "upstream_id": 817, "source_type": "tag"}, "source type"),
+        ({"source_id": 17, "upstream_id": 817}, "different articles"),
+    ],
+)
+def test_mixed_passage_identity_rejected(configuration, metadata, reason):
+    passages = extract_passages("<p>مقدمة</p><p>شرح</p>")
+    passages[0].metadata.update(metadata)
+    with pytest.raises(ValueError, match=reason):
+        chunk_article(
+            passages=passages,
+            article_title="فقه",
+            settings=Settings(_env_file=None),
+            configuration=configuration,
+        )

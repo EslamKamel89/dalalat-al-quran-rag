@@ -524,3 +524,145 @@ def test_saved_corpus_publication(database, vector_run):
             assert sum(g.persisted_chunk_count for _, g in rows) == submitted
 
     run(verify())
+
+
+def test_rebuild_visibility_and_pre_deletion_replay(database, vector_run, monkeypatch):
+    """Observe committed visibility independently of the writer's session."""
+    from src.articles.services import embedding
+
+    run, sessions = database
+    activate = embedding._activate_generation
+    chunk = ingestion.chunk_articles
+    previous = []
+    phase_checks = []
+    attempts = []
+
+    async def visible():
+        # The retrieval endpoint is a later step. Query only published article vectors.
+        async with sessions() as session:
+            statement = (
+                select(
+                    DocumentGeneration.id,
+                    DocumentChunk.content,
+                    DocumentChunk.start_offset,
+                    DocumentChunk.end_offset,
+                )
+                .select_from(Article)
+                .join(
+                    DocumentGeneration,
+                    Article.active_generation_id == DocumentGeneration.id,
+                )
+                .join(
+                    DocumentChunk, DocumentChunk.generation_id == DocumentGeneration.id
+                )
+                .join(ChunkEmbedding, ChunkEmbedding.chunk_id == DocumentChunk.id)
+                .where(
+                    Article.upstream_id == 17,
+                    Article.deleted_at.is_(None),
+                    Article.indexing_status == ArticleIndexingStatus.INDEXED,
+                    DocumentGeneration.status == DocumentGenerationStatus.COMPLETE,
+                    DocumentGeneration.source_id == Article.id,
+                    DocumentChunk.source_id == Article.id,
+                    ChunkEmbedding.embedding_model_id
+                    == DocumentGeneration.embedding_model_id,
+                )
+                .order_by(DocumentChunk.chunk_index)
+            )
+            return (await session.exec(statement)).all()
+
+    async def verify_retirement(factory, **kwargs):
+        assert not await visible()
+        async with sessions() as session:
+            article = (await session.exec(select(Article))).one()
+            assert article.indexing_status == ArticleIndexingStatus.CLEANED
+            assert article.active_generation_id is None
+            assert not (await session.exec(select(DocumentChunk))).all()
+            assert not (await session.exec(select(ChunkEmbedding))).all()
+            builds = (await session.exec(select(DocumentGeneration))).all()
+            assert all(g.status == DocumentGenerationStatus.RETIRED for g in builds)
+            phase_checks.append(len(builds))
+        await chunk(factory, **kwargs)
+
+    async def observe_activation(factory, job_id, configuration, work):
+        assert not await visible()
+        if previous:
+            # The restored article retained its upstream timestamp. A late result
+            # from the retired generation still cannot publish under this job.
+            stale = previous[0]
+            assert (
+                stale.version == work.version and stale.ingested_at < work.ingested_at
+            )
+            assert stale.generation_id != work.generation_id
+            await activate(factory, job_id, configuration, stale)
+            assert not await visible()
+            async with sessions() as session:
+                old = await session.get(DocumentGeneration, stale.generation_id)
+                assert old.status == DocumentGenerationStatus.RETIRED
+                item = (
+                    await session.exec(
+                        select(IngestionJobItem).where(
+                            IngestionJobItem.job_id == job_id
+                        )
+                    )
+                ).one()
+                assert item.failed and item.failed_phase == IngestionPhase.EMBED
+        else:
+            previous.append(work)
+        await activate(factory, job_id, configuration, work)
+
+    async def embed(texts):
+        attempts.append(len(texts))
+        return [EmbeddingResult(i, [1.0] * 3072) for i in range(len(texts))]
+
+    async def partial(texts):
+        if len(texts) == 1:
+            raise TimeoutError()
+        return await embed(texts)
+
+    async def verify():
+        first = await vector_run(sessions, embed, IngestionMode.FULL, 1)
+        original = (await visible())[0][0]
+        async with sessions() as session:
+            article = (await session.exec(select(Article))).one()
+            version = article.last_ingestion_time + timedelta(seconds=1)
+        sections = ["تمهيد", "تفسير", "خاتمة"]
+        html = "".join(f"<h2>{s}</h2><p>نص</p>" for s in sections)
+        revised = record(17, updated_at=version.isoformat(), description=html)
+        monkeypatch.setattr(ingestion, "chunk_articles", verify_retirement)
+        monkeypatch.setattr(embedding, "_activate_generation", observe_activation)
+        change = await vector_run(
+            sessions, None, IngestionMode.CHUNK_ONLY, records=[revised]
+        )
+        assert change.updated == 1 and not await visible()
+        failed = await vector_run(sessions, partial)
+        assert failed.failed == 1 and not await visible()
+        async with sessions() as session:
+            assert len((await session.exec(select(ChunkEmbedding))).all()) == 2
+            assert (
+                await session.get(DocumentGeneration, original)
+            ).status == DocumentGenerationStatus.RETIRED
+        tombstone = dict(
+            revised, deleted_at=(version + timedelta(seconds=1)).isoformat()
+        )
+        deleted = await vector_run(
+            sessions, None, IngestionMode.SYNC_ONLY, records=[tombstone]
+        )
+        assert deleted.soft_deleted == 1 and not await visible()
+        restored = await vector_run(
+            sessions, None, IngestionMode.CHUNK_ONLY, records=[revised]
+        )
+        assert restored.restored == 1 and phase_checks == [1, 2] and not await visible()
+        result = await vector_run(sessions, embed)
+        assert (
+            not result.failed and result.embedding_model_id == first.embedding_model_id
+        )
+        rows = await visible()
+        assert len(rows) == 3 and len({row[0] for row in rows}) == 1
+        assert rows[0][0] not in (original, previous[0].generation_id)
+        readable = "\n\n".join(f"{s}\n\nنص" for s in sections)
+        for (_, content, start, end), section in zip(rows, sections, strict=True):
+            assert readable[start:end] == content == f"{section}\n\nنص"
+        assert attempts[:2] == [1, 2] and sorted(attempts[2:]) == [1, 2]
+        assert await get_article_scan_result(sessions, failed.job_id) == failed
+
+    run(verify())

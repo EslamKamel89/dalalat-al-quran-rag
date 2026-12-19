@@ -98,7 +98,7 @@
     ]
   },
   "src/core/tests/config/test_settings.py": {
-    "summary": "Tests settings defaults, environment precedence, and validation.",
+    "summary": "Tests settings defaults, environment precedence, ingestion limits and credential redaction.",
     "namespace": "src.core.tests.config.test_settings",
     "classes": [
       {
@@ -2602,7 +2602,7 @@
     ]
   },
   "src/articles/tests/ingestion/test_chunking.py": {
-    "summary": "Checks the saved corpus, encoding isolation, grapheme safety, budgets, section boundaries and source identities.",
+    "summary": "Checks sanitized Arabic HTML, Word markup, corpus measurements, encoding isolation, grapheme safety, token budgets, sections and citation identities.",
     "namespace": "src.articles.tests.ingestion.test_chunking",
     "functions": [
       {
@@ -2639,6 +2639,78 @@
         "parameters": [
           {
             "name": "configuration",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_only_sanitized_text_is_indexable",
+        "decorators": [
+          "pytest.mark.parametrize('html', [None, '', '<p>&nbsp; … --- \\u06dd</p>', '<div lang=\"ar\" dir=\"rtl\" title=\"عنوان\">---</div>', '<script>نص</script><style>body{color:red}</style><!--تعليق-->', '<iframe>مقال</iframe><svg><text>عنوان</text></svg>'])"
+        ],
+        "parameters": [
+          {
+            "name": "html",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "word_article",
+        "decorators": [
+          "pytest.fixture"
+        ],
+        "parameters": []
+      },
+      {
+        "name": "test_word_html_without_headings",
+        "parameters": [
+          {
+            "name": "word_article",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_rtl_split_citations_and_section_reset",
+        "decorators": [
+          "pytest.mark.parametrize('size,overlap', [(640, 64), (96, 12), (96, 0)])"
+        ],
+        "parameters": [
+          {
+            "name": "configuration",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "monkeypatch",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "size",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "overlap",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_mixed_passage_identity_rejected",
+        "decorators": [
+          "pytest.mark.parametrize('metadata,reason', [({'source_id': 17}, 'Incomplete'), ({'source_id': 17, 'upstream_id': 817, 'source_type': 'tag'}, 'source type'), ({'source_id': 17, 'upstream_id': 817}, 'different articles')])"
+        ],
+        "parameters": [
+          {
+            "name": "configuration",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "metadata",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "reason",
             "kind": "positional_or_keyword"
           }
         ]
@@ -3194,7 +3266,7 @@
     ]
   },
   "src/articles/tests/ingestion/test_vector_storage.py": {
-    "summary": "Tests batch ownership, retries, publication races, rollback and citation preservation on PostgreSQL.",
+    "summary": "Tests batch ownership, retries, publication races, rollback, stale results and citation visibility across rebuilds on PostgreSQL.",
     "namespace": "src.articles.tests.ingestion.test_vector_storage",
     "functions": [
       {
@@ -3332,6 +3404,23 @@
           },
           {
             "name": "vector_run",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_rebuild_visibility_and_pre_deletion_replay",
+        "parameters": [
+          {
+            "name": "database",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "vector_run",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "monkeypatch",
             "kind": "positional_or_keyword"
           }
         ]

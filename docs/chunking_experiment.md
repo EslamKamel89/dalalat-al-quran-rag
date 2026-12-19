@@ -77,4 +77,4 @@ On 2026-12-19 the final Step 7 audit reproduced the production table. A separate
 
 ## Limits and follow-up
 
-The initial simulation preceded completion of the production chunker. Matching counts establish reproducibility on this sample. Retrieval relevance, semantic completeness and performance on the full inventory remain unmeasured. Step 8 should verify production behavior independently.
+The initial simulation preceded completion of the production chunker. Matching counts establish reproducibility on this sample. Retrieval relevance, semantic completeness and performance on the full inventory remain unmeasured. Step 8 adds independent [Arabic fixtures](../src/articles/tests/ingestion/test_chunking.py) for Word markup, adjacent spans, lists, repeated headings and long RTL passages. They compare production chunk text to known readable slices and recount prefixed inputs with the default 640/64 budget and 96/12 and 96/0 overrides.
