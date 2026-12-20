@@ -61,6 +61,7 @@ pydantic-settings==2.16.4
 pydantic_core==2.50.5
 Pygments==2.21.0
 pytest==9.2.0
+python-bidi==0.6.12
 python-dotenv==1.2.4
 python-multipart==0.0.34
 PyYAML==6.0.4

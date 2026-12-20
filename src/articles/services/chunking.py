@@ -522,6 +522,17 @@ def chunk_article(
         },
         "ArticleChunking.chunk_article.prepare_groups",
     )
+    if settings.pr_debug:
+        for index, group in enumerate(groups, start=1):
+            rows = ["Part  Tag      Tokens   Start     End"]
+            # A split paragraph keeps its tag but each part has its own [start, end) range.
+            for number, part in enumerate(group, start=1):
+                meta = get_metadata(part)
+                rows.append(
+                    f"{number:>4}  {meta['element_type']:<7}  {meta['token_count']:>6}"  # type: ignore
+                    f"  {meta['start_offset']:>6}  {meta['end_offset']:>6}"
+                )
+            pr("\n".join(rows), f"{title}.prepare_groups · Group {index}/{len(groups)}")
 
     article_text = PASSAGE_SEPARATOR.join(passage.page_content for passage in passages)
     ranges: list[ChunkRange] = _assemble_chunk_ranges(

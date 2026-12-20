@@ -37,6 +37,7 @@ footer,#hint,#count{font-size:13px;color:#526765}footer{border-top:1px solid #cc
 <small>Step 7 &nbsp; Four phases · Five modes · Historical reports</small>
 </header>
 <section style="padding:14px 3%">
+<p>Database setup before chunking or embedding: run <code>python -m src.core.seeders.system</code> after Alembic upgrades to head. Ingestion reads the registry without seeding it.</p>
 <small>Implemented calls and execution paths</small>
 <div style="font:14px/2 monospace;overflow-wrap:anywhere">
 <a href="#run_ingestion">run_ingestion()</a> → <a href="#_resolve_phases">_resolve_phases()</a> → <a href="#start_ingestion_job">start_ingestion_job()</a><br>

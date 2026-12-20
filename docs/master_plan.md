@@ -76,7 +76,7 @@ Introduce dependencies as each operation is reached. Start with `nh3` and Beauti
 
 **Manual walkthrough** — Start at the [four-phase coordinator](spec.md#four-phase-article-ingestion). Finish synchronization, prepare all eligible articles, persist chunks across the inventory, then embed stored chunks. Reuse the existing cleaner, extractor and chunker.
 
-Follow [registry selection and lifecycle](spec.md#43-database-driven-embedding-configuration). Pin the registry ID for chunking and embedding. Open a shared client only for embedding batches. Add a reviewed async Alembic revision for a unique nullable configuration key and a new prefixed-input row. Preserve the historical seed. Thread the selected encoding, limits and input format through chunking and validation. Store vectors under the resolved ID. Close resources on every exit.
+Follow [registry selection and lifecycle](spec.md#43-database-driven-embedding-configuration). Pin the registry ID for chunking and embedding. Open a shared client only for embedding batches. Use Alembic for the unique nullable configuration key. Run the system seeder separately after migration to install the historical and prefixed configurations. Thread the selected encoding, limits and input format through chunking and validation. Store vectors under the resolved ID. Close resources on every exit.
 
 Step 7 owns mode and phase routing and reviewed migrations for job progress, CLEANED and CHUNKED milestones, failure phase, local-only items and generation snapshot and model identity. Use the revised initial migrations for the disposable local database and create standalone scans as sync_only. Preserve the standalone scan interface. Step 9 wires workers and recovery.
 
@@ -84,7 +84,7 @@ Store the full sanitized HTML in `articles.cleaned_html` and preserve readable A
 
 ### 8. Test cleaning, chunking, and indexing
 
-Test upgrade, downgrade and re-upgrade with the historical seed and new registry row. Scope existing seed assertions by configuration. Verify selector uniqueness, invalid configuration rejection, one configuration resolution per relevant job and no embedding client during local phases, cleanup on failure and cancellation, tokenizer isolation, model limits and incompatible vector rejection.
+Test schema-only upgrade, downgrade and re-upgrade before seeding. Verify explicit system seeding twice, collision rollback, preservation of legacy rows and vectors, and refusal to drop populated configuration keys. Scope existing seed assertions by configuration. Verify selector uniqueness, invalid configuration rejection, one configuration resolution per relevant job and no embedding client during local phases, cleanup on failure and cancellation, tokenizer isolation, model limits and incompatible vector rejection.
 
 Verify classification from sanitized text nodes, preservation of Arabic text and citation metadata through Document splitting, and token budgets including prefixes. Test the 640/64 defaults, configurable overrides, reduced overlap when space is limited and zero overlap across sections. Mock the embedding adapter for deterministic checks.
 
@@ -124,11 +124,15 @@ Follow the [diagnostics specification](spec.md#51-ioqs-article-diagnostics).
 
 Implement [chunk diagnostics](spec.md#chunk-diagnostics) for upstream ID lookup and draft preview with an optional title. Run production chunking in memory on sync-only data. Show every chunk in JSON and HTML with `chunk_index`, `content`, `embedding_input`, `token_count`, `section`, `start_offset`, `end_offset`, `source_id`, `upstream_id`. Compare readable and embedding text side by side with highlighted prefixes, both token counts, budget and validation results. Link corpus findings to the detailed lookup.
 
+Implement the editorial [failure review](spec.md#failure-review-by-phase) with a PREPARE-first queue and IOQS handoff.
+
 ### 14. Test diagnostics and validate the local corpus
 
 **Verification** — Test mixed outcomes across batches, per-article failure isolation, missing IDs, offset accuracy, safe HTML rendering, draft editing and resubmission, oversized input, malicious textarea markup, and authorized and denied production requests. Verify the draft preview and existing-article lookup by upstream ID display all stage outcomes, internal tools, HTML changes, classification evidence, passage metadata and actionable findings. Compare the lookup’s JSON and HTML results for equivalent detail. Inject a processing exception in each workflow and check that prior results and the technical traceback remain visible without leaking secrets. Verify draft HTML stays out of logs and caches. Verify no writes or external requests. Run against the local mirror, inspect representative comparisons and record coverage, counts, warnings and unresolved failures in the tracker. An empty mirror means corpus coverage remains unverified.
 
 Verify every chunk and field in JSON and rendered HTML for mirrored articles and drafts, including `chunk_index`, `content`, `embedding_input`, `token_count`, `section`, `start_offset`, `end_offset`, `source_id`, `upstream_id`. Compare against production chunking and the shared input builder. Test absent IDs and headings, optional titles, repeated Arabic text, escaped prefixes, overlap, exact budget and overflow, invalid offsets, empty results and current-rule reconstruction. Check corpus summaries and links. Verify sync-only articles work without stored chunks, external calls or writes.
+
+Test every editorial failure path against the matrix. Verify grouping, counts, navigation, safe copying and successful draft revalidation. Include repaired HTML and expected skips as controls.
 
 ### 14B. Give the IOQS team access to article diagnostics
 
@@ -168,11 +172,15 @@ Test report lookup by job, missing jobs, all nine sections, derived totals, empt
 
 Expose one article context tool to ChatGPT. Accept a query and return the same ranked chunk list and metadata as FastAPI. Tool access and caller authentication follow the chosen connection setup. The tool stores no chat state and performs no answer generation. Keep ingestion operations outside its tool surface.
 
+Include the [clickable source line requirement](spec.md#article-and-chunk-citation-pages) in the tool instructions. Reuse the Step 17 article and passage screens.
+
 ### 20. Test MCP and verify ChatGPT integration
 
 Trigger full ingestion and verify retrieval locally. Use the Step 14B tunnel setup with a separate MCP hostname restricted to MCP and required citation paths. Verify public HTTPS citations, team access and denial of diagnostics, ingestion and reports before ChatGPT testing. Record team feedback and any access limitations.
 
 Add tests for discovery, tool invocation, input validation, error handling, and payload parity with FastAPI. Use a real MCP client to retrieve context for an Arabic query and verify the provenance and both absolute citation links. When ChatGPT access is available, verify that ChatGPT can call the tool and use the returned passages to answer. Start evaluating retrieval quality once the tool is usable. Record representative Arabic queries, expected supporting passages, and misses for the Step 22 formatting comparison.
+
+In ChatGPT, test multiple articles, multiple chunks from one article and empty results. Compare the visible source lines with every returned resource. Open each link and verify the correct article or exact passage and generation. Record missing or non-clickable links as failures. If ChatGPT access is unavailable, mark this check unverified.
 
 ### 20B. Deploy to EC2 and transfer PostgreSQL
 
@@ -183,24 +191,26 @@ After Step 20, write and follow a step-by-step guide in `docs/deployment.md`. Re
 3. Start only PostgreSQL and a fresh Redis service. Match the local PostgreSQL 17 and pgvector versions. Prepare an empty target database and verify its identity before restoring.
 4. Pause local ingestion, drain workers and confirm no active jobs remain. Verify the source contains only intended data. If fixtures are mixed in, prepare a clean copy and validate it first. Record source counts, Alembic revision, embedding configuration and a sample Arabic retrieval result.
 5. Export a custom-format `pg_dump` excluding lease rows. Transfer it over SCP, compare checksums and run `pg_restore` with error stopping and production ownership. Restore the schema before applying any outstanding Alembic migrations. Keep the source intact and retry failed restores in a fresh empty target.
-6. Compare counts, revision, vector dimensions, generation completeness and sample retrieval with the source at the same revision. Start the production API and worker, then verify health, MCP discovery and invocation, production citation URLs and denial of development routes. Verify encrypted origin transport, authorized IOQS access to all Step 13 diagnostics and denial of anonymous access. Confirm no re-embedding was needed.
+6. Compare counts, revision, vector dimensions, generation completeness and sample retrieval with the source at the same revision. After restore verification and migrations, run `python -m src.core.seeders.system` before starting services. Repeat after upgrades on later releases. Start the production API and worker, then verify health, MCP discovery and invocation, production citation URLs and denial of development routes. Verify encrypted origin transport, authorized IOQS access to all Step 13 diagnostics and denial of anonymous access. Confirm no re-embedding was needed.
 7. Secure or remove temporary archives after verification. Document backups, restore rehearsal, rollback and routine releases using Git, Alembic and Compose. Preserve the production volume. Record cutover results before Step 21.
 
 ## Phase 6 — Optional agent-based HTML formatting
 
-### 21. Implement agent-based HTML formatting
+### 21. Implement optional heading enhancement
 
-Start in preparation after deterministic cleanup and classification, before passage extraction. Follow the [formatting rules](spec.md#optional-agent-based-html-formatting). For eligible articles, reuse matching validated output or send the sanitized HTML with its formatting cues and article title to the agent. Validate the returned [semantic HTML](spec.md#target-article-html-structure) and exact text preservation. Fall back to deterministic HTML when disabled, unavailable or invalid.
+Follow the [agent contract and examples](spec.md#agent-input-and-output) after Step 7 classification and before passage extraction. Keep enhancement disabled by default. Skip placeholders. Check PostgreSQL for a compatible validated result before sending the IOQS title and complete numbered sanitized blocks to one DeepInfra model. Request only a strict JSON heading plan.
 
-Extract passages from the selected HTML and derive offsets, chunks and embeddings from it. Publish that HTML in `articles.cleaned_html` with the matching generation. Preserve `articles.description`. Support a controlled first pass over existing articles, version-aware reuse, stale result rejection and safe rollback.
+Have Python enforce the three main heading cases, insert generated section titles or promote existing headings and preserve all other structures. Track editorial provenance. Apply [verbatim verification and fallback](spec.md#verbatim-preservation-and-publication) with at most one retry. Defer deeper heading generation and body restructuring.
 
-### 22. Test and evaluate agent-based HTML formatting
+Extract passages, offsets, chunks and embeddings from the selected HTML. Publish it atomically in `articles.cleaned_html` with the matching generation. Preserve raw HTML, IOQS title and historical citations. Support a controlled first pass, stale result rejection and rollback to deterministic indexing.
 
-Mock the agent and verify that it receives fully cleaned HTML with formatting cues before extraction. Cover the target example, implicit and nested headings, introductory prose, repeated titles, articles without headings, lists and quotations. Verify removal of presentation wrappers and exact Arabic text, punctuation, whitespace, diacritics and Quranic symbols. Reject unsafe HTML, invented headings, text edits, omissions, duplication and reordering.
+### 22. Verify heading enhancement and evaluate retrieval
 
-Test disabled operation, placeholders, timeouts, invalid output, fallback, reuse, configuration changes, retries and stale or concurrent writes. Verify no calls during synchronization, diagnostics or retrieval. Check unchanged raw HTML, atomic publication of selected HTML and generation, reproducible offsets, token limits and historical citations. Run the full suite.
+Mock DeepInfra and reproduce the [input, plan](spec.md#agent-input-and-output) and [rendered example](spec.md#target-article-html-structure). Test absent, identical, different and multiple main headings, matching ordinary paragraphs, empty sections, introductions, promotion and insertion. Preserve existing nested headings, lists, tables and quotations. Reject malformed plans, invalid IDs, unsafe targets and markup. Verify provenance and fail on even a single unauthorized character change, including whitespace, punctuation, diacritics and Quranic symbols. Test omissions, duplication and reordering, including changes to promoted source headings.
 
-Revisit the [20-article audit](chunking_experiment.md#cleaning-and-passage-extraction-audit) with reviewed examples of headings, quotations, fragments and lists. Compare formatting on and off with the same corpus, Arabic queries, retrieval settings and chunk budget. Record false headings, section accuracy, passage continuity, retrieval relevance, citation precision, token volume, indexing cost and latency. Compare against the deterministic baseline using the Step 20 Arabic queries and document whether enabling formatting is justified.
+Check disabled mode, placeholders, oversized inputs, timeouts, one retry, deterministic fallback and cache invalidation. Verify no calls on compatible reuse, chunking or embedding changes alone, synchronization, diagnostics or retrieval. Test stale and concurrent writes, unchanged source fields, atomic publication, offsets, token limits, historical citations and rollback. Run the full suite.
+
+Repeat the [20-article audit](chunking_experiment.md#cleaning-and-passage-extraction-audit) with enhancement off and on using identical Step 20 Arabic queries, retrieval settings and chunk budgets. Review generated claims and section boundaries manually. Record verbatim results, heading errors, passage continuity, retrieval relevance, citation precision, fallback rate, tokens, actual cost and latency. Require 100% verbatim preservation, zero unsupported claims in the reviewed sample and meaningful retrieval gains without compromising citations before recommending default enablement. Document the decision.
 
 ## Phase 7 — Background job monitoring
 
@@ -208,9 +218,13 @@ Revisit the [20-article audit](chunking_experiment.md#cleaning-and-passage-extra
 
 Deliver the static job list and detail page with sample progress first. After review, implement authenticated routes and add the HTMX progress fragment and focus-aware polling described in [background job monitoring](spec.md#background-job-monitoring). Trace the read service to existing PostgreSQL records. Add a shared progress reporter at worker and orchestration boundaries for details available only during execution. Keep optional Redis telemetry independent of broker operations. Include AI formatting when enabled. Implement article monitoring first and allow later resource handlers to supply their own stages.
 
+Apply the [failure review](spec.md#failure-review-by-phase) to recorded job and item outcomes across all four phases.
+
 ### 26. Test background job monitoring
 
 Check authorized and denied requests on every route, job isolation, safe rendering, accurate counts and unknown totals. Exercise all five modes, skipped work, retries, recovery, worker stalls, terminal states and missing, stale or unavailable Redis telemetry. Verify reporting failures cannot interrupt ingestion. Test focus, visibility, immediate refresh, the 30-second interval, slow requests and stopping after the final refresh. Verify a manually triggered fixture job in Compose before scheduling.
+
+Inject each recorded failure type in the matrix. Verify scope, phase, evidence, filtering, redaction and retry history, including failures without article IDs and missing telemetry.
 
 ## Phase 8 — Production scheduling
 

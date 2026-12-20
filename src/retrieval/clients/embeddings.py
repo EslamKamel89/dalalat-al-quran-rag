@@ -1,12 +1,12 @@
 """One lazy, bounded OpenAI adapter per embedding pass."""
 
 import asyncio
-from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
+from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 
 from langchain_openai import OpenAIEmbeddings
-from openai import AsyncOpenAI, APITimeoutError, OpenAIError
+from openai import APITimeoutError, AsyncOpenAI, OpenAIError
 
 from src.articles.services.tokenization import count_tokens
 from src.core.config.settings import Settings
@@ -128,10 +128,7 @@ class EmbeddingAdapter:
         """Forward one preassembled batch unchanged or reject it before I/O."""
         if self._closed:
             raise RuntimeError("Embedding phase is closed")
-        if (
-            isinstance(inputs, (str, bytes))
-            or len(inputs) > self._batch_size
-        ):
+        if isinstance(inputs, (str, bytes)) or len(inputs) > self._batch_size:
             raise ValueError("Invalid embedding batch size")
         texts = list(inputs)
         if not texts:
@@ -183,7 +180,7 @@ async def embedding_phase(
     configuration: EmbeddingConfiguration,
     *,
     client_factory: Callable[..., AsyncOpenAI] = AsyncOpenAI,
-) -> AsyncIterator[EmbedBatch]:
+) -> AsyncGenerator[EmbedBatch]:
     """Own a single lazy adapter until the phase finishes or is cancelled."""
     adapter = EmbeddingAdapter(settings, configuration, client_factory)
     try:

@@ -3,6 +3,44 @@
     "summary": "Marks the application source package.",
     "namespace": "src"
   },
+  "src/playground.py": {
+    "summary": "Runs a minimal playground that prints a greeting through the shared diagnostic helper.",
+    "namespace": "src.playground",
+    "functions": [
+      {
+        "name": "main",
+        "parameters": []
+      }
+    ]
+  },
+  "src/core/seeders/__init__.py": {
+    "summary": "Marks the system seeders package.",
+    "namespace": "src.core.seeders"
+  },
+  "src/core/seeders/system.py": {
+    "summary": "Installs missing immutable registry defaults after migrations and rejects conflicting rows.",
+    "namespace": "src.core.seeders.system",
+    "functions": [
+      {
+        "name": "seed_system",
+        "async": true,
+        "parameters": [],
+        "returns": "None"
+      },
+      {
+        "name": "seed_embedding_models",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session",
+            "kind": "positional_or_keyword",
+            "type": "AsyncSession"
+          }
+        ],
+        "returns": "None"
+      }
+    ]
+  },
   "src/core/templates/base.html": {
     "summary": "Shared RTL document shell, accessibility landmarks and frontend assets."
   },
@@ -463,7 +501,7 @@
             "default": "AsyncOpenAI"
           }
         ],
-        "returns": "AsyncIterator[EmbedBatch]"
+        "returns": "AsyncGenerator[EmbedBatch]"
       }
     ]
   },
@@ -693,7 +731,7 @@
     ]
   },
   "src/core/tests/persistence/postgres.py": {
-    "summary": "Starts disposable PostgreSQL per module and verifies vector setup, migration rollback, shared enum retention and schema drift.",
+    "summary": "Starts disposable PostgreSQL per module and verifies vector setup, migration rollback, shared enum retention, schema drift and explicit system seeding.",
     "namespace": "src.core.tests.persistence.postgres",
     "functions": [
       {
@@ -727,7 +765,7 @@
     ]
   },
   "src/retrieval/tests/storage/test_registry_migration.py": {
-    "summary": "Checks populated registry upgrades, preserved vectors, foreign keys, selector uniqueness and guarded downgrade round trips.",
+    "summary": "Checks populated registry upgrades, seeder conflict rollback, preserved vectors, foreign keys, selector uniqueness and guarded downgrade round trips.",
     "namespace": "src.retrieval.tests.storage.test_registry_migration",
     "functions": [
       {

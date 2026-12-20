@@ -26,8 +26,8 @@ Track the [approved master plan](master_plan.md). Record completion dates as YYY
 | 19 | 5 | Implement the MCP context tool | Pending | — | — |
 | 20 | 5 | Test MCP and verify ChatGPT integration with the team | Pending | — | — |
 | 20B | 5 | Deploy to EC2 and verify the one-time PostgreSQL transfer | Pending | — | — |
-| 21 | 6 | Implement optional agent-based HTML formatting before passage extraction | Pending | — | — |
-| 22 | 6 | Verify verbatim HTML formatting and compare with the deterministic baseline | Pending | — | — |
+| 21 | 6 | Implement optional DeepInfra heading plans and deterministic HTML rendering | Pending | — | — |
+| 22 | 6 | Verify verbatim preservation and compare heading-enhanced retrieval with the baseline | Pending | — | — |
 | 25 | 7 | Implement live background job monitoring | Pending | — | — |
 | 26 | 7 | Test monitoring accuracy, polling, access and failure isolation | Pending | — | — |
 | 27 | 8 | Implement the production scan schedule | Pending | — | — |
@@ -35,6 +35,11 @@ Track the [approved master plan](master_plan.md). Record completion dates as YYY
 
 ## Notes
 
+- 2026-12-20, Step 7 registry change verified. Both model defaults moved out of the two local Alembic revisions into `python -m src.core.seeders.system` so system data can evolve independently of schema history. Run it after migrations on fresh installs, upgrades and restored deployments. Step 8 fixtures now seed explicitly. Five targeted PostgreSQL tests passed, covering schema-only upgrades, repeated seeds, conflict rollback, legacy vectors and downgrade guards. No development reset required.
+
+- 2026-12-20, Steps 17–20. Require clickable article and passage links for every returned resource so readers can verify answers. Check the rendered ChatGPT response separately from MCP payload tests.
+
+- 2026-12-20, Steps 13–14 and 25–26. Require [phase-by-phase failure review](spec.md#failure-review-by-phase) to speed IOQS corrections. Prioritize blocking preparation errors in editorial diagnostics and verify all recorded failure types in job monitoring.
 - 2026-12-19, workflow after Step 8. The owner restored the [manual implementation workflow](master_plan.md#how-to-work-through-the-plan) for Step 9 onward. Start at the feature entry point, provide one focused batch in chat and review the user’s applied changes before continuing. Testing steps retain direct test and fixture edits.
 - 2026-12-19, Step 8. Expanded [cleaning and chunking tests](../src/articles/tests/ingestion/test_chunking.py) with deterministic Word-style RTL text, lists, adjacent spans, unsafe and empty input, mixed identities, repeated headings and independent citation and token checks. Added [settings tests](../src/core/tests/config/test_settings.py) for defaults, overrides, invalid limits and credential redaction.
 - 2026-12-19, Step 8. The [rebuild regression](../src/articles/tests/ingestion/test_vector_storage.py) checks committed publication state through fresh PostgreSQL sessions. Old vectors disappear before replacement chunking. Partial work and a delayed pre-deletion result stay unpublished. Restoration with the same upstream version requires a new generation with exact citations. This measures active-generation visibility at the storage boundary. Retrieval ranking and endpoint behavior remain later work.
@@ -76,6 +81,8 @@ Track the [approved master plan](master_plan.md). Record completion dates as YYY
 - 2026-12-19, Steps 7–8 and 15–16. PostgreSQL owns embedding configuration so indexing and retrieval can select compatible vectors across migrations. Plan a unique nullable configuration key and a separate prefixed-input row because the existing composite constraint cannot identify a named configuration and the historical seed describes plain text. Resolve once per indexing job, inject one client and close it on exit. Keep chunk size and overlap in settings. Step 8 covers migration and lifecycle checks. Diagnostics use registry metadata without OpenAI calls. No migration applied yet.
 
 - 2026-12-19, Step 7 and all later checkpoints. Include realistic data-flow examples as inline comments in generated code so the reader can follow decisions and intermediate values while implementing each batch.
+
+- 2026-12-20, Steps 21–22 (approved design, implementation pending). Supersedes the December 19 full HTML and passage-role proposals. To reduce output cost and protect source text, send the title and numbered sanitized blocks to DeepInfra for a [heading plan](spec.md#agent-input-and-output). Python adds a missing `h1`, replaces only an exact duplicate IOQS `h1` or preserves a distinct one. Insert supported `h2` titles or promote existing wording. Defer nested generation and body restructuring. Track editorial provenance, enforce [exact text preservation](spec.md#verbatim-preservation-and-publication), reuse validated results and fall back after at most one retry. Keep Step 7 unchanged. After Step 20B, compare the 20-article sample against deterministic retrieval before enabling by default.
 
 - 2026-12-19, Steps 13, 17, 25 and all future HTML pages. Start with a [complete static UI](spec.md#html-pages-and-feature-ownership) so the user can copy the styled markup once. Review the copied template before the user adds data bindings, HTMX and Alpine.js in later checkpoints. This changes handoff order only.
 

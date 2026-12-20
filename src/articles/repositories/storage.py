@@ -274,4 +274,4 @@ async def get_incompatible_builds(
     )
     return [
         (a, u, title, g) for a, u, title, g in (await session.exec(statement)).all()
-    ]
+    ]  # type: ignore

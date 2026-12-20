@@ -41,8 +41,8 @@ from src.retrieval.models.embeddings import ChunkEmbedding
 from src.retrieval.repositories.embeddings import (
     EmbeddingConfiguration,
     add_chunk_embedding,
-    validate_vector,
     resolve_embedding_configuration,
+    validate_vector,
 )
 
 SessionFactory = async_sessionmaker[AsyncSession]
@@ -72,14 +72,18 @@ async def embed_articles(
     embed_batch: EmbedBatch
 ) -> None:
     """Store vectors and publish only complete generations for this pinned job."""
+    # 	Maximum texts per API request
     size = settings.embedding_batch_size
+    # Maximum chunks fetched in one processing window
     capacity = size * settings.embedding_concurrency
+    # 	Last examined database chunk ID
     cursor = 0
+    # 	Chunks requiring new embeddings and their prepared text
     pending = []
     while True:
         # 1. Job 43 can combine chunk 301 from article 17 with 407 from 18.
         async with session_factory.begin() as session:
-            page = await _embedding_page(
+            page: list[EmbeddingWork] = await _embedding_page(
                 session,
                 job_id,
                 configuration,
@@ -165,12 +169,12 @@ async def _embedding_page(
             c.section,
             c.content,
             c.token_count,
-        )
+        )  # type: ignore
         .select_from(c)
         .join(g, g.id == c.generation_id)
         .join(a, a.id == g.source_id)
         .where(
-            c.id > cursor,
+            c.id > cursor,  # type: ignore
             col(a.deleted_at).is_(None),
             col(a.active_generation_id).is_(None),
             a.indexing_status == ArticleIndexingStatus.CHUNKED,
@@ -389,7 +393,7 @@ async def _activate_generation(
             select(DocumentChunk.id)
             .where(
                 DocumentChunk.generation_id == work.generation_id,
-                DocumentChunk.id > work.chunk_id,
+                DocumentChunk.id > work.chunk_id,  # type: ignore
                 DocumentChunk.source_id == work.article_id,
                 DocumentChunk.source_type == SourceType.ARTICLE,
                 col(DocumentChunk.source_version_at).is_not_distinct_from(work.version),
@@ -438,7 +442,7 @@ async def _complete_vectors(
         await session.exec(
             select(DocumentChunk)
             .where(DocumentChunk.generation_id == work.generation_id)
-            .order_by(DocumentChunk.chunk_index)
+            .order_by(DocumentChunk.chunk_index)  # type: ignore
             .with_for_update()
         )
     ).all()
@@ -473,14 +477,14 @@ async def _complete_vectors(
             or chunk.start_offset is None
             or chunk.start_offset < 0
             or chunk.end_offset != chunk.start_offset + len(chunk.content)
-            or chunk.end_offset <= previous_end
+            or chunk.end_offset <= previous_end  # type: ignore
             or readable[previous_end : chunk.start_offset].strip()
             or readable[chunk.start_offset : chunk.end_offset] != chunk.content
         ):
             return False
         section = bisect_right(boundaries, chunk.start_offset)
         if (
-            section < len(boundaries) and boundaries[section] < chunk.end_offset
+            section < len(boundaries) and boundaries[section] < chunk.end_offset  # type: ignore
         ) or chunk.section != (headings[section - 1]["section"] if section else None):
             return False
         previous_end = chunk.end_offset
@@ -492,8 +496,8 @@ async def _complete_vectors(
         )
         if (
             chunk.token_count != count_tokens(text, encoding=configuration.encoding)
-            or chunk.token_count > configuration.max_input_tokens
-            or not await _valid_embedding(session, chunk.id, configuration)
+            or chunk.token_count > configuration.max_input_tokens  # type: ignore
+            or not await _valid_embedding(session, chunk.id, configuration)  # type: ignore
         ):
             return False
     return not readable[previous_end:].strip()

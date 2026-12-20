@@ -5,6 +5,7 @@ services:
       APP_SHOW_OPENAPI: "${APP_SHOW_OPENAPI:-false}"
       APP_PR_DEBUG: "${APP_PR_DEBUG:-false}"
       APP_IOQS_LOG_PAYLOAD: "${APP_IOQS_LOG_PAYLOAD:-false}"
+      APP_OPENAI_API_KEY: "${APP_OPENAI_API_KEY:-}"
     command:
       - python
       - -m

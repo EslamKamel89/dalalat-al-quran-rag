@@ -18,6 +18,7 @@ class Settings(BaseSettings):
 
     environment: Literal["development", "production"] = "development"
     show_openapi: bool = False
+    pr_bidi: bool = True
     pr_debug: bool = False
     ioqs_log_payload: bool = False
     postgres_host: str = Field("localhost", validation_alias="POSTGRES_HOST")

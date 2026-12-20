@@ -119,7 +119,7 @@ Store generation status and expected and persisted chunk counts. Enforce uniquen
 
 PostgreSQL `embedding_models` is authoritative for embedding behavior. Settings select one row by unique `configuration_key` through `APP_ACTIVE_EMBEDDING_MODEL` (default `openai-large-v1`). The numeric registry ID identifies stored vectors. Retain the existing full-configuration uniqueness constraint. Allow null keys for historical or unselectable rows. Treat registered configurations as immutable.
 
-A new reviewed Alembic revision adds the unique key and inserts a separate selectable row for the prefixed article format. Preserve the original plain-text seed and its vectors. Use provider `openai`, model `text-embedding-3-large`, dimensions `3072`, version `1` and this JSONB configuration.
+Alembic manages the registry schema only. After migrating to head, run `python -m src.core.seeders.system` to insert missing system rows in one transaction. Preserve exact matches and fail on conflicts. Never assign numeric IDs or update registered configurations. Add new versions under new keys. Block downgrade across the registry revision while any key is populated. Preserve the original plain-text seed and its vectors. Use provider `openai`, model `text-embedding-3-large`, dimensions `3072`, version `1` and this JSONB configuration.
 
 ```json
 {
@@ -209,6 +209,21 @@ Use null for absent sections and draft IDs in diagnostic responses. Show missing
 Recompute `content_token_count` and `token_count` (the complete embedding input including prefixes) with the production tokenizer. Show `chunk_size_tokens`, `offset_valid` and `token_limit_valid`. Verify the zero-based, end-exclusive readable-text slice equals `content` and the final token count fits the budget. Flag mismatches, overflows and missing chunks for indexable articles. Preserve earlier results on failure. Expected skips return zero chunks.
 
 Treat empty and placeholder descriptions as expected skips. Flag exceptions, unsafe markup surviving sanitization, lost meaningful text, traversal-induced duplication, missing passages for indexable content and offsets that fail to reproduce their passage. Compare text in order while accounting for intentional removal and whitespace normalization. Preserve legitimate repetitions. Warn on absent headings, unusually long passages and unusually high markup reduction. Document warning thresholds when implementing the checks.
+
+#### Failure review by phase
+
+Map every failure path to its phase, stage, scope, evidence, reviewer action and test. Extend this matrix as new failure paths appear.
+
+| Phase | Required coverage includes |
+| --- | --- |
+| SYNCHRONIZE | IOQS access, transport, invalid responses or records, pagination, inventory gaps, mirror writes and finalization |
+| PREPARE | Loading, parsing, sanitization, classification, content integrity and persistence |
+| CHUNK | Model configuration, passage extraction, tokenization, limits, section boundaries, offsets, coverage and generation storage |
+| EMBED | Configuration, incompatible builds, provider requests, invalid or missing vectors, storage, stale sources and publication |
+
+Steps 13–14 cover reproducible editorial findings on drafts and mirrored articles. Prioritize blocking PREPARE failures. Show escaped offending HTML with nearby context when identifiable, the last successful stage, what stopped, downstream work blocked and suggested corrections. Allow immediate draft revalidation. Successful repair alone is not a failure. Steps 25–26 cover recorded failures across all phases, including job-wide errors, cancellation and recovery. Separate historical evidence from current previews.
+
+Show counts by phase and reason, failures-only filtering, upstream ID search, grouped recurring causes and next/previous navigation retaining filters. Separate job, batch and article failures from expected skips, warnings and unrequested phases. Show available IDs, time, attempt, failed operation, safe reason, expected versus observed result, impact, responsible team and next action. Mark missing evidence explicitly. Provide a copyable IOQS summary with upstream ID and actionable source findings only. Exclude internal traces, credentials, raw payloads and private drafts from the summary.
 
 ## 6. Synchronization and background processing
 
@@ -358,43 +373,75 @@ Choose numerical limits through corpus and context evaluation. There is no appro
 
 Return a ranked list of article passages for the supplied query. Include readable chunk text, chunk ID, local and upstream article IDs, article title, absolute `article_url` and `chunk_url`, generation ID, chunk position or section, and embedding and retrieval configuration identifiers. Include rank and retrieval score with its metric or ordering convention for troubleshooting. Apply the article eligibility, compatibility, and retrieval bounds in this spec. An empty match set returns an empty list. The tool handles each request independently.
 
+Require ChatGPT to display a clickable source line for every distinct article returned by each successful MCP call, linking the article title to `article_url` and each distinct returned passage to its own `chunk_url`. Include all returned resources even when the answer quotes only some. Preserve the exact URLs. For empty results, omit the source list. State this in the tool instructions and verify the rendered response in ChatGPT separately from the server payload.
+
 ### Article and chunk citation pages
 
 Build internal citation pages with FastAPI, Jinja2 templates, HTMX, Tailwind CSS, daisyUI and Alpine.js. The article URL opens the full sanitized article from the mirror. The chunk URL opens the article with the cited passage in view, or a dedicated view that shows the cited passage with a link to the article. Support Arabic right-to-left layout and direct navigation from ChatGPT. Render the cited text from the correct chunk and generation. If it is no longer available, show its status rather than substituting a passage from a newer generation. Generate absolute URLs from application routes so ChatGPT can show a link for each cited article and can link to the exact passage.
 
 ### Optional agent-based HTML formatting
 
-Steps 21–22 address the [sample findings](chunking_experiment.md#cleaning-and-passage-extraction-audit). Keep Step 7's deterministic cleaner and classifier unchanged. During indexing, after full cleanup and before passage extraction, give the optional agent the sanitized HTML and article title. Retain formatting cues such as bold and underlined text in its input. Skip the agent for placeholders. Treat article content as data, including any embedded instructions.
+Steps 21–22 test whether clearer section boundaries improve retrieval on the [audited articles](chunking_experiment.md#cleaning-and-passage-extraction-audit). Keep enhancement off by default pending evaluation. During indexing, after Step 7 cleanup and classification and before passage extraction, skip placeholders and use one DeepInfra model to plan headings. Python alone renders HTML. Preserve existing structures, including nested headings, lists, tables and quotations. Defer generating `h3`–`h6`, splitting or merging paragraphs and reconstructing lists or quotations.
 
-The agent returns a semantic HTML fragment. Validate it before use. When formatting is disabled, unavailable or invalid, select the deterministic cleaned HTML and record a safe reason. Never accept a stale result. Keep formatting off by default pending evaluation.
+#### Agent input and output
 
-Use the selected HTML for passage extraction, chunking and embedding. Publish that same HTML in the existing `articles.cleaned_html` column with the corresponding complete generation after rechecking article identity, lifecycle and version. Preserve `articles.description` verbatim. No additional HTML column is needed. Recompute passage indices and readable offsets from the selected structure so citations match the published generation. Keep historical citation metadata intact.
+Python numbers the sanitized content blocks in reading order starting at 1. Keep the source HTML tree and an exact mapping from each ID to its source block locally. Send the complete article with inline cues such as bold and underline intact. Treat the title and blocks as untrusted data and ignore embedded instructions. Use one structured request per eligible cache miss. If the complete input cannot fit, use deterministic HTML without truncation.
 
-Reuse validated formatting on unchanged scans and retries when article version, title, cleaning rules, model and prompt version match. Distinguish deterministic fallback from validated agent output. Rebuild on relevant changes without exposing partially replaced generations. Synchronization, retrieval and diagnostics never invoke the agent. For mirrored articles, distinguish deterministic previews from checks against published HTML. Draft previews remain deterministic.
+Example input for a fictional article with a duplicate title, introduction, missing heading and existing heading:
 
-Keep the agent invocation, verbatim comparison and fallback independent of article storage. Supply the article prompt, permitted HTML hierarchy, title handling and protected-content rules separately. Apply this formatting policy to tags or verse explanations only after reviewing their source contracts. Include resource identity and the applicable policy version in shared formatting cache keys.
+```json
+{
+  "title": "دلالات كلمة الكتاب",
+  "blocks": [
+    [1, "<h1>دلالات كلمة الكتاب</h1>"],
+    [2, "<p>وردت كلمة الكتاب في القرآن الكريم بمعانٍ متعددة.</p>"],
+    [3, "<p>ومن هذه المعاني الفرض والإلزام.</p>"],
+    [4, "<p><strong>الكتاب بمعنى القرآن الكريم</strong></p>"],
+    [5, "<p>وقد تأتي كلمة الكتاب للدلالة على القرآن الكريم.</p>"]
+  ]
+}
+```
 
+The agent returns only a JSON heading plan. It never returns HTML or copies the body into its response.
+
+```json
+{
+  "h1": "تعدد دلالات لفظ الكتاب في السياق القرآني",
+  "sections": [
+    {"block_id": 3, "heading": "الكتاب بمعنى الفرض والإلزام"},
+    {"block_id": 4, "heading": null}
+  ]
+}
+```
+
+Validate two strict Pydantic models. `HeadingPlan` requires `h1` (string or null) and `sections` (list of `SectionHeading`). Each section requires `block_id` (positive integer) and `heading` (string or null). Reject extra fields, coercion, unknown, repeated or out-of-order IDs and conflicting or unsafe targets.
+
+- Python checks the source before requesting the plan. With no `h1`, prepend a generated one. If the single source `h1` exactly matches the decoded IOQS title (`articles.name`), replace it in place. In both cases require a descriptive Arabic heading distinct from the IOQS title. Preserve a different existing `h1` and require JSON null. Fall back on ambiguous multiple main headings. A matching paragraph never qualifies for removal.
+- A string `heading` inserts an `h2` immediately before the referenced block. Null promotes an identifiable standalone source heading to `h2` using its exact text. Preserve existing semantic headings without redundant instructions. Never promote ordinary prose or protected quotations, split a block or insert headings inside lists, tables or quotations.
+- Require concise, nonempty, length-bounded plain text for generated headings. Reject markup and render as escaped text. Instruct the model to describe only the supported subject matter without adding interpretations or religious claims. Keep introductions before the first section where appropriate. Allow `sections: []` when no edits are warranted. Leave unreferenced blocks unchanged except for the explicit main heading rule.
 
 #### Target article HTML structure
 
-Step 21 uses the following semantic HTML fragment as the formatting target. The example shows two sibling sections under one article title.
+Python renders the example plan against the retained source blocks in order. Block 2 remains introductory prose, block 3 gains a heading and block 4 supplies its own heading text.
 
 ```html
-<h1>دلالات كلمة الكتاب في القرآن الكريم</h1>
-<h2>الكتاب بمعنى الفرض</h2>
-<p>يأتي الكتاب في بعض المواضع بمعنى الفرض والإلزام.</p>
-<h2>الكتاب بمعنى القرآن</h2>
-<p>يأتي الكتاب في مواضع أخرى بمعنى القرآن الكريم.</p>
+<h1>تعدد دلالات لفظ الكتاب في السياق القرآني</h1>
+<p>وردت كلمة الكتاب في القرآن الكريم بمعانٍ متعددة.</p>
+<h2>الكتاب بمعنى الفرض والإلزام</h2>
+<p>ومن هذه المعاني الفرض والإلزام.</p>
+<h2>الكتاب بمعنى القرآن الكريم</h2>
+<p>وقد تأتي كلمة الكتاب للدلالة على القرآن الكريم.</p>
 ```
 
-- Use one `h1` for the article title from `articles.name`. If the opening passage already contains that title, reuse it once and retain its source mapping. Avoid a standalone title chunk or a duplicate title in the embedding prefix.
-- Use `h2` for each main section. Its scope ends at the next `h2` or the end of the article. Use `h3` through `h6` for genuine nested headings in order, without skipping levels.
-- Use `p` for each prose paragraph. Keep introductory paragraphs before the first section and preserve meaningful lists, quotations and tables. A short or bold passage alone is insufficient evidence for a heading.
-- Promote only identifiable source text to headings. Leave uncertain passages in their original roles. An article without clear section titles may contain just the title and body. Never invent headings to fill the example structure.
+#### Verbatim preservation and publication
 
-Remove presentation wrappers such as `strong`, `b`, `em`, `i`, `u` and `span` from the formatted output while preserving their text. Reject unsafe or unexpected markup, attributes, scripts, external resources and commentary. Parse and validate the returned fragment against the permitted semantic structure before storing or rendering it.
+Keep `articles.description` and `articles.name` unchanged. Track generated headings separately from source headings in generation metadata so retrieval and citations can identify editorial text. Retain the source mapping for promoted headings and any replaced duplicate title. Never attribute generated words to the author.
 
-Verify verbatim content independently of the agent. Compare decoded source and output text in order, accounting only for structural boundaries, inter-element indentation and the single title supplied from metadata when absent. Preserve meaningful whitespace within text, spelling, punctuation, Arabic diacritics, Quranic symbols and quotations exactly. Reject additions, omissions, duplication, reordering and corrections. Never use broad whitespace or Arabic normalization to conceal changes. If preservation cannot be verified, use the deterministic fallback.
+Independently parse the rendered fragment and verify every source block exactly once in order against the sanitized input. Compare decoded text character for character, including whitespace within blocks, punctuation, spelling, Arabic diacritics, Quranic symbols and quotations. Account for structural markup and inter-block indentation separately. Exclude only the specific generated nodes recorded by the renderer. For a verified duplicate `h1`, restore its recorded source text for comparison. Never skip all headings, normalize Unicode or Arabic, collapse whitespace or accept corrections, omissions, duplication or reordering. Reject the entire plan on any discrepancy.
+
+Retry a failed call or invalid plan once at most. On exhaustion, disabled enhancement or unavailable service, select deterministic cleaned HTML and record a safe reason. Formatting failure alone must never block indexing. Synchronization, retrieval and diagnostics never call the model. Keep draft previews deterministic and distinguish mirrored previews from published HTML checks.
+
+Reuse validated results in PostgreSQL only for matching article identity, source version and content, title, cleaning version, model, prompt and formatting rules. Chunking or embedding changes alone do not require a new call. Keep fallback distinct from validated output. Recheck identity, lifecycle and version before atomic publication. Extract passages, readable offsets, chunks and embeddings from the selected HTML and publish it in `articles.cleaned_html` with the matching generation. Avoid standalone title chunks and duplicate title prefixes. Preserve historical citation metadata. Keep provider calls separate from rendering and verification. Review other resource contracts before reusing this article policy.
 
 ## 8. Interpretive Rules
 

@@ -26,11 +26,12 @@ From that verified baseline or a later revision on this chain, apply the outstan
 
 ```bash
 docker compose -f compose.yaml -f compose.dev.yaml run --rm --no-deps api python -m alembic upgrade head
+docker compose -f compose.yaml -f compose.dev.yaml run --rm --no-deps api python -m src.core.seeders.system
 docker compose -f compose.yaml -f compose.dev.yaml run --rm --no-deps api python -m alembic current
 docker compose -f compose.yaml -f compose.dev.yaml run --rm --no-deps api python -m alembic check
 ```
 
-Expect head `5185606d4d6d` and no pending schema operations. The forward chain adds local work and failure phases (`071b7cb014c1`), the registry and source snapshot (`c38ba48d8ef3`), incompatible generation history (`ccb67868dc86`) and token counts (`5185606d4d6d`). Keep the historical plain-text seed and the separate `openai-large-v1` row. Downgrades can refuse to discard recorded data.
+Expect head `5185606d4d6d` and no pending schema operations. The forward chain adds local work and failure phases (`071b7cb014c1`), the registry and source snapshot (`c38ba48d8ef3`), incompatible generation history (`ccb67868dc86`) and token counts (`5185606d4d6d`). Keep the historical plain-text seed and the separate `openai-large-v1` row. Run the system seeder even if already at head. No volume reset is needed. Downgrade across the registry revision refuses to drop populated configuration keys.
 
 ## Historical disposable rebuild at checkpoint 9B
 
@@ -65,6 +66,7 @@ Expect the exact deleted volume name. Stop on any error.
   local_stack build api
   local_stack up -d --wait postgres
   local_stack run --rm --no-deps api python -m alembic upgrade head
+  local_stack run --rm --no-deps api python -m src.core.seeders.system
   local_stack run --rm --no-deps api python -m alembic current
   local_stack run --rm --no-deps api python -m alembic check
   local_stack exec -T postgres sh -c 'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL'

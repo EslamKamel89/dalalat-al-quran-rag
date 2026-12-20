@@ -28,9 +28,9 @@ def test_populated_registry_migration(postgres_settings):
         POSTGRES_PASSWORD=settings.postgres_password.get_secret_value(),
     )
 
-    def migrate(*args, blocked=None):
+    def migrate(*args, blocked=None, module="alembic"):
         result = subprocess.run(
-            [sys.executable, "-m", "alembic", *args],
+            [sys.executable, "-m", module, *args],
             cwd=Path(__file__).resolve().parents[4],
             env=env,
             capture_output=True,
@@ -60,8 +60,13 @@ def test_populated_registry_migration(postgres_settings):
         migrate("upgrade", "071b7cb014c1")
         db = await connect(database)
         try:
+            assert await db.fetchval("SELECT count(*) FROM embedding_models") == 0
             await db.execute(
                 """
+                INSERT INTO embedding_models(provider,model_name,dimensions,version,configuration)
+                VALUES ('openai','text-embedding-3-large',3072,'1',
+                    '{"input_format_version":"1","document_input":"plain_chunk_text",
+                      "query_input":"plain_query_text"}');
                 INSERT INTO ingestion_jobs(source_type,mode,phase,status,page_size,created_at)
                 VALUES ('article','sync_only','synchronize','completed',10,now());
                 INSERT INTO document_generations(source_type,source_id,status,expected_chunk_count,
@@ -75,6 +80,12 @@ def test_populated_registry_migration(postgres_settings):
             )
             old = await db.fetchrow("SELECT id,configuration FROM embedding_models")
             migrate("upgrade", "head")
+            assert await db.fetchval("SELECT count(*) FROM embedding_models") == 1
+            migrate(module="src.core.seeders.system")
+            rows = "SELECT * FROM embedding_models ORDER BY id"
+            before = await db.fetch(rows)
+            migrate(module="src.core.seeders.system")
+            assert await db.fetch(rows) == before
             seed = await db.fetchrow(
                 "SELECT * FROM embedding_models WHERE configuration_key='openai-large-v1'"
             )
@@ -126,6 +137,9 @@ def test_populated_registry_migration(postgres_settings):
             """)
             await blocked("Downgrade would lose incompatible generation history")
             await db.execute("DELETE FROM ingestion_job_items WHERE incompatible_generation_id=73")
+            # Isolate each downgrade guard from the selector guard.
+            await blocked()
+            await db.execute("UPDATE embedding_models SET configuration_key=NULL")
             for table in ("ingestion_jobs", "document_generations"):
                 with pytest.raises(asyncpg.ForeignKeyViolationError):
                     await db.execute(f"UPDATE {table} SET embedding_model_id=-1")
@@ -142,34 +156,14 @@ def test_populated_registry_migration(postgres_settings):
             await db.execute("UPDATE document_generations SET source_ingested_at=now()")
             await blocked()
             await db.execute("UPDATE document_generations SET source_ingested_at=NULL")
-            await db.execute(
-                "UPDATE embedding_models SET configuration_key='legacy' WHERE id=$1",
-                old["id"],
-            )
-            await blocked()
-            await db.execute(
-                "UPDATE embedding_models SET configuration_key=NULL WHERE id=$1",
-                old["id"],
-            )
-            await db.execute(
-                "UPDATE embedding_models SET version='changed' WHERE id=$1", seed["id"]
-            )
-            await blocked("Expected unchanged openai-large-v1 seed")
-            await db.execute(
-                "UPDATE embedding_models SET version='1' WHERE id=$1", seed["id"]
-            )
-            await db.execute(
-                "INSERT INTO chunk_embeddings SELECT chunk_id,$1,embedding FROM chunk_embeddings",
-                seed["id"],
-            )
-            await blocked()
-            await db.execute(
-                "DELETE FROM chunk_embeddings WHERE embedding_model_id=$1", seed["id"]
-            )
+            # The seeder must not silently claim an unkeyed configuration.
+            migrate(module="src.core.seeders.system", blocked="Conflicting embedding configuration")
+            await db.execute("DELETE FROM embedding_models WHERE id=$1", seed["id"])
             migrate("downgrade", "071b7cb014c1")
             assert await db.fetchval("SELECT count(*) FROM embedding_models") == 1
             migrate("upgrade", "head")
             migrate("check")
+            migrate(module="src.core.seeders.system")
             assert (
                 await db.fetchrow(
                     "SELECT id,configuration FROM embedding_models WHERE configuration_key IS NULL"
@@ -186,6 +180,13 @@ def test_populated_registry_migration(postgres_settings):
                 )
                 == 1
             )
+            # With the legacy row missing, a keyed conflict rolls back its insertion.
+            await db.execute("DELETE FROM chunk_embeddings")
+            await db.execute("DELETE FROM embedding_models WHERE configuration_key IS NULL")
+            await db.execute("UPDATE embedding_models SET version='changed'")
+            migrate(module="src.core.seeders.system", blocked="Conflicting embedding configuration")
+            assert await db.fetchval("SELECT count(*) FROM embedding_models") == 1
+            assert await db.fetchval("SELECT version FROM embedding_models") == "changed"
         finally:
             # The Compose fixture removes the entire isolated cluster at teardown.
             await db.close()

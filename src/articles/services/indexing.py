@@ -50,7 +50,7 @@ async def prepare_articles(
         # Job 42 selects local IDs 17 and 18, including unchanged PENDING rows.
         async with session_factory.begin() as session:
             await _require_preparation(session, job_id)
-            candidates = await get_indexing_candidates(
+            candidates: list[IndexingCandidate] = await get_indexing_candidates(
                 session,
                 job_id=job_id,
                 after_article_id=after_article_id,

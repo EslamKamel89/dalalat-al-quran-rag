@@ -109,7 +109,7 @@ Table document_chunks {
 }
 
 Table embedding_models {
-  Note: 'Revision c38ba48d8ef3 adds the openai-large-v1 prefixed configuration alongside the historical plain-text row. Treat configurations as immutable. For example, registry row 1 can describe OpenAI text-embedding-3-large at 3072 dimensions with its input format. Retrieval embeds the question using the selected configuration and searches vectors linked to that row. A later provider receives its own configuration so it can be backfilled independently.'
+  Note: 'After schema migration, src.core.seeders.system installs the openai-large-v1 prefixed configuration alongside the historical plain-text row. Treat configurations as immutable. For example, registry row 1 can describe OpenAI text-embedding-3-large at 3072 dimensions with its input format. Retrieval embeds the question using the selected configuration and searches vectors linked to that row. A later provider receives its own configuration so it can be backfilled independently.'
 
   id bigint [pk, increment, note: 'Local ID for one embedding configuration, used to select compatible vectors']
   configuration_key text [unique, note: 'Unique settings selector such as openai-large-v1. Null for historical or unselectable rows.']

@@ -103,17 +103,6 @@ def upgrade() -> None:
     sa.ForeignKeyConstraint(['embedding_model_id'], ['embedding_models.id'], ),
     sa.PrimaryKeyConstraint('chunk_id', 'embedding_model_id')
     )
-    op.execute(
-        """
-        INSERT INTO embedding_models
-            (provider, model_name, dimensions, version, configuration)
-        VALUES (
-            'openai', 'text-embedding-3-large', 3072, '1',
-            '{"input_format_version": "1", "document_input": "plain_chunk_text",
-              "query_input": "plain_query_text"}'::jsonb
-        )
-        """
-    )
 
 
 def downgrade() -> None:

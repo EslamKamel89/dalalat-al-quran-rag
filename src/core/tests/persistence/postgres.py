@@ -63,6 +63,9 @@ def postgres_settings(tmp_path_factory):
         assert scalar("SELECT to_regtype('source_type')") == "source_type"
         run(*migration, "upgrade", "head")
         run(*migration, "check")
+        assert scalar("SELECT count(*) FROM embedding_models") == "0"
+        run(sys.executable, "-m", "src.core.seeders.system")
+        assert scalar("SELECT count(*) FROM embedding_models") == "2"
         from src.core.config.settings import Settings
 
         yield Settings(

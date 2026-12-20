@@ -19,16 +19,6 @@ branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
 
-# Keep the original plain-text row and its vectors under their original ID.
-# A job selecting openai-large-v1 will use this separate, prefixed configuration.
-SEED = """
-    'openai', 'text-embedding-3-large', 3072, '1',
-    '{"encoding": "cl100k_base", "max_input_tokens": 8192, "input_format_version": "v1"}'::jsonb,
-    'openai-large-v1'
-"""
-COLUMNS = "provider, model_name, dimensions, version, configuration, configuration_key"
-
-
 def upgrade() -> None:
     op.add_column(
         "embedding_models", sa.Column("configuration_key", sa.Text(), nullable=True)
@@ -38,10 +28,6 @@ def upgrade() -> None:
         "embedding_models",
         ["configuration_key"],
     )
-    # An exact pre-existing configuration must not be silently claimed by this
-    # revision. The composite constraint aborts the transaction on a collision.
-    op.execute(f"INSERT INTO embedding_models ({COLUMNS}) VALUES ({SEED})")
-
     for table in ("ingestion_jobs", "document_generations"):
         op.add_column(
             table, sa.Column("embedding_model_id", sa.BigInteger(), nullable=True)
@@ -67,22 +53,15 @@ def downgrade() -> None:
         "chunk_embeddings IN ACCESS EXCLUSIVE MODE"
     )
     op.execute(
-        f"""
+        """
         DO $$
         BEGIN
             IF EXISTS (SELECT FROM ingestion_jobs WHERE embedding_model_id IS NOT NULL)
                OR EXISTS (SELECT FROM document_generations
                           WHERE embedding_model_id IS NOT NULL OR source_ingested_at IS NOT NULL)
-               OR EXISTS (SELECT FROM embedding_models WHERE configuration_key IS NOT NULL
-                          AND configuration_key <> 'openai-large-v1')
-               OR EXISTS (SELECT FROM chunk_embeddings e JOIN embedding_models m
-                          ON m.id = e.embedding_model_id WHERE m.configuration_key = 'openai-large-v1')
+               OR EXISTS (SELECT FROM embedding_models WHERE configuration_key IS NOT NULL)
             THEN
                 RAISE EXCEPTION 'Downgrade would lose embedding registry history';
-            END IF;
-            DELETE FROM embedding_models WHERE ({COLUMNS}) = ({SEED});
-            IF NOT FOUND THEN
-                RAISE EXCEPTION 'Expected unchanged openai-large-v1 seed';
             END IF;
         END $$;
     """

@@ -22,7 +22,7 @@ def database(postgres_settings):
                 )
             )
 
-            # Preserve migration seeds across ingestion tests. Remove only
+            # Preserve system seeds across ingestion tests. Remove only
             # temporary fixture models after their dependent vectors are gone.
             await connection.execute(
                 text("DELETE FROM embedding_models WHERE provider = 'fixture'")
