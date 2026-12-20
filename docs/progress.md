@@ -12,8 +12,8 @@ Track the [approved master plan](master_plan.md). Record completion dates as YYY
 | 6 | 2 | Test the IOQS client, mirroring and durable scan history | Complete | 2026-12-15 | `.venv/bin/python -m pytest` passed all 50 tests including 35 new cases. Verified migrations, pagination, lifecycle, cleanup, atomic rollback, replay, historical reports, resource isolation and deletion review. Two existing SQLModel deprecation warnings in the embedding repository. Separate [live IOQS page check](data_api_ssot.md) passed. |
 | 7 | 2 | Implement cleaning, chunking, and indexing | Complete | 2026-12-19 | All 12 checkpoints verified. Final root `.venv/bin/python -m pytest -q` passed 164 tests and 4 subtests in 153.42s. Disposable migration checks and production corpus replay passed. |
 | 8 | 2 | Test cleaning, chunking, and indexing | Complete | 2026-12-19 | Root `.venv/bin/python -m pytest` passed all 180 tests in 151.14s, including 16 added cases. Disposable Compose PostgreSQL/pgvector and mocked IOQS and embedding traffic. No application changes required. |
-| 9 | 3 | Implement background execution, leases, recovery and the local trigger | Pending | — | — |
-| 10 | 3 | Test workers, lease recovery, checkpoint resume and the local trigger | Pending | — | — |
+| 9 | 3 | Implement background execution, leases, recovery and the manual trigger | Pending | — | — |
+| 10 | 3 | Test workers, lease recovery, checkpoint resume and the manual trigger | Pending | — | — |
 | 11 | 3 | Run local IOQS sync-only ingestion | Pending | — | — |
 | 12 | 3 | Verify mirror integrity and repeated synchronization | Pending | — | — |
 | 13 | 3 | Implement article and chunk diagnostics in JSON and RTL pages | Pending | — | — |
@@ -34,6 +34,8 @@ Track the [approved master plan](master_plan.md). Record completion dates as YYY
 | 28 | 8 | Test production scheduling | Pending | — | — |
 
 ## Notes
+
+- 2026-12-20, Steps 9–10. To test workers during implementation, deliver public read-only job monitoring now using PostgreSQL and bounded Redis activity. Steps 25–26 extend coverage for later stages and failure review. Keep manual enqueue available in development and production so operators can trigger scans independently of scheduling. Require the configured Authorization value for every non-GET application request. Review later clients, including MCP, for header compatibility before integration.
 
 - 2026-12-20, Step 7 registry change verified. Both model defaults moved out of the two local Alembic revisions into `python -m src.core.seeders.system` so system data can evolve independently of schema history. Run it after migrations on fresh installs, upgrades and restored deployments. Step 8 fixtures now seed explicitly. Five targeted PostgreSQL tests passed, covering schema-only upgrades, repeated seeds, conflict rollback, legacy vectors and downgrade guards. No development reset required.
 
@@ -132,7 +134,7 @@ Track the [approved master plan](master_plan.md). Record completion dates as YYY
 
 - 2026-12-15, Steps 5–6 and later resource milestones. Keep `source_type` on both jobs and items so a future job can contain several resources with overlapping IDs. Use historical `source_id`, shared `mirror_action` and the item key `(job_id, source_type, upstream_id)`. Step 6 verifies isolation across types. Mixed execution will require per-resource checkpoints, coverage and leases.
 
-- 2026-12-15, Steps 5–6, 9–10 and 13–14. Durable history moved to Step 5 because each page must commit its mirror changes, report items and checkpoint atomically from the first scan. Step 6 verifies failure isolation, replay, reconstruction, historical titles and latest-inventory deletion eligibility. Step 9 reuses the tables for leases, Dramatiq, Redis, recovery and the local trigger. Step 10 tests worker recovery. Steps 13–14 render and test all nine report sections from persisted history. This supersedes the earlier persistence schedule.
+- 2026-12-15, Steps 5–6, 9–10 and 13–14. Durable history moved to Step 5 because each page must commit its mirror changes, report items and checkpoint atomically from the first scan. Step 6 verifies failure isolation, replay, reconstruction, historical titles and latest-inventory deletion eligibility. Step 9 reuses the tables for leases, Dramatiq, Redis, recovery and the manual trigger. Step 10 tests worker recovery. Steps 13–14 render and test all nine report sections from persisted history. This supersedes the earlier persistence schedule.
 - 2026-12-15, Steps 5–6, 9–10 and 13–14. Detailed scan reports require immutable article titles, identities and actions so counts can be derived and history survives later edits and deletions. Steps 5–6 collect and test committed items and titled missing candidates. The initial plan assigned persistence to Steps 9–10. The revised schedule above moves it to Steps 5–6. Steps 13–14 implement and test the HTML report alongside the other FastAPI pages.
 - 2026-12-15, Steps 5–8. The user approved automatic restoration when a fresh IOQS scan returns the same soft-deleted article ID with explicit `deleted_at: null`. This lets articles reenter retrieval even when IOQS leaves `updated_at` unchanged. Steps 5–6 restore the existing row and verify pending state. Steps 7–8 rebuild and verify fresh chunks and embeddings before retrieval resumes.
 

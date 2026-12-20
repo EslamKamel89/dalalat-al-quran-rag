@@ -16,7 +16,7 @@ The application answers questions using relevant passages from API-backed articl
 1. Build the RAG functions in the service layer. Integrate IOQS articles as the first content resource. Discover and integrate the tags and verse explanation APIs in later resource milestones.
 2. Expose article context retrieval through FastAPI for testing. Keep the local endpoint that enqueues article ingestion separate.
 3. Expose the same article context retrieval through a stateless MCP tool that ChatGPT can call. Return a ranked list of chunks and trace metadata. ChatGPT handles conversation and answer generation. Application-managed answering, exact verse lookup, Rules retrieval, and persisted conversation memory are separate from this milestone.
-4. After Step 20B, implement and test optional AI formatting (21–22), background job monitoring (25–26) and production scheduling (27–28), in that order. Reuse the ingestion service used by the manual trigger.
+4. After Step 20B, implement and test optional AI formatting (21–22), background job monitoring extensions (25–26) and production scheduling (27–28), in that order. Reuse the ingestion service used by the manual trigger.
 
 Follow each implementation step with tests that exercise its changed behavior. Test the service as it is built, then test the FastAPI and MCP integrations when each is added. See [Testing and verification](#12-testing-and-verification).
 
@@ -40,7 +40,7 @@ Follow each implementation step with tests that exercise its changed behavior. T
 
 Only `__init__.py` may sit directly inside a feature folder under `src/` or inside `src/core/`. Put all other files in subdirectories named for their responsibility. For example, put shared settings in `src/core/config/settings.py`.
 
-Keep the RAG behavior in the service layer so FastAPI and MCP can use the same implementation. Use Docker Compose to run the application and ingestion stack in development and production. In local development, an unauthenticated endpoint may enqueue an article scan. Enable that endpoint only in local development. Production uses scheduled scans. Both triggers use the same article synchronization service. Start the article milestone with the manual trigger and add periodic scheduling after Step 26.
+Keep the RAG behavior in the service layer so FastAPI and MCP can use the same implementation. Use Docker Compose to run the application and ingestion stack in development and production. Require every non-GET application request, including HEAD and OPTIONS, to supply an Authorization header matching the entire secret value configured in .env. Reject missing, invalid or ambiguous credentials before side effects and fail closed when unconfigured. Keep secrets out of public pages, scripts, URLs and logs. Preserve existing GET access rules outside worker monitoring. Expose the secret-protected manual enqueue endpoint in development and production. Keep it available after scheduled scans begin. Both triggers use the same article synchronization service. Start the article milestone with the manual trigger and add periodic scheduling after Step 26.
 
 ### HTML pages and feature ownership
 
@@ -62,7 +62,7 @@ Use Tailwind CSS and daisyUI for all pages. Build `app.css` from classes across 
 
 Step 14B uses a named Cloudflare Tunnel for authenticated IOQS diagnostics and required assets only. Step 20 uses a separate hostname for ChatGPT team testing. Publish only MCP and citation paths on a dedicated development hostname. Enforce the chosen access policy independently of tunnel routing. Keep ingestion, reports, PostgreSQL and Redis private.
 
-For the first production release use a single EC2 host, GitHub pull and Docker Compose with runtime environment injection. Keep secrets out of Git, shell history and diagnostics. Use a separate proxied production hostname and generate absolute HTTPS links for the active environment. Disable the development trigger in production.
+For the first production release use a single EC2 host, GitHub pull and Docker Compose with runtime environment injection. Keep secrets out of Git, shell history and diagnostics. Use a separate proxied production hostname and generate absolute HTTPS links for the active environment. Verify the manual enqueue route requires the production secret and encrypted transport through to the origin.
 
 [Cloudflare Flexible SSL](https://developers.cloudflare.com/ssl/origin-configuration/ssl-modes/flexible/) encrypts the client connection but leaves origin HTTP readable and modifiable in transit. Limit origin HTTP to [Cloudflare IP ranges](https://developers.cloudflare.com/fundamentals/concepts/cloudflare-ip-addresses/) and validate the hostname. Shared proxy ranges cannot authenticate the caller. Check the Step 19 authentication choice and query sensitivity before cutover. Use encrypted origin transport before transmitting credentials or sensitive queries.
 
@@ -249,7 +249,7 @@ Record durable progress only after the corresponding record changes or retryable
 
 #### Background job monitoring
 
-Steps 25–26 add a read-only operational view separate from the Steps 13–14 editorial screens. Require authenticated, authorized access on all three GET routes. Keep them off public MCP routes.
+Steps 9–10 deliver and test the public read-only worker view. Steps 25–26 extend it with later processing stages and deeper failure review. Allow anonymous GET access to all three routes. Expose only allowlisted operational fields and sanitized failure categories. Keep editorial diagnostics separate. Keep them off public MCP routes.
 
 | Route | Result |
 | --- | --- |
@@ -318,7 +318,7 @@ Reject a zero-total IOQS article inventory with `IOQSPaginationError` before yie
 
 #### Four-phase article ingestion
 
-Persist mode and phase before execution. One job ID covers the requested passes and retries. Step 9 exposes these modes through the development trigger. Reject unknown modes. Default manual and scheduled ingestion to FULL.
+Persist mode and phase before execution. One job ID covers the requested passes and retries. Step 9 exposes these modes through the protected manual trigger. Reject unknown modes. Default manual and scheduled ingestion to FULL.
 
 | Mode | Ordered passes |
 | --- | --- |
@@ -533,7 +533,7 @@ Follow every implementation step with a testing step. Exercise each change throu
 | Database and migrations | Verify pgvector setup, async migrations, local and upstream identity constraints, content and chunk relationships, embedding configuration uniqueness, and the search path at the configured dimensions. |
 | Article ingestion | Test path pagination, inserts, qualifying updates, unchanged articles, placeholder and HTML cleaning, soft deletes, automatic restoration and reindexing, automatic hard deletes, stale worker results, and partial inventory behavior. |
 | Ingestion reports | Step 6 verifies resource-scoped uniqueness, isolation of overlapping upstream IDs, job transitions, immutable reconstruction, derived grouping and counts, independent failures, atomic page commits, rollback after partial progress, idempotent replay, restart persistence, titles after edits and deletion, and atomic rollback on a stale local snapshot. Step 10 verifies worker retry and recovery against those same records. Check all nine HTML sections, counts, escaped RTL titles, and empty states. |
-| Workers and scheduling | Verify durable progress, leases and recovery, bounded retries, replacement failures after the mirror write, repeat delivery, and the local-only manual trigger. Verify the production schedule uses one owner. |
+| Workers and scheduling | Verify durable progress, leases and recovery, bounded retries, replacement failures after the mirror write, repeat delivery, and the secret-protected manual trigger in development and production. Verify the production schedule uses one owner. |
 | Retrieval and answering | Test vector compatibility, bounds and candidate filtering, generation and deletion filtering, Rules separation, reference resolution, exact verse lookup, quotation and citation validation, response metadata, and internal citation routes. |
 | Conversation | Test owner isolation, request serialization and idempotency, complete message pairs, summary coverage and retry, and fresh evidence for references. |
 | FastAPI and MCP | Test each integration when added and verify it uses the same RAG service. |

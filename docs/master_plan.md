@@ -92,25 +92,31 @@ Verify all five mode plans, phase barriers, credential-free local processing, in
 
 ## Phase 3 — Background processing and operations
 
-### 9. Implement background execution, recovery and the local trigger
+### 9. Implement background execution, recovery and the manual trigger
 
-**Manual walkthrough** — Development-only enqueue route → Redis/Dramatiq enqueueing and worker entry point → scan orchestration and recovery → lease operations using Step 5 jobs and items → lease model and migration. Include Compose wiring for the worker.
+**Manual walkthrough** — Secret-protected enqueue route → Redis/Dramatiq enqueueing and worker entry point → scan orchestration and recovery → lease operations using Step 5 jobs and items → lease model and migration. Include Compose wiring for the worker.
 
 Implement only the article task from the [three-task design](spec.md#61-scheduling-jobs-and-recovery). Bind its entry point to `article` and keep orchestration separate from article-specific operations.
 
-Accept sync_only, prepare_only, chunk_only, embed_only and full (default). Document commands in commands.md. Wire the coordinator into run_ingestion(). Persist mode before work and resume the current phase under the resource lease. Keep the enqueue route local-only and nonblocking. Use bounded retries and durable failure reporting.
+Require every non-GET application request, including HEAD and OPTIONS, to supply an Authorization header matching the entire secret value configured in .env. Reject missing, invalid or ambiguous credentials before side effects and fail closed when unconfigured. Keep secrets out of public pages, scripts, URLs and logs. Preserve existing GET access rules outside worker monitoring.
 
-### 10. Test workers, recovery, and the local trigger
+Deliver the public read-only [worker monitor](spec.md#background-job-monitoring) in this step. Review each static page before integration. Use PostgreSQL for committed facts and optional expiring Redis events for transient details. Follow the [checkpoint plan](step_09/checkpoints.md).
+
+Accept sync_only, prepare_only, chunk_only, embed_only and full (default). Document commands in commands.md. Wire the coordinator into run_ingestion(). Persist mode before work and resume the current phase under the resource lease. Keep the protected enqueue route nonblocking in development and production. Use bounded retries and durable failure reporting.
+
+### 10. Test workers, recovery, and the manual trigger
+
+Verify non-GET authorization and public GET access, redaction, progress accuracy, transitions, polling, terminal states and telemetry failure isolation with a fixture worker in Compose.
 
 Test interruption at each boundary and chunk_only followed by embed_only without another IOQS request. Verify direct full ingestion and two consecutive sync-only runs followed by full ingestion using deterministic IOQS fixtures, mocked embeddings and disposable PostgreSQL. Check distinct job histories, terminal timestamps, no OpenAI calls during sync-only, unchanged pending and failed retries, latest-version indexing, deletion safeguards, no duplicate generations and no overlapping jobs. Check migration upgrade, downgrade and schema drift.
 
-Verify the article task rejects a job for another resource before writes and leaves unrelated leases and checkpoints untouched. Verify the default full mode, explicit sync-only mode, invalid modes and recovery without unintended indexing. Add tests for enqueue behavior, job status and counters, duplicate delivery, overlapping scans, expired leases, durable resume, and retry after the mirror write. Verify failed builds are picked up independently of article timestamps and that production does not expose the manual route. Run a worker integration check using PostgreSQL and Redis.
+Verify the article task rejects a job for another resource before writes and leaves unrelated leases and checkpoints untouched. Verify the default full mode, explicit sync-only mode, invalid modes and recovery without unintended indexing. Add tests for enqueue behavior, job status and counters, duplicate delivery, overlapping scans, expired leases, durable resume, and retry after the mirror write. Verify failed builds are picked up independently of article timestamps and that both development and production accept valid authorized enqueue requests and reject missing, incorrect or unconfigured secrets before job creation or dispatch. Run a worker integration check using PostgreSQL and Redis.
 
 Verify synchronization failure prevents indexing, indexing failure preserves coverage, and recovery after inventory completion skips IOQS and deletion. Check terminal timestamps and completion with individual failures. Interrupt a worker after page commit and verify recovery resumes the same job without duplicate items or rewritten actions. Test lease loss, stale worker rejection, retry resolution and resumed coverage validation.
 
 ### 11. Synchronize real IOQS articles locally
 
-Start Compose and submit `sync_only` through the development HTTP trigger. Monitor the worker and record the job ID and outcome.
+Start Compose and submit `sync_only` through the protected local HTTP trigger. Monitor the worker and record the job ID and outcome.
 
 ### 12. Verify the local mirror
 
@@ -216,13 +222,13 @@ Repeat the [20-article audit](chunking_experiment.md#cleaning-and-passage-extrac
 
 ### 25. Implement live background job monitoring
 
-Deliver the static job list and detail page with sample progress first. After review, implement authenticated routes and add the HTMX progress fragment and focus-aware polling described in [background job monitoring](spec.md#background-job-monitoring). Trace the read service to existing PostgreSQL records. Add a shared progress reporter at worker and orchestration boundaries for details available only during execution. Keep optional Redis telemetry independent of broker operations. Include AI formatting when enabled. Implement article monitoring first and allow later resource handlers to supply their own stages.
+Extend the public job list, detail and progress fragment delivered in Steps 9–10. Preserve the polling behavior described in [background job monitoring](spec.md#background-job-monitoring). Trace the read service to existing PostgreSQL records. Extend the shared progress reporter at worker and orchestration boundaries for details available only during execution. Keep optional Redis telemetry independent of broker operations. Include AI formatting when enabled. Implement article monitoring first and allow later resource handlers to supply their own stages.
 
 Apply the [failure review](spec.md#failure-review-by-phase) to recorded job and item outcomes across all four phases.
 
 ### 26. Test background job monitoring
 
-Check authorized and denied requests on every route, job isolation, safe rendering, accurate counts and unknown totals. Exercise all five modes, skipped work, retries, recovery, worker stalls, terminal states and missing, stale or unavailable Redis telemetry. Verify reporting failures cannot interrupt ingestion. Test focus, visibility, immediate refresh, the 30-second interval, slow requests and stopping after the final refresh. Verify a manually triggered fixture job in Compose before scheduling.
+Recheck anonymous monitoring GETs and protected non-GET requests, job isolation, safe rendering, accurate counts and unknown totals. Exercise all five modes, skipped work, retries, recovery, worker stalls, terminal states and missing, stale or unavailable Redis telemetry. Verify reporting failures cannot interrupt ingestion. Test focus, visibility, immediate refresh, the 30-second interval, slow requests and stopping after the final refresh. Verify a manually triggered fixture job in Compose before scheduling.
 
 Inject each recorded failure type in the matrix. Verify scope, phase, evidence, filtering, redaction and retry history, including failures without article IDs and missing telemetry.
 
