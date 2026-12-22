@@ -11,7 +11,7 @@ from src.articles.models.storage import (
     DocumentGenerationStatus,
     SourceType,
 )
-from src.articles.repositories.storage import (
+from src.articles.repositories.articles import (
     get_article_by_upstream_id,
     get_article_inventory,
 )
@@ -19,9 +19,9 @@ from src.articles.schemas.ioqs import IOQSArticle
 from src.articles.services.lifecycle import MirrorAction
 from src.articles.services.mirroring import (
     ArticleSnapshotConflict,
-    get_article_scan_result,
     mirror_article,
 )
+from src.articles.services.scan_reports import get_article_scan_result
 from src.articles.tests.ingestion.ioqs import VERSION, record, scan
 from src.ingestion.tests.storage.database import (
     database,

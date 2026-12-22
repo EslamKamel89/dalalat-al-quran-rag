@@ -33,6 +33,24 @@ Track the [approved master plan](master_plan.md). Record completion dates as YYY
 
 ## Notes
 
+- 2026-12-22 · Step 9.4, refactor R8 · Split article persistence into [inventory and locking](../src/articles/repositories/articles.py), [indexing candidates](../src/articles/repositories/indexing.py) and [generation queries](../src/articles/repositories/generations.py). The inventory repository owns the snapshot shared with indexing. All ten declarations matched the indexed syntax trees. The full suite passed 278 tests and 21 subtests in 72.44s.
+
+- 2026-12-22 · Step 9.4, refactor R7 · The [IOQS client](../src/articles/clients/ioqs.py) retains HTTP requests and page iteration. [Pagination](../src/articles/clients/pagination.py) checks metadata, stable totals, duplicate IDs and final coverage. Existing exception imports and the client validation method remain available. Added an incomplete coverage test. The full suite passed 278 tests and 21 subtests in 73.40s.
+
+- 2026-12-22 · Step 9.4, refactor R6 · [Article routes](../src/ingestion/routes/articles.py) retain HTTP validation and response handling. The [publication service](../src/ingestion/services/publication.py) coordinates admission and publishes committed attempts for new, replacement and recovered jobs. All four endpoint contracts matched the indexed implementation. After updating the authentication test mocks, the full suite passed 277 tests and 21 subtests in 68.79s.
+
+- 2026-12-22 · Step 9.4, refactor R5 · [Article chunking](../src/articles/services/chunking.py) delegates [passage splitting](../src/articles/services/passage_splitting.py) and [range assembly](../src/articles/services/chunk_ranges.py). [Tokenization](../src/articles/services/tokenization.py) now supplies the shared embedding input formatter so each stage can count the same prefixed text without importing the coordinator. The syntax trees matched after two helper renames. The full suite passed 277 tests and 21 subtests in 69.97s.
+
+- 2026-12-22 · Step 9.4, refactor R4 · For 9.4F.1 follow [embedding.py](../src/articles/services/embedding.py) through request batches, [vector_storage.py](../src/articles/services/vector_storage.py) for eligible chunks and committed vectors, and [generation_activation.py](../src/articles/services/generation_activation.py) for publication. All nine functions and `EmbeddingWork` matched the indexed syntax trees after accounting for renames. The full suite passed 277 tests and 21 subtests in 70.72s.
+
+- 2026-12-22 · Step 9.4, refactor R3 · Split article indexing by phase into [preparation.py](../src/articles/services/preparation.py) and [chunk_processing.py](../src/articles/services/chunk_processing.py). Both use `load_article_for_indexing()` from preparation to recheck candidate snapshots. All 11 functions matched the indexed syntax trees after accounting for the loader rename. The full suite passed 277 tests and 21 subtests in 70.50s.
+
+- 2026-12-22 · Step 9.4, refactor R2 · Split ingestion admission and claims, PostgreSQL delivery tracking, job lifecycle and embedding configuration into four service modules. For 9.4D–F import cancellation checks from [job_lifecycle.py](../src/ingestion/services/job_lifecycle.py). All 15 declarations matched the indexed syntax trees. The full suite passed 277 tests and 21 subtests in 72.74s.
+
+- 2026-12-22 · Step 9.4, refactor R1 · Split article synchronization, page writes, reconciliation and scan reports into four service modules for easier navigation. Start 9.4D in [synchronization.py](../src/articles/services/synchronization.py). All 17 moved declarations matched the indexed implementation after accounting for three renames. The full suite passed 277 tests and 21 subtests in 73.19s. The earlier intermittent recovery finding remains open.
+
+- 2026-12-22 · Batch 9.4C approved · Use `IngestionCancelled` to stop at safe boundaries without passing cancellation flags through nested calls. After rollback, the coordinator or standalone scan rechecks the locked job and commits cancellation separately. Reuse this approach for pages, articles and embedding batches in 9.4D–F. The intermittent recovery check remains [open](current_step_issues.md).
+
 - 2026-12-22 · Step 9.3 accepted · The article actor can hand off one committed claim per job. Keep the worker opt-in to protect live deliveries while the coordinator is absent. In 9.4 connect shared execution and verify it in isolation before enabling normal startup.
 
 - 2026-12-22 · Step 9 testing · Share one disposable PostgreSQL server across storage modules to avoid repeating container startup and migration checks. Clone the seeded template per module to preserve committed-data isolation. Keep the dedicated registry migration database and existing per-test resets. The user’s full suite passed all 269 tests in 68.21s after the change, down from 184.56s.

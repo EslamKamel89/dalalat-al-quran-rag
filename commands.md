@@ -299,6 +299,10 @@ In Postman set one `Authorization` header to the raw `APP_AUTHORIZATION_SECRET` 
 | `/ingestion/articles/jobs/42/cancel` | None |
 | `/ingestion/articles/jobs/42/replace` | None |
 
+Keep `APP_IOQS_PAGE_SIZE` consistent across the API and worker while any article job is QUEUED or RUNNING. Change it only when both are idle. A mismatch at synchronization fails the job before the first IOQS request. Correct the configuration before replacement.
+
+If HTTP cleanup fails after synchronization commits PREPARE, the job can remain RUNNING. Confirm termination before manual repair. The repair endpoint is planned for 9.12.
+
 Replace 42 with the intended job ID. Recovery, cancellation and replacement take no query parameters. Replace only a FAILED article job. The server copies its mode into a new job. Use the new job_id returned by 202 or detail.job_id on dispatch failure (503) for subsequent actions. A 409 means the target is ineligible or ingestion is busy. Enqueue creates durable work even if publication fails. Until 9.4, keep the worker profile disabled on real queues and avoid explicitly starting the worker service. Without a handler it can consume a delivery and fail before claiming the job. The job remains QUEUED and may need manual recovery once execution is available. Never use /recover for RUNNING jobs. The planned 9.12 workflow requires confirmed worker termination before repair and a separate replacement request for FAILED jobs. A FAILED job requires manual replacement. The 60-second grace and cooldown settings apply only to delivery recovery. Remove the obsolete APP_INGESTION_RETRY_DELAY_SECONDS entry from older local configurations.
 
 For browser use, sign in at `/login`. The browser sends the HttpOnly session cookie automatically. Copy the readable `admin_csrf` cookie into the `X-CSRF-Token` header on same-origin mutations. For example, run this in the signed-in site's browser console to log out.

@@ -10,23 +10,24 @@ from src.articles.models.storage import (
     DocumentGeneration,
     SourceType,
 )
-from src.articles.services import indexing, mirroring
+from src.articles.services import preparation, scan_reports
 from src.core.config.settings import Settings
 from src.ingestion.services import ingestion
 from src.retrieval.models.embeddings import ChunkEmbedding
 
-from src.articles.repositories.storage import (
+from src.articles.repositories.articles import (
     get_article_by_upstream_id,
     get_article_inventory,
-    get_indexing_candidates,
 )
+from src.articles.repositories.indexing import get_indexing_candidates
 from src.articles.services.cleaning import CleanArticle
-from src.articles.services.indexing import (
-    _load_article_for_indexing,
+from src.articles.services.preparation import (
+    load_article_for_indexing,
     _persist_skipped_article,
 )
 from src.articles.schemas.ioqs import IOQSArticlePage
-from src.articles.services.mirroring import mirror_page, start_article_scan
+from src.articles.services.mirroring import mirror_page
+from src.articles.services.synchronization import start_article_scan
 from src.articles.tests.ingestion.ioqs import pages, record, scan
 from src.ingestion.models.jobs import (
     IngestionJob,
@@ -77,7 +78,7 @@ def test_preparation_rechecks_pending_milestone(database):
                 session, job_id=job_id, after_article_id=None, limit=10
             )
             assert candidate.upstream_id == 17
-        assert await _load_article_for_indexing(sessions, candidate) is not None
+        assert await load_article_for_indexing(sessions, candidate) is not None
 
         # Simulate a concurrent milestone change without changing the snapshot.
         for status in ArticleIndexingStatus:
@@ -86,7 +87,7 @@ def test_preparation_rechecks_pending_milestone(database):
             async with sessions.begin() as session:
                 article = await get_article_by_upstream_id(session, 17)
                 article.indexing_status = status
-            assert await _load_article_for_indexing(sessions, candidate) is None
+            assert await load_article_for_indexing(sessions, candidate) is None
             async with sessions() as session:
                 assert not await get_indexing_candidates(
                     session, job_id=job_id, after_article_id=None, limit=10
@@ -179,7 +180,7 @@ def test_prepare_only_batches_and_retry(database, prepare_run, monkeypatch):
         record(18, description="<p>...</p>"),
         record(19),
     ]
-    clean = indexing.clean_article_html
+    clean = preparation.clean_article_html
     seen = []
 
     def reject_once(description):
@@ -188,7 +189,7 @@ def test_prepare_only_batches_and_retry(database, prepare_run, monkeypatch):
             raise ValueError("bad content")
         return clean(description)
 
-    monkeypatch.setattr(indexing, "clean_article_html", reject_once)
+    monkeypatch.setattr(preparation, "clean_article_html", reject_once)
 
     async def verify():
         first = await prepare_run(sessions, records)
@@ -211,10 +212,10 @@ def test_prepare_only_batches_and_retry(database, prepare_run, monkeypatch):
             )
             item = await session.get(IngestionJobItem, (first, SourceType.ARTICLE, 17))
             assert item.failed and item.failed_phase == IngestionPhase.PREPARE
-        history = await mirroring.get_article_scan_result(sessions, first)
+        history = await scan_reports.get_article_scan_result(sessions, first)
         assert history.failed == 1 and history.inserted == 3
         second = await prepare_run(sessions, records)
-        report = await mirroring.get_article_scan_result(sessions, second)
+        report = await scan_reports.get_article_scan_result(sessions, second)
         assert report.unchanged == 3 and report.failed == 0
         async with sessions() as session:
             a = await get_article_by_upstream_id(session, 17)
@@ -225,7 +226,7 @@ def test_prepare_only_batches_and_retry(database, prepare_run, monkeypatch):
             assert a.cleaned_html == '<p dir="rtl">كُتِبَ عَلَيْكُمُ</p><p>الصِّيَامُ</p>'
         await prepare_run(sessions, records)
         assert seen[3:] == [html]  # Third pass has no eligible articles.
-        assert await mirroring.get_article_scan_result(sessions, first) == history
+        assert await scan_reports.get_article_scan_result(sessions, first) == history
 
     run(verify())
 
@@ -245,8 +246,8 @@ def test_prepare_only_batches_and_retry(database, prepare_run, monkeypatch):
 )
 def test_preparation_write_guards(database, prepare_run, monkeypatch, point):
     run, sessions = database
-    persist = indexing._persist_preparation
-    update = indexing.set_processing_item_failure
+    persist = preparation._persist_preparation
+    update = preparation.set_processing_item_failure
 
     async def intercept(factory, *, job_id, candidate, cleaned):
         async with sessions.begin() as session:
@@ -278,16 +279,16 @@ def test_preparation_write_guards(database, prepare_run, monkeypatch, point):
             raise asyncio.CancelledError
         raise RuntimeError("storage failed")
 
-    monkeypatch.setattr(indexing, "_persist_preparation", intercept)
+    monkeypatch.setattr(preparation, "_persist_preparation", intercept)
     if point in ("rollback", "cancel"):
-        monkeypatch.setattr(indexing, "set_processing_item_failure", interrupt)
+        monkeypatch.setattr(preparation, "set_processing_item_failure", interrupt)
 
     if point == "stale_failure":
 
         def reject(description):
             raise ValueError("malformed content")
 
-        monkeypatch.setattr(indexing, "clean_article_html", reject)
+        monkeypatch.setattr(preparation, "clean_article_html", reject)
 
     async def verify():
         records = [

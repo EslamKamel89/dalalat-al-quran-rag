@@ -34,8 +34,8 @@ def test_dispatch_failure_response(error, outcome):
     # dispatcher and HTTP handler between them without opening a connection.
     with (
         patch("src.main.get_settings", return_value=settings),
-        patch("src.ingestion.routes.articles.start_ingestion_job", return_value=42) as admit,
-        patch("src.ingestion.routes.articles.record_dispatch_outcome") as record,
+        patch("src.ingestion.services.publication.start_ingestion_job", return_value=42) as admit,
+        patch("src.ingestion.services.publication.record_dispatch_outcome") as record,
         patch("src.ingestion.services.dispatch.get_ingestion_broker") as factory,
         patch("src.ingestion.services.dispatch.pr") as diagnostic,
         TestClient(create_app(), follow_redirects=False) as client,
@@ -71,7 +71,7 @@ def test_recovery_request_guards():
     with (
         patch("src.main.get_settings", return_value=settings),
         patch("src.ingestion.routes.articles.reserve_article_recovery", return_value=None) as reserve,
-        patch("src.ingestion.routes.articles._publish_article_job") as publish,
+        patch("src.ingestion.routes.articles.publish_article_job") as publish,
         TestClient(create_app(), follow_redirects=False) as client,
     ):
         # Unauthorized requests and mode overrides cannot consume job 42's cooldown.
@@ -108,11 +108,11 @@ def test_dispatch_commit_failure(outcome, failure):
     job = SimpleNamespace(dispatch_attempts=1, last_dispatch_outcome=None)
     with (
         patch("src.main.get_settings", return_value=settings),
-        patch("src.ingestion.routes.articles.start_ingestion_job", return_value=42),
-        patch("src.ingestion.routes.articles.dispatch_article_ingestion") as publish,
-        patch("src.ingestion.services.jobs.get_article_job", return_value=job),
-        patch("src.ingestion.services.jobs.pr") as service_log,
-        patch("src.ingestion.routes.articles.pr") as route_log,
+        patch("src.ingestion.services.publication.start_ingestion_job", return_value=42),
+        patch("src.ingestion.services.publication.dispatch_article_ingestion") as publish,
+        patch("src.ingestion.services.delivery.get_article_job", return_value=job),
+        patch("src.ingestion.services.delivery.pr") as service_log,
+        patch("src.ingestion.services.publication.pr") as publication_log,
     ):
         app = create_app()
         app.dependency_overrides[get_session_factory] = lambda: factory
@@ -131,10 +131,10 @@ def test_dispatch_commit_failure(outcome, failure):
     transaction.__aexit__.assert_awaited_once()
     assert job.last_dispatch_outcome == outcome
     service_log.assert_not_called()
-    diagnostic = route_log.call_args_list[0].args[0]
+    diagnostic = publication_log.call_args_list[0].args[0]
     assert diagnostic["status"] == "dispatch_outcome_persistence_failed"
     assert diagnostic["job_id"] == 42 and diagnostic["outcome"] == outcome
-    assert "private database detail" not in response.text + str(route_log.call_args_list)
+    assert "private database detail" not in response.text + str(publication_log.call_args_list)
     if outcome == "confirmed":
         assert response.status_code == 202 and response.json() == {"job_id": 42}
     else:

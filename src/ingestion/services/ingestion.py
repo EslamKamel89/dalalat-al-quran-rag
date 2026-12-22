@@ -6,20 +6,27 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from src.articles.clients.ioqs import IOQSArticleClient
+from src.articles.services.chunk_processing import chunk_articles
 from src.articles.services.embedding import embed_articles
-from src.articles.services.indexing import chunk_articles, prepare_articles
-from src.articles.services.mirroring import synchronize_articles
+from src.articles.services.preparation import prepare_articles
+from src.articles.services.synchronization import synchronize_articles
 from src.core.config.settings import Settings
 from src.core.diagnostics.debug import pr
 from src.ingestion.models.jobs import IngestionMode, IngestionPhase
-from src.ingestion.services.jobs import (
-    fail_ingestion_job,
-    finish_processing_phase,
-    start_ingestion_job,
+from src.ingestion.services.embedding_configuration import (
     pin_embedding_configuration,
     report_incompatible_builds,
 )
+from src.ingestion.services.job_lifecycle import (
+    IngestionCancelled,
+    cancel_ingestion_job,
+    check_phase_entry,
+    fail_ingestion_job,
+    finish_processing_phase,
+)
+from src.ingestion.services.jobs import start_ingestion_job
 from src.retrieval.clients.embeddings import embedding_phase
+from src.retrieval.repositories.embeddings import EmbeddingConfiguration
 
 SessionFactory = async_sessionmaker[AsyncSession]
 
@@ -74,101 +81,74 @@ async def run_ingestion(
 ) -> int:
     """Run the requested article ingestion phases and return the job ID."""
 
-    title = "ArticleIngestion.run_ingestion"
-    started_at = perf_counter()
+    # 1. Inline CHUNK_ONLY starts with SYNCHRONIZE and creates job_id=42 once.
+    phase = resolve_phases(mode)[0]
+    job_id = await start_ingestion_job(
+        session_factory,
+        mode=mode,
+        initial_phase=phase,
+        page_size=settings.ioqs_page_size,
+    )
 
-    # Example: mode = CHUNK_ONLY selects SYNCHRONIZE, PREPARE
-    # and CHUNK. No embedding client is needed for this run.
-    phases: tuple[IngestionPhase, ...] = resolve_phases(mode)
+    # 2. Execute the job we just admitted and return its original ID.
+    await execute_ingestion(session_factory, job_id=job_id, mode=mode, settings=settings)
+    return job_id
+
+
+async def execute_ingestion(
+    session_factory: SessionFactory,
+    *,
+    job_id: int,
+    mode: IngestionMode,
+    settings: Settings,
+) -> None:
+    """Run a newly admitted or claimed job using its saved mode."""
+    title = "ArticleIngestion.execute_ingestion"
+    started_at = perf_counter()
+    # 1. job_id=42, mode=CHUNK_ONLY selects SYNCHRONIZE, PREPARE and CHUNK.
+    phases = resolve_phases(mode)
     pr(
         {
             "status": "started",
+            "job_id": job_id,
             "mode": mode.value,
             "phases": [phase.value for phase in phases],
         },
         title,
     )
 
-    # 1. Keep the committed ID even if cancellation arrives during job creation.
-    phase = phases[0]
-    creation = asyncio.create_task(
-        start_ingestion_job(
-            session_factory,
-            mode=mode,
-            initial_phase=phase,
-            page_size=settings.ioqs_page_size,
-        )
-    )
-    try:
-        job_id = await asyncio.shield(creation)
-    except asyncio.CancelledError:
-        job_id = await creation
-        await fail_ingestion_job(session_factory, job_id=job_id, phase=phase)
-        raise
-
     configuration = None
     try:
-        for index, phase in enumerate(phases):
-            if phase == IngestionPhase.SYNCHRONIZE:
-                # 2. Job 42 commits PREPARE before IOQS cleanup. A close error
-                # now belongs to PREPARE. SYNC_ONLY is already terminal.
-                async with httpx.AsyncClient() as http:
-                    client = IOQSArticleClient(client=http, settings=settings)
-                    await synchronize_articles(session_factory, client, job_id=job_id)
-                    phase = phases[1] if len(phases) > 1 else phase
-                continue
+        for phase in phases:
+            await check_phase_entry(session_factory, job_id=job_id, phase=phase)
 
-            # 3. EMBED_ONLY starts here without constructing an IOQS client.
-            if phase == IngestionPhase.PREPARE:
-                await prepare_articles(
+            if phase == IngestionPhase.SYNCHRONIZE:
+                # 2. Job 42 already enters PREPARE during synchronization.
+                await _synchronize_article_inventory(
                     session_factory, job_id=job_id, settings=settings
                 )
-            elif phase in (IngestionPhase.CHUNK, IngestionPhase.EMBED):
-                # FULL job 42 resolves once at CHUNK and reuses the same
-                # immutable configuration at EMBED. Job 43 selects independently.
-                if configuration is None:
-                    configuration = await pin_embedding_configuration(
-                        session_factory, job_id=job_id, phase=phase, settings=settings
-                    )
-                if phase == IngestionPhase.CHUNK:
-                    await chunk_articles(
-                        session_factory,
-                        job_id=job_id,
-                        settings=settings,
-                        configuration=configuration,
-                    )
-                else:
-                    if mode == IngestionMode.EMBED_ONLY:
-                        await report_incompatible_builds(
-                            session_factory,
-                            job_id=job_id,
-                            configuration=configuration,
-                            batch_size=settings.indexing_batch_size,
-                        )
-                    # Job 43 owns the adapter. No client opens until a valid batch exists.
-                    async with embedding_phase(settings, configuration) as embed_batch:
-                        await embed_articles(
-                            session_factory,
-                            job_id=job_id,
-                            settings=settings,
-                            configuration=configuration,
-                            embed_batch=embed_batch,
-                        )
-            else:
-                raise ValueError("Unsupported ingestion phase")
+                continue
 
-            # 4. Only a successful pass may advance. If cancelled during commit,
-            # wait for our own transition before identifying the phase to fail.
-            transition = asyncio.create_task(
-                finish_processing_phase(session_factory, job_id=job_id, phase=phase)
+            # 3. FULL job 42 carries the CHUNK model pin into EMBED.
+            if configuration is None and phase in (IngestionPhase.CHUNK, IngestionPhase.EMBED):
+                configuration = await pin_embedding_configuration(
+                    session_factory, job_id=job_id, phase=phase, settings=settings
+                )
+            await _process_article_phase(
+                session_factory,
+                job_id=job_id,
+                mode=mode,
+                phase=phase,
+                settings=settings,
+                configuration=configuration,
             )
-            try:
-                await asyncio.shield(transition)
-            except asyncio.CancelledError:
-                await transition
-                if index + 1 < len(phases):
-                    phase = phases[index + 1]
-                raise
+
+            # 4. Job 42 advances from PREPARE to CHUNK only after preparation succeeds.
+            await finish_processing_phase(session_factory, job_id=job_id, phase=phase)
+    except IngestionCancelled:
+        # Job 42 stops normally. Task cancellation and failures still propagate.
+        await cancel_ingestion_job(session_factory, job_id=job_id, phase=phase)
+        return
     except (Exception, asyncio.CancelledError):
         await fail_ingestion_job(session_factory, job_id=job_id, phase=phase)
         raise
@@ -181,4 +161,52 @@ async def run_ingestion(
         },
         title,
     )
-    return job_id
+
+
+async def _synchronize_article_inventory(
+    session_factory: SessionFactory, *, job_id: int, settings: Settings
+) -> None:
+    async with httpx.AsyncClient() as http:
+        client = IOQSArticleClient(client=http, settings=settings)
+        await synchronize_articles(session_factory, client, job_id=job_id)
+
+
+async def _process_article_phase(
+    session_factory: SessionFactory,
+    *,
+    job_id: int,
+    mode: IngestionMode,
+    phase: IngestionPhase,
+    settings: Settings,
+    configuration: EmbeddingConfiguration | None,
+) -> None:
+    if phase == IngestionPhase.PREPARE:
+        await prepare_articles(session_factory, job_id=job_id, settings=settings)
+        return
+
+    if configuration is None:
+        raise RuntimeError("Missing embedding configuration")
+    if phase == IngestionPhase.CHUNK:
+        await chunk_articles(
+            session_factory, job_id=job_id, settings=settings, configuration=configuration
+        )
+        return
+
+    if phase != IngestionPhase.EMBED:
+        raise ValueError("Unsupported ingestion phase")
+    if mode == IngestionMode.EMBED_ONLY:
+        # Local job 43 reports incompatible builds without opening an IOQS client.
+        await report_incompatible_builds(
+            session_factory,
+            job_id=job_id,
+            configuration=configuration,
+            batch_size=settings.indexing_batch_size,
+        )
+    async with embedding_phase(settings, configuration) as embed_batch:
+        await embed_articles(
+            session_factory,
+            job_id=job_id,
+            settings=settings,
+            configuration=configuration,
+            embed_batch=embed_batch,
+        )

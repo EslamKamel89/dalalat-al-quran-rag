@@ -17,7 +17,7 @@ from src.articles.models.storage import (
     DocumentGeneration,
     DocumentGenerationStatus,
 )
-from src.articles.services.mirroring import get_article_scan_result
+from src.articles.services.scan_reports import get_article_scan_result
 from src.articles.tests.ingestion.ioqs import pages, record
 from src.core.config.settings import Settings
 from src.ingestion.models.jobs import (

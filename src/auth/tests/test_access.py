@@ -8,6 +8,7 @@ from src.auth.tests.test_login import credentials
 from src.core.config.settings import Settings
 from src.ingestion.models.jobs import IngestionMode
 from src.ingestion.routes import articles
+from src.ingestion.services import publication
 from src.main import create_app
 
 
@@ -69,11 +70,11 @@ def test_management_access(client, method):
     with (
         patch.object(backend, "session_exists", return_value=True) as lookup,
         patch.object(articles, "failed_article_mode", return_value=IngestionMode.FULL) as failed,
-        patch.object(articles, "start_ingestion_job", side_effect=[42, 43]) as admit,
+        patch.object(publication, "start_ingestion_job", side_effect=[42, 43]) as admit,
         patch.object(articles, "reserve_article_recovery", return_value=2) as recover,
         patch.object(articles, "request_article_cancellation", return_value="cancelled") as cancel,
-        patch.object(articles, "dispatch_article_ingestion") as publish,
-        patch.object(articles, "record_dispatch_outcome") as record,
+        patch.object(publication, "dispatch_article_ingestion") as publish,
+        patch.object(publication, "record_dispatch_outcome") as record,
     ):
         def submit(auth):
             return [

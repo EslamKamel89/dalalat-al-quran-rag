@@ -145,7 +145,7 @@ async def set_processing_item_failure(
 ) -> None:
     """Record or clear a processing failure on an existing job item."""
 
-    # Synchronization failures are recorded by _fail_article_synchronization().
+    # Synchronization failures are recorded by fail_article_synchronization().
     # This helper updates existing preparation, chunking or embedding items.
     if phase not in (
         IngestionPhase.PREPARE,

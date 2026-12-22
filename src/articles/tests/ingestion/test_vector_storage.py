@@ -15,7 +15,9 @@ from src.articles.models.storage import (
     DocumentGeneration,
     DocumentGenerationStatus,
 )
-from src.articles.services.mirroring import get_article_scan_result
+from src.articles.services import embedding, generation_activation, vector_storage
+from src.articles.services.scan_reports import get_article_scan_result
+from src.articles.services.tokenization import build_embedding_input, count_tokens
 from src.articles.tests.ingestion.ioqs import pages, record
 from src.core.config.settings import Settings
 from src.ingestion.models.jobs import (
@@ -213,10 +215,8 @@ def test_bad_responses_stale_source_and_systemic_error(database, vector_run):
 
 
 def test_batch_write_rollback(database, vector_run, monkeypatch):
-    from src.articles.services import embedding
-
     run, sessions = database
-    original = embedding.add_chunk_embedding
+    original = vector_storage.add_chunk_embedding
     writes = 0
 
     async def fail_second(*args, **kwargs):
@@ -230,7 +230,7 @@ def test_batch_write_rollback(database, vector_run, monkeypatch):
         return [EmbeddingResult(i, [1.0] * 3072) for i in range(len(texts))]
 
     async def verify():
-        monkeypatch.setattr(embedding, "add_chunk_embedding", fail_second)
+        monkeypatch.setattr(vector_storage, "add_chunk_embedding", fail_second)
         with pytest.raises(RuntimeError, match="storage interrupted"):
             await vector_run(sessions, embed, IngestionMode.FULL, 2)
         async with sessions() as session:
@@ -276,10 +276,8 @@ def test_batch_write_rollback(database, vector_run, monkeypatch):
     ],
 )
 def test_publication_rechecks_locked_state(database, vector_run, monkeypatch, change):
-    from src.articles.services import embedding
-
     run, sessions = database
-    activate = embedding._activate_generation
+    activate = embedding.activate_generation
 
     async def race(factory, job_id, configuration, work):
         # Another transaction commits between vector storage and publication.
@@ -320,7 +318,7 @@ def test_publication_rechecks_locked_state(database, vector_run, monkeypatch, ch
         return [EmbeddingResult(0, [1.0] * 3072)]
 
     async def verify():
-        monkeypatch.setattr(embedding, "_activate_generation", race)
+        monkeypatch.setattr(embedding, "activate_generation", race)
         await vector_run(sessions, None, IngestionMode.CHUNK_ONLY, 1)
         if change == "phase":
             with pytest.raises(RuntimeError, match="Inactive"):
@@ -344,10 +342,8 @@ def test_publication_rechecks_locked_state(database, vector_run, monkeypatch, ch
 
 
 def test_activation_rollback_and_cached_retry(database, vector_run, monkeypatch):
-    from src.articles.services import embedding
-
     run, sessions = database
-    update = embedding.set_processing_item_failure
+    update = generation_activation.set_processing_item_failure
 
     async def interrupt(session, **kwargs):
         await update(session, **kwargs)
@@ -361,7 +357,7 @@ def test_activation_rollback_and_cached_retry(database, vector_run, monkeypatch)
         return [EmbeddingResult(0, [1.0] * 3072)]
 
     async def verify():
-        monkeypatch.setattr(embedding, "set_processing_item_failure", interrupt)
+        monkeypatch.setattr(generation_activation, "set_processing_item_failure", interrupt)
         with pytest.raises(RuntimeError, match="publication interrupted"):
             await vector_run(sessions, embed, IngestionMode.FULL, 1)
         async with sessions() as session:
@@ -379,15 +375,15 @@ def test_activation_rollback_and_cached_retry(database, vector_run, monkeypatch)
             assert (
                 await session.exec(select(ChunkEmbedding))
             ).one().chunk_id == citation["id"]
-        monkeypatch.setattr(embedding, "set_processing_item_failure", update)
-        activate = embedding._activate_generation
+        monkeypatch.setattr(generation_activation, "set_processing_item_failure", update)
+        activate = embedding.activate_generation
 
         async def retry(factory, job_id, configuration, work):
             async with sessions.begin() as session:
-                await embedding._embedding_failure(session, job_id, work)
+                await vector_storage.record_embedding_failure(session, job_id, work)
             await activate(factory, job_id, configuration, work)
 
-        monkeypatch.setattr(embedding, "_activate_generation", retry)
+        monkeypatch.setattr(embedding, "activate_generation", retry)
         report = await vector_run(sessions, None)
         assert len(report.local_items) == 1 and not report.failed
         async with sessions() as session:
@@ -443,10 +439,8 @@ def test_multi_window_activation(database, vector_run):
 
 
 def test_earlier_chunk_must_still_match_citation(database, vector_run, monkeypatch):
-    from src.articles.services import embedding
-
     run, sessions = database
-    activate = embedding._activate_generation
+    activate = embedding.activate_generation
 
     async def change_first(factory, job_id, configuration, work):
         async with sessions.begin() as session:
@@ -457,14 +451,14 @@ def test_earlier_chunk_must_still_match_citation(database, vector_run, monkeypat
             ).all()
             assert last.id == work.chunk_id and first.content == "نص"
             first.content = "حق"
-            text = embedding.build_embedding_input(
+            text = build_embedding_input(
                 input_format_version="v1",
                 article_title=work.title,
                 section=None,
                 content=first.content,
             )
             assert (
-                embedding.count_tokens(text, encoding=configuration.encoding)
+                count_tokens(text, encoding=configuration.encoding)
                 == first.token_count
             )
         await activate(factory, job_id, configuration, work)
@@ -473,7 +467,7 @@ def test_earlier_chunk_must_still_match_citation(database, vector_run, monkeypat
         return [EmbeddingResult(i, [1.0] * 3072) for i in range(len(texts))]
 
     async def verify():
-        monkeypatch.setattr(embedding, "_activate_generation", change_first)
+        monkeypatch.setattr(embedding, "activate_generation", change_first)
         records = [record(17, description="<p>نص</p><h2>الصيام</h2><p>تفسير</p>")]
         report = await vector_run(sessions, embed, IngestionMode.FULL, records=records)
         assert (
@@ -528,10 +522,9 @@ def test_saved_corpus_publication(database, vector_run):
 
 def test_rebuild_visibility_and_pre_deletion_replay(database, vector_run, monkeypatch):
     """Observe committed visibility independently of the writer's session."""
-    from src.articles.services import embedding
 
     run, sessions = database
-    activate = embedding._activate_generation
+    activate = embedding.activate_generation
     chunk = ingestion.chunk_articles
     previous = []
     phase_checks = []
@@ -629,7 +622,7 @@ def test_rebuild_visibility_and_pre_deletion_replay(database, vector_run, monkey
         html = "".join(f"<h2>{s}</h2><p>نص</p>" for s in sections)
         revised = record(17, updated_at=version.isoformat(), description=html)
         monkeypatch.setattr(ingestion, "chunk_articles", verify_retirement)
-        monkeypatch.setattr(embedding, "_activate_generation", observe_activation)
+        monkeypatch.setattr(embedding, "activate_generation", observe_activation)
         change = await vector_run(
             sessions, None, IngestionMode.CHUNK_ONLY, records=[revised]
         )

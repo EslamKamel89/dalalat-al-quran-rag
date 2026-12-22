@@ -6,12 +6,17 @@ from pathlib import Path
 import pytest
 import tiktoken
 
-from src.articles.repositories.storage import ArticleSnapshot, IndexingCandidate
-from src.articles.services.chunking import build_embedding_input, chunk_article
+from src.articles.repositories.articles import ArticleSnapshot
+from src.articles.repositories.indexing import IndexingCandidate
+from src.articles.services.chunking import chunk_article
 from src.articles.services.cleaning import clean_article_html
-from src.articles.services.indexing import _chunk_prepared_article
+from src.articles.services.chunk_processing import _chunk_prepared_article
 from src.articles.services.passages import extract_passages
-from src.articles.services.tokenization import count_tokens, get_tokenizer
+from src.articles.services.tokenization import (
+    build_embedding_input,
+    count_tokens,
+    get_tokenizer,
+)
 from src.core.config.settings import Settings
 from src.ingestion.tests.storage.database import (
     database,

@@ -13,7 +13,7 @@ from src.articles.models.storage import (
     DocumentGenerationStatus,
     SourceType,
 )
-from src.articles.services.mirroring import get_article_scan_result
+from src.articles.services.scan_reports import get_article_scan_result
 from src.core.config.settings import Settings
 from src.ingestion.models.jobs import (
     IngestionJob,
@@ -22,7 +22,7 @@ from src.ingestion.models.jobs import (
     IngestionPhase,
 )
 from src.ingestion.repositories.jobs import set_processing_item_failure
-from src.ingestion.services import ingestion, jobs
+from src.ingestion.services import embedding_configuration, ingestion, job_lifecycle, jobs
 from src.ingestion.tests.storage.database import (
     database,
     postgres_settings,
@@ -128,7 +128,7 @@ def test_serialized_pin_and_recovery(database, monkeypatch):
             session.add(alternate)
 
         async def pin(key, size=640, phase=IngestionPhase.CHUNK):
-            return await jobs.pin_embedding_configuration(
+            return await embedding_configuration.pin_embedding_configuration(
                 sessions,
                 job_id=job_id,
                 phase=phase,
@@ -159,11 +159,11 @@ def test_serialized_pin_and_recovery(database, monkeypatch):
                 assert (
                     await session.get(IngestionJob, job_id)
                 ).embedding_model_id == first.id
-            await jobs.finish_processing_phase(
+            await job_lifecycle.finish_processing_phase(
                 sessions, job_id=job_id, phase=IngestionPhase.CHUNK
             )
             assert await pin("missing", phase=IngestionPhase.EMBED) == first
-            await jobs.finish_processing_phase(
+            await job_lifecycle.finish_processing_phase(
                 sessions, job_id=job_id, phase=IngestionPhase.EMBED
             )
             with pytest.raises(RuntimeError):
@@ -222,7 +222,7 @@ def test_embed_only_compatibility_history(database, monkeypatch):
 
         async def check(factory, *, job_id, settings, configuration, embed_batch):
             assert configuration == selected
-            await jobs.report_incompatible_builds(
+            await embedding_configuration.report_incompatible_builds(
                 factory, job_id=job_id, configuration=configuration, batch_size=1
             )
             async with sessions() as session:

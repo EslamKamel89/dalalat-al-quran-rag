@@ -1,9 +1,8 @@
 from fastapi import APIRouter, HTTPException, Request, status
-from sqlalchemy.exc import SQLAlchemyError
 
 from src.core.config.dependencies import SettingsDep
 from src.core.diagnostics.debug import pr
-from src.core.persistence.dependencies import SessionFactory, SessionFactoryDep
+from src.core.persistence.dependencies import SessionFactoryDep
 from src.ingestion.models.jobs import IngestionMode
 from src.ingestion.repositories.jobs import ArticleIngestionBusyError
 from src.ingestion.schemas.articles import (
@@ -11,112 +10,15 @@ from src.ingestion.schemas.articles import (
     ArticleIngestionAccepted,
     ArticleIngestionRequest,
 )
-from src.ingestion.services.dispatch import (
-    ArticleDispatchError,
-    ArticleDispatchRejectedError,
-    dispatch_article_ingestion,
-)
-from src.ingestion.services.ingestion import resolve_phases
-from src.ingestion.services.jobs import (
-    failed_article_mode,
-    record_dispatch_outcome,
-    request_article_cancellation,
-    reserve_article_recovery,
-    start_ingestion_job,
-)
+from src.ingestion.services.delivery import reserve_article_recovery
+from src.ingestion.services.job_lifecycle import request_article_cancellation
+from src.ingestion.services.jobs import failed_article_mode
+from src.ingestion.services.publication import admit_and_publish, publish_article_job
 
 router = APIRouter(
     prefix="/ingestion/articles",
     tags=["Ingestion"],
 )
-
-
-async def _publish_article_job(
-    session_factory: SessionFactory,
-    *,
-    job_id: int,
-    dispatch_attempt: int,
-) -> ArticleIngestionAccepted:
-    """Publish an admitted job and report its delivery outcome."""
-
-    title = "Ingestion.publish_article_job"
-
-    # 1. Initial admission publishes job 42 using attempt 1.
-    # Manual recovery republishes job 42 using attempt 2.
-    try:
-        await dispatch_article_ingestion(job_id)
-
-    except ArticleDispatchError as exc:
-        # Redis may explicitly reject publication or leave
-        # delivery uncertain after a connection timeout.
-        outcome = (
-            "rejected"
-            if isinstance(exc, ArticleDispatchRejectedError)
-            else "unconfirmed"
-        )
-
-    else:
-        # Redis acknowledged publication, independently of whether
-        # the worker has already started processing job 42.
-        outcome = "confirmed"
-
-    # 2. Persist the result against its reserved attempt number.
-    # A delayed result from attempt 1 cannot overwrite attempt 2.
-    try:
-        await record_dispatch_outcome(
-            session_factory,
-            job_id=job_id,
-            dispatch_attempt=dispatch_attempt,
-            outcome=outcome,
-        )
-
-    except (SQLAlchemyError, OSError) as exc:
-        # Job 42 and its publication reservation are already committed.
-        # A database outage here must not trigger another publication.
-        pr(
-            {
-                "status": "dispatch_outcome_persistence_failed",
-                "job_id": job_id,
-                "dispatch_attempt": dispatch_attempt,
-                "outcome": outcome,
-                "error_type": type(exc).__name__,
-            },
-            title,
-        )
-
-    # 3. A failed or uncertain publication retains its original job ID.
-    if outcome != "confirmed":
-        pr(
-            {
-                "status": "dispatch_failed",
-                "job_id": job_id,
-                "dispatch_attempt": dispatch_attempt,
-                "outcome": outcome,
-            },
-            title,
-        )
-
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail={
-                "message": "Article ingestion dispatch failed.",
-                "job_id": job_id,
-                "dispatch_outcome": outcome,
-            },
-        )
-
-    # 4. The same response contract applies to initial admission
-    # and successful manual recovery.
-    pr(
-        {
-            "status": "accepted",
-            "job_id": job_id,
-            "dispatch_attempt": dispatch_attempt,
-        },
-        title,
-    )
-
-    return ArticleIngestionAccepted(job_id=job_id)
 
 
 @router.post(
@@ -136,7 +38,7 @@ async def enqueue_article_ingestion(
 ) -> ArticleIngestionAccepted:
     """Admit and dispatch a durable article ingestion job."""
 
-    return await _admit_and_publish(payload.mode, settings, session_factory)
+    return await _submit_article_ingestion(payload.mode, settings, session_factory)
 
 
 @router.post(
@@ -172,10 +74,10 @@ async def replace_article_ingestion(
         )
 
     # 3. Normal admission creates job 42 without copying job 41's checkpoints.
-    return await _admit_and_publish(mode, settings, session_factory)
+    return await _submit_article_ingestion(mode, settings, session_factory)
 
 
-async def _admit_and_publish(
+async def _submit_article_ingestion(
     mode: IngestionMode,
     settings: SettingsDep,
     session_factory: SessionFactoryDep,
@@ -183,19 +85,8 @@ async def _admit_and_publish(
     """Use the same exclusive admission and publication for both entry points."""
     title = "Ingestion.admit_and_publish"
 
-    # FULL restarts at SYNCHRONIZE. EMBED_ONLY starts at EMBED.
-    initial_phase = resolve_phases(mode)[0]
-
     try:
-        # Commit job 42 as QUEUED with attempts=0.
-        # The worker will establish started_at during its first attempt.
-        job_id = await start_ingestion_job(
-            session_factory,
-            mode=mode,
-            initial_phase=initial_phase,
-            page_size=settings.ioqs_page_size,
-            queue_only=True,
-        )
+        job_id, outcome = await admit_and_publish(mode, settings, session_factory)
     except ArticleIngestionBusyError as exc:
         # Job 41 is still queued or running.
         # Reject this request without creating another job.
@@ -211,13 +102,22 @@ async def _admit_and_publish(
             detail="An article ingestion job is already queued or running.",
         ) from exc
 
-    # Job 42 is committed with dispatch_attempts=1.
-    # Recovery will reuse this publisher with a later attempt number.
-    return await _publish_article_job(
-        session_factory,
-        job_id=job_id,
-        dispatch_attempt=1,
-    )
+    return _publication_response(job_id, outcome)
+
+
+def _publication_response(job_id: int, outcome: str) -> ArticleIngestionAccepted:
+    """Keep the committed ID in both accepted and failed dispatch responses."""
+    if outcome != "confirmed":
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={
+                "message": "Article ingestion dispatch failed.",
+                "job_id": job_id,
+                "dispatch_outcome": outcome,
+            },
+        )
+
+    return ArticleIngestionAccepted(job_id=job_id)
 
 
 @router.post(
@@ -274,11 +174,12 @@ async def recover_article_ingestion(
 
     # 4. The reservation committed and released its PostgreSQL lock.
     # Republish job 42 using attempt 2 and record its delivery outcome.
-    return await _publish_article_job(
+    outcome = await publish_article_job(
         session_factory,
         job_id=job_id,
         dispatch_attempt=dispatch_attempt,
     )
+    return _publication_response(job_id, outcome)
 
 
 @router.post(

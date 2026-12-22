@@ -2,7 +2,7 @@
 
 [Checkpoint plan](checkpoints.md) · [Open issues](../current_step_issues.md) · [Project progress](../progress.md)
 
-**9.3 complete.** Next checkpoint is 9.4 — Coordinator execution and interrupted scan safety.
+**9.4 in progress.** Batches 9.4A–C are user approved. Next planned batch is 9.4D — Cancellation during synchronization.
 
 **2026-12-22 — Approved worker policy.** Simplicity first. See [decisions](../progress.md) and [access rules](../spec.md#administrator-sessions-and-public-access). Retain header access on shared APIs. Claim once and repair abandoned jobs after confirmed termination before manual replacement. The first job-level failure requires manual replacement. No automatic execution retries. Historical proposals below are superseded where they differ.
 
@@ -11,7 +11,7 @@
 | 9.1 | Protected FastAPI entry point | Complete | 2026-12-20 | Verified authorization, required mode, all five modes and the 202 response schema in development and production. |
 | 9.2 | Durable admission and Redis dispatch | Complete | 2026-12-22 | Verified admission, publication, queued recovery, cancellation, access and replacement. |
 | 9.3 | Shared worker, atomic claim and Compose | Complete | 2026-12-22 | Article actor and atomic claim verified with isolated handlers. Keep the worker opt-in until 9.4. |
-| 9.4 | Coordinator execution and interrupted scan safety | Pending | — | Share phase control across resources and reuse article handlers. Includes former 9.5. Continue to 9.8 after review. |
+| 9.4 | Coordinator execution and interrupted scan safety | In progress | — | Share phase control across resources and reuse article handlers. Includes former 9.5. Continue to 9.8 after review. |
 | 9.8 | Private job list and start action | Pending | — | Static review, PostgreSQL pagination, manual refresh and JSON start. |
 | 9.9 | Private job detail and actions | Pending | — | Static review, PostgreSQL detail, active-only polling and management actions. |
 | 9.12 | Manual repair action for Postman and the dashboard | Pending | — | Repair abandoned jobs after confirmed termination. |
@@ -58,18 +58,23 @@ Main review · 2026-12-22 · 21 tests and 2 subtests passed across delivery, dis
 
 ## Checkpoint 9.4 batch plan
 
-All batches are pending. Follow the [acceptance checks](checkpoints.md#94-coordinator-execution-and-interrupted-scan-safety). Keep the worker profile opt-in through isolated verification.
+The batch plan is approved. Follow the [acceptance checks](checkpoints.md#94-coordinator-execution-and-interrupted-scan-safety). Keep the worker profile opt-in through isolated verification.
 
-| Batch | Entry point and scope | Acceptance check |
-| --- | --- | --- |
-| 9.4A | Trace the claimed job from `handle_delivery()` to the execution body in `run_ingestion()`. Extract shared execution after admission. | Inline calls still return their job ID. A claimed job uses its saved mode with no admission. |
-| 9.4B | Separate article operations from shared sequencing. Preserve model pinning, saved page size and synchronization’s own transition. | Compare all five phase plans. EMBED_ONLY stays local. No phase advances twice. |
-| 9.4C | Lock and verify the active job for transitions, cancellation and failure. | Stale writes fail. A pending cancellation ends with both timestamps. A systemic error ends the job once. |
-| 9.4D | Check synchronization boundaries, coverage and missing-record deletion. | Interrupt after page one. Preserve snapshots, prevent deletion and indexing, and start replacement from page one. |
-| 9.4E | Check preparation and chunk writes between articles and batches. | Keep committed milestones. Reject stale builds and same-ID redelivery after interruption. |
-| 9.4F | Check embedding batches, item failures and generation activation. | Preserve compatible vectors and isolate item errors. Only a complete eligible generation becomes active. |
-| 9.4G | Replace the optional handler with the coordinator and adapt delivery tests. Exercise real delivery in disposable Compose. | Verify one execution, duplicate delivery, cancellation, failure, cleanup and shutdown during work. |
-| 9.4H | After verification remove the temporary profile and update Compose tests, maps and operating notes. | Check default startup in both environments and rerun affected tests before review. |
+| Batch | Scope | Status | Completed | Verification |
+| --- | --- | --- | --- | --- |
+| 9.4A | Trace the claimed job from `handle_delivery()` to the execution body in `run_ingestion()`. Extract shared execution after admission. | User approved | — | 21 existing tests and one temporary PostgreSQL check passed. A claimed SYNC_ONLY job completed with its original ID, one attempt and no second admission. Direct awaits replace shielding at creation, synchronization finalization and phase advancement. Cancellation just after commit can leave a RUNNING job for confirmed-stop repair. All 36 focused checks passed after simplification. Worker wiring remains pending in 9.4G. |
+| 9.4B | Separate article operations from shared sequencing. Preserve model pinning, the page-size guard and synchronization’s own transition. | User approved | — | 44 focused tests passed in 23.65s. Use configured page size and direct await. A mismatch fails before IOQS access. HTTP cleanup failure after PREPARE commits can leave a RUNNING job for confirmed-stop repair. |
+| 9.4C | Lock and verify the active job for transitions, cancellation and failure. | User approved | — | IngestionCancelled unwinds the transaction before locked finalization. Six temporary cancellation checks passed including standalone scans. One recovery test failed on the first run. All 105 checks passed on rerun in 40.39s. See open issues. |
+| 9.4D | Cancellation during synchronization. Start at `execute_ingestion()`, follow `_synchronize_article_inventory()` into `synchronize_articles()`, then trace page fetch, `mirror_page()` and finalization. Include standalone scans. | Pending | — | Cancel before the first fetch and during a page. Finish the current page, retain committed snapshots and stop before the next fetch, missing-record deletion or PREPARE. |
+| 9.4E.1 | Cancellation during preparation. Follow `_process_article_phase()` into `prepare_articles()`, then `_prepare_article()` and its persistence paths. | Pending | — | Cancel mid-article. Finish that article, skip the next candidate even in the same batch and never enter CHUNK. |
+| 9.4E.2 | Cancellation during chunking. Follow `_process_article_phase()` into `chunk_articles()`, then `_persist_chunk_result()` and generation storage. | Pending | — | Finish the current atomic write. Preserve committed chunks, stop before the next article and skip EMBED. |
+| 9.4F.1 | Cancellation during embedding. Start at `_process_article_phase()` with EMBED_ONLY compatibility reporting, then follow `embed_articles()` through selection, concurrent requests, storage and activation. | Pending | — | Check between local reporting batches and before dispatching new work. Account for already submitted requests, retain committed vectors and stop before another window or a new activation. |
+| 9.4F.2 | Verify cancellation end to end before resuming other work. Start at `request_article_cancellation()`, follow the active phase through `check_cancellation()` to `cancel_ingestion_job()`. | Pending | — | Cover queued, running, repeated and late requests across all five modes. Verify the first request time, matching terminal timestamps, preserved work, no false item failures and no restart. Distinguish task interruption from operator cancellation. |
+| 9.4G.1 | Interrupted inventory safety. Start at `synchronize_articles()` and follow page validation, reconciliation and fresh replacement. | Pending | — | Reject empty, duplicate and inconsistent coverage. Interrupt after page one. Preserve original titles and actions, skip deletion and indexing, and verify replacement starts at page one. |
+| 9.4G.2 | Processing integrity. Follow `execute_ingestion()` through preparation, chunk storage, vector writes, activation and outcomes. | Pending | — | Verify locked job identity, resource and phase before writes. Reject stale results. Preserve model pinning, completed coverage and reusable milestones. Isolate item errors, fail systemic errors once and publish only complete generations. |
+| 9.4G.3 | Worker handoff. Start at `handle_delivery()`, replace the optional handler with shared execution and adapt delivery checks. | Pending | — | Compare inline and claimed execution for all modes. One job, saved mode, identical phase order and no duplicate transitions. EMBED_ONLY stays local. Redelivery after interruption cannot resume the job. |
+| 9.4G.4 | Worker integration. Follow the HTTP trigger through Redis to the opt-in worker in disposable Compose. | Pending | — | Verify real delivery, duplicates, cancellation, failure, cleanup and shutdown during work. Confirm termination before handling an abandoned job. Keep the profile until verified. |
+| 9.4H | Default startup and checkpoint review. Remove the temporary profile after 9.4G.4 passes. Update Compose checks, maps and operating notes. | Pending | — | Verify both environments. Resolve the open recovery-test finding, rerun affected checks and review the complete checkpoint before 9.8. |
 
 ## Approved decisions · 2026-12-21
 

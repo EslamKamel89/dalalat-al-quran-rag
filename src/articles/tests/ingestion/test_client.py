@@ -8,6 +8,7 @@ from src.articles.clients.ioqs import (
     IOQSRequestError,
     IOQSResponseError,
 )
+from src.articles.clients.pagination import validate_inventory_coverage
 from src.articles.tests.ingestion.ioqs import client_for, pages, record
 
 
@@ -50,6 +51,11 @@ def test_invalid_inventory(field, value):
     responses[1][field] = value
     with pytest.raises(IOQSPaginationError):
         fetch(responses)
+
+
+def test_incomplete_inventory_coverage():
+    with pytest.raises(IOQSPaginationError, match="expected 3, received 2"):
+        validate_inventory_coverage({17, 18}, expected_total=3)
 
 
 def test_total_change_with_consistent_page_metadata():

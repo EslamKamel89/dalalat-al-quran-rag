@@ -4,7 +4,7 @@
 
 Implement background article ingestion in the [approved walkthrough order](../master_plan.md#9-implement-background-execution-recovery-and-the-manual-trigger). Track status and evidence in [Step 9 progress](progress.md). See the [recovery contract](../spec.md#61-scheduling-jobs-and-recovery), [article scan rules](../spec.md#62-first-release-article-scan) and [job schema](../erd.dbml).
 
-Step 8 verified the inline pipeline. [run_ingestion()](../../src/ingestion/services/ingestion.py) creates a job and coordinates four passes. [synchronize_articles()](../../src/articles/services/mirroring.py) currently rejects a partially committed scan. Reuse the job for pre-start delivery recovery only. Repair abandoned jobs before replacement.
+Step 8 verified the inline pipeline. [run_ingestion()](../../src/ingestion/services/ingestion.py) creates a job and coordinates four passes. [synchronize_articles()](../../src/articles/services/synchronization.py) currently rejects a partially committed scan. Reuse the job for pre-start delivery recovery only. Repair abandoned jobs before replacement.
 
 Run focused checkpoint tests and essential safety checks in Step 9. Reserve comprehensive integration, interruption and regression coverage for Step 10.
 

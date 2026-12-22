@@ -66,7 +66,7 @@ async def client_for(responses, size=2):
 
 
 async def scan(sessions, *records):
-    from src.articles.services.mirroring import scan_articles
+    from src.articles.services.synchronization import scan_articles
 
     async with client_for(pages(records)) as client:
         return await scan_articles(sessions, client)

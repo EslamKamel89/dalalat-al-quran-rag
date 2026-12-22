@@ -91,6 +91,8 @@ Seed an empty production database once from the verified local PostgreSQL snapsh
 
 Use `GET https://ioqs.org/control-panel/api/v1/get-mcp-articles/{limit}/{page}`. The two path segments specify the page size and one-based page number. For example, `/1/2` requests the second page with a limit of one.
 
+The [IOQS article client](../src/articles/clients/ioqs.py) fetches and streams pages. [Pagination checks](../src/articles/clients/pagination.py) verify page metadata, stable totals and unique IDs before each yield, then check final coverage before reconciliation.
+
 Use the HTTPS endpoint and construct the next request by incrementing the page segment in the path. In live samples, following the pagination query parameter on the page-one path returned page one again. Generated links can also use HTTP. Validate the returned page and pagination metadata when tracking scan coverage.
 
 | Response area | Observed fields and behavior |
@@ -148,6 +150,8 @@ Alembic manages the registry schema only. After migrating to head, run `python -
 
 Format `v1` uses the article title, optional section and readable content from `build_embedding_input()` for documents and plain query text for retrieval. Reject missing or unsupported configurations before processing. Credentials, active selector, request batch size, concurrency, timeout, chunk size and overlap belong in settings. Leave chunking versions deferred.
 
+[Article embedding](../src/articles/services/embedding.py) coordinates request batches. [Vector storage](../src/articles/services/vector_storage.py) checks ownership and saves results. [Generation activation](../src/articles/services/generation_activation.py) verifies chunk coverage, citations and vectors before publishing the generation.
+
 Resolve the selector once per job requiring chunking or embedding, persist the registry ID for recovery and retain an immutable snapshot including its row ID. End the lookup transaction before provider calls. Share one explicitly closed client only during embedding, including on failure and cancellation. Never globally cache async HTTP clients. Cache tokenizers by registry encoding. Use the selected encoding for splitting, overlap and complete input counts. Enforce both model and operational limits, provider aggregate limits and returned vector count, dimensions and finite values. Publish under the captured ID. Sync-only execution bypasses indexing. Diagnostics use the same registry metadata without provider credentials or embedding calls.
 
 Resolve the same compatible configuration for query embedding and filter search by that exact registry ID. Backfill a new row and validate coverage and search compatibility before switching the selector. Preserve historical rows and prevent mixed-configuration search even for matching dimensions.
@@ -177,6 +181,8 @@ From Step 7 onward, design each new or changed operation so the same processing 
 
 ## 5. Content cleaning and chunking
 
+[Preparation](../src/articles/services/preparation.py) processes PENDING articles. [Chunk processing](../src/articles/services/chunk_processing.py) reads CLEANED articles, calls the [chunking algorithm](../src/articles/services/chunking.py) and stores inactive generations. Both phases use `load_article_for_indexing()` to recheck the snapshot and expected status before processing.
+
 Sanitize article HTML with `nh3`. Parse the sanitized fragment with BeautifulSoup (`beautifulsoup4` using `lxml`) for classification and passage extraction. Keep the sanitizer output intact for citations. For initial classification, require at least one Unicode letter or number in a text node. Treat punctuation-only placeholders as non-indexable.
 
 Represent readable passages as `langchain-core` Documents with source identity and location metadata. Use `langchain-text-splitters` within the article chunking service and `langchain-openai` behind the embedding adapter. Verify token limits on the final embedding input, including prefixes. Keep snapshot validation, generation publication, PostgreSQL storage and ingestion reporting in the existing application services and repositories.
@@ -187,7 +193,9 @@ Represent readable passages as `langchain-core` Documents with source identity a
 4. Split article bodies, tag descriptions, and verse explanations at paragraph or section boundaries within configurable token limits and overlap. Default articles to a 640-token maximum per complete embedding input (`APP_CHUNK_SIZE_TOKENS`) and a 64-token target overlap (`APP_CHUNK_OVERLAP_TOKENS`). Count title and heading prefixes toward the maximum. Reduce overlap when needed to fit and reset it at section boundaries. See the [sample experiment](chunking_experiment.md). Retain the readable passage and its location independently from normalized and prefixed embedding input.
 5. Process changed articles as a whole. Within-source chunk reuse is optional in later implementations. Use bounded embedding batches and concurrency.
 
-Use one deterministic `build_embedding_input()` in the chunking service for indexing and diagnostics. Keep embedding inputs transient. For persisted chunks reconstruct the input from parent title, section and content. Label reconstructions as using current settings. Historical equality requires unchanged data and processing rules.
+The chunker calls [passage splitting](../src/articles/services/passage_splitting.py) to group passages by heading and split oversized text. It then [assembles ranges](../src/articles/services/chunk_ranges.py) within each section and validates the resulting chunks.
+
+Use one deterministic [`build_embedding_input()`](../src/articles/services/tokenization.py) for indexing and diagnostics. Keep embedding inputs transient. For persisted chunks reconstruct the input from parent title, section and content. Label reconstructions as using current settings. Historical equality requires unchanged data and processing rules.
 
 ### 5.1 IOQS article diagnostics
 
@@ -266,6 +274,8 @@ Keep exclusive admission. Atomically claim the named article job with one Postgr
 
 Record durable progress only after the corresponding record changes or retryable work are persisted. Repeated delivery must not duplicate source records or expose duplicate chunks. Track scan completeness independently of individual article indexing outcomes so only a successful full scan can trigger automatic deletion of absent articles.
 
+[Job admission and claims](../src/ingestion/services/jobs.py) establish the job identity. The [article routes](../src/ingestion/routes/articles.py) handle HTTP validation and responses. The [publication service](../src/ingestion/services/publication.py) publishes committed attempts for new, replacement and recovered jobs through [Redis dispatch](../src/ingestion/services/dispatch.py). [Delivery tracking](../src/ingestion/services/delivery.py) records outcomes and recovery reservations in PostgreSQL. During execution, [job lifecycle](../src/ingestion/services/job_lifecycle.py) handles phase checks, cancellation and terminal outcomes. [Embedding configuration](../src/ingestion/services/embedding_configuration.py) owns the model pin and incompatible generation reports.
+
 #### Background task timing
 
 [Settings](../src/core/config/settings.py) owns all background timing defaults. Use the same settings for API checks, locked rechecks, worker execution and dashboard indicators. Configure positive whole seconds in the environment or `.env`. Restart affected processes after editing. Compose passes overrides to the API. Supply the same overrides to the worker when it is added.
@@ -330,6 +340,8 @@ Load detail immediately. Poll only QUEUED and RUNNING job details with HTMX ever
 
 ### 6.2 First-release article scan
 
+The [article repository](../src/articles/repositories/articles.py) provides inventory snapshots, lookups and locks. The [indexing repository](../src/articles/repositories/indexing.py) selects candidates for preparation and chunking. The [generation repository](../src/articles/repositories/generations.py) reads ordered chunks, retires derived content and identifies builds incompatible with the pinned embedding model.
+
 Perform an initial inventory to populate the mirror, then run scans that insert new records and update eligible records and their chunks. Use path pagination with durable progress. Classify each observed article by upstream identity and lifecycle state.
 
 | Case | Required behavior |
@@ -351,7 +363,7 @@ Invalidate or revalidate affected cached answers when article content or lifecyc
 
 #### Shared scanning for later resources
 
-Before implementing the second resource, compare its verified API behavior with the article flow in `src/articles/services/mirroring.py`. Define a small Python `Protocol` for resource handlers and extract shared orchestration into `src/ingestion/`. Reuse job creation, transaction boundaries, checkpoints, failure handling, report reconstruction and reconciliation where the contracts agree. Share pagination checks only when the APIs provide equivalent guarantees.
+Before implementing the second resource, compare its verified API behavior with the [article synchronization flow](../src/articles/services/synchronization.py). Follow [page mirroring](../src/articles/services/mirroring.py) for per-article writes, [reconciliation](../src/articles/services/reconciliation.py) for inventory completion and failure, and [scan reports](../src/articles/services/scan_reports.py) for historical results. Define a small Python `Protocol` for resource handlers and extract shared orchestration into `src/ingestion/`. Reuse job creation, transaction boundaries, checkpoints, failure handling, report reconstruction and reconciliation where the contracts agree. Share pagination checks only when the APIs provide equivalent guarantees.
 
 Keep response parsing, inventory snapshots, field mapping, lifecycle decisions and missing-record handling in each resource handler. Scope locks and identities by resource type so overlapping upstream IDs stay independent. Test the existing article handler against the shared scanner before adding the next handler. Cover partial scans, replay, rollback, overlapping IDs and resource-specific deletion rules.
 

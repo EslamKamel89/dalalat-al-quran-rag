@@ -5,7 +5,7 @@ import httpx
 import pytest
 from sqlmodel import select
 
-from src.articles.services import mirroring
+from src.articles.services import scan_reports, synchronization
 from src.articles.tests.ingestion.ioqs import pages, record
 from src.core.config.settings import Settings
 from src.ingestion.models.jobs import (
@@ -14,7 +14,7 @@ from src.ingestion.models.jobs import (
     IngestionMode,
     IngestionPhase,
 )
-from src.ingestion.services import ingestion, jobs
+from src.ingestion.services import embedding_configuration, ingestion, jobs
 from src.ingestion.tests.storage.database import (
     database,
     postgres_settings,
@@ -62,8 +62,8 @@ def test_coordinator_routes(database, coordinator, monkeypatch, mode):
         IngestionMode.EMBED_ONLY: ["embed"],
     }[mode]
 
-    resolver = AsyncMock(wraps=jobs.resolve_embedding_configuration)
-    monkeypatch.setattr(jobs, "resolve_embedding_configuration", resolver)
+    resolver = AsyncMock(wraps=embedding_configuration.resolve_embedding_configuration)
+    monkeypatch.setattr(embedding_configuration, "resolve_embedding_configuration", resolver)
     snapshots = []
 
     def substitute(name):
@@ -98,7 +98,7 @@ def test_coordinator_routes(database, coordinator, monkeypatch, mode):
             assert snapshots[0] is snapshots[1]
         assert job.id == job_id and job.mode == mode
         assert job.status == IngestionJobStatus.COMPLETED and job.finished_at
-        report = await mirroring.get_article_scan_result(sessions, job_id)
+        report = await scan_reports.get_article_scan_result(sessions, job_id)
         assert (
             report.observed == report.inserted == int(mode != IngestionMode.EMBED_ONLY)
         )
@@ -139,7 +139,7 @@ def test_coordinator_errors(database, coordinator, monkeypatch, point):
     elif point == "embed":
         monkeypatch.setattr(ingestion, "embed_articles", fail)
     elif point == "report":
-        monkeypatch.setattr(mirroring, "get_article_scan_result", fail)
+        monkeypatch.setattr(synchronization, "get_article_scan_result", fail)
     elif point == "close":
         close = httpx.AsyncClient.__aexit__
 
@@ -166,6 +166,12 @@ def test_coordinator_errors(database, coordinator, monkeypatch, point):
             )
         )
         assert job.inventory_complete == (point not in ("setup", "request", "embed"))
+        if point == "close":
+            # PREPARE committed before HTTP cleanup failed. The stale SYNCHRONIZE
+            # failure cannot overwrite it. Operator repair requires a confirmed stop.
+            assert job.phase == IngestionPhase.PREPARE
+            assert job.status == IngestionJobStatus.RUNNING and job.finished_at is None
+            return
         if point == "stale":
             # Another caller owns CHUNK. The old PREPARE handler cannot fail it.
             assert (
@@ -185,18 +191,23 @@ def test_coordinator_errors(database, coordinator, monkeypatch, point):
 
 
 @pytest.mark.parametrize(
-    "point", ["creation", "finalization", "report", "prepare", "transition"]
+    "point",
+    [
+        "before_creation", "creation", "before_finalization", "finalization",
+        "report", "prepare", "before_transition", "transition",
+    ],
 )
 def test_coordinator_cancellation(database, coordinator, monkeypatch, point):
     run, sessions = database
     settings, events = coordinator
+    operation = point.removeprefix("before_")
     owner, name = {
         "creation": (ingestion, "start_ingestion_job"),
-        "finalization": (mirroring, "_complete_article_synchronization"),
-        "report": (mirroring, "get_article_scan_result"),
+        "finalization": (synchronization, "complete_article_synchronization"),
+        "report": (synchronization, "get_article_scan_result"),
         "prepare": (ingestion, "prepare_articles"),
         "transition": (ingestion, "finish_processing_phase"),
-    }[point]
+    }[operation]
     original = getattr(owner, name)
 
     async def ready(*args, **kwargs):
@@ -207,16 +218,13 @@ def test_coordinator_cancellation(database, coordinator, monkeypatch, point):
         release = asyncio.Event()
 
         async def pause(*args, **kwargs):
-            result = (
-                None
-                if point in ("prepare", "report")
-                else await original(*args, **kwargs)
-            )
+            # Simulate interruption just before the operation or after its commit.
+            if point in ("creation", "finalization", "transition"):
+                await original(*args, **kwargs)
             reached.set()
             await release.wait()
-            return result
 
-        if point == "transition":
+        if operation == "transition":
             monkeypatch.setattr(ingestion, "prepare_articles", ready)
         monkeypatch.setattr(owner, name, pause)
         task = asyncio.create_task(ingestion.run_ingestion(sessions, settings=settings))
@@ -225,15 +233,49 @@ def test_coordinator_cancellation(database, coordinator, monkeypatch, point):
         release.set()
         with pytest.raises(asyncio.CancelledError):
             await task
+        assert events == (
+            [] if operation == "creation" else ["open", "synchronize", "close"]
+        )
+        if point == "before_creation":
+            async with sessions() as session:
+                assert (await session.exec(select(IngestionJob))).all() == []
+            return
+
         job = await only_job(sessions)
-        assert job.status == IngestionJobStatus.FAILED and job.finished_at
+        # After commit, the caller may lack the ID or still hold the previous
+        # phase. Preserve the committed RUNNING job for confirmed-stop repair.
+        if point in ("creation", "finalization", "transition"):
+            assert job.status == IngestionJobStatus.RUNNING and job.finished_at is None
+        else:
+            assert job.status == IngestionJobStatus.FAILED and job.finished_at
         assert job.phase.value == {
             "creation": "synchronize",
+            "before_finalization": "synchronize",
             "transition": "chunk",
         }.get(point, "prepare")
-        assert job.inventory_complete == (point != "creation")
-        assert events == (
-            [] if point == "creation" else ["open", "synchronize", "close"]
+        assert job.inventory_complete == (point not in ("creation", "before_finalization"))
+
+    run(verify())
+
+
+def test_page_size_mismatch(database, coordinator):
+    run, sessions = database
+    settings, events = coordinator
+
+    async def verify():
+        job_id = await jobs.start_ingestion_job(
+            sessions, mode=IngestionMode.FULL, initial_phase=IngestionPhase.SYNCHRONIZE,
+            page_size=2,
         )
+        # A new default of 20 conflicts with the admitted size of 2.
+        settings.ioqs_page_size = 20
+        with pytest.raises(ValueError, match="IOQS page size does not match"):
+            await ingestion.execute_ingestion(
+                sessions, job_id=job_id, mode=IngestionMode.FULL, settings=settings
+            )
+        job = await only_job(sessions)
+        assert events == ["open", "close"]
+        assert job.page_size == 2 and job.next_page == 1 and not job.inventory_complete
+        assert job.status == IngestionJobStatus.FAILED and job.finished_at
 
     run(verify())

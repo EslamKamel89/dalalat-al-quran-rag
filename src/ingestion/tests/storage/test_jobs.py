@@ -11,15 +11,19 @@ from sqlmodel import col, select
 
 from src.articles.clients.ioqs import IOQSPaginationError, IOQSRequestError
 from src.articles.models.storage import SourceType
-from src.articles.repositories.storage import get_article_by_upstream_id, get_article_inventory
+from src.articles.repositories.articles import (
+    get_article_by_upstream_id,
+    get_article_inventory,
+)
 from src.articles.schemas.ioqs import IOQSArticlePage
 from src.articles.services.lifecycle import MirrorAction
-from src.articles.services.mirroring import (
-    ArticleSnapshotConflict,
-    _complete_article_synchronization,
-    _fail_article_synchronization,
-    get_article_scan_result,
-    mirror_page,
+from src.articles.services.mirroring import ArticleSnapshotConflict, mirror_page
+from src.articles.services.reconciliation import (
+    complete_article_synchronization,
+    fail_article_synchronization,
+)
+from src.articles.services.scan_reports import get_article_scan_result
+from src.articles.services.synchronization import (
     scan_articles,
     start_article_scan,
     synchronize_articles,
@@ -36,15 +40,11 @@ from src.ingestion.repositories.jobs import (
     ArticleIngestionBusyError,
     set_processing_item_failure,
 )
+from src.ingestion.services.delivery import record_dispatch_outcome, reserve_article_recovery
 from src.ingestion.services.dispatch import ArticleDispatchError
 from src.ingestion.services.ingestion import resolve_phases
-from src.ingestion.services.jobs import (
-    fail_ingestion_job,
-    finish_processing_phase,
-    record_dispatch_outcome,
-    reserve_article_recovery,
-    start_ingestion_job,
-)
+from src.ingestion.services.job_lifecycle import fail_ingestion_job, finish_processing_phase
+from src.ingestion.services.jobs import start_ingestion_job
 from src.ingestion.tests.storage.database import (
     database,
     postgres_settings,
@@ -183,13 +183,13 @@ def test_synchronization_handoff(database, mode):
         if not local:
             # Article 9 disappears. Its deletion and the phase change commit together.
             await write(1)
-            await _complete_article_synchronization(sessions, job_id, inventory)
+            await complete_article_synchronization(sessions, job_id, inventory)
             await write(1)
         with pytest.raises(ValueError, match="inactive scan"):
             await write(1 if local else 2)
         with pytest.raises(RuntimeError, match="No active scan"):
-            await _complete_article_synchronization(sessions, job_id, inventory)
-        await _fail_article_synchronization(sessions, job_id, None)
+            await complete_article_synchronization(sessions, job_id, inventory)
+        await fail_article_synchronization(sessions, job_id, None)
 
         job = await latest(sessions)
         assert job.id == job_id and job.mode == mode
@@ -716,7 +716,7 @@ def test_article_route_dispatch(database, postgres_settings, confirmed):
 
     with (
         patch("src.main.get_settings", return_value=settings),
-        patch("src.ingestion.routes.articles.dispatch_article_ingestion",
+        patch("src.ingestion.services.publication.dispatch_article_ingestion",
               side_effect=publish) as dispatch,
         TestClient(create_app(), follow_redirects=False) as client,
     ):
@@ -802,7 +802,7 @@ def test_recovery_reservation_boundaries(database, postgres_settings):
         async def reserve():
             return await reserve_article_recovery(sessions, settings=settings, job_id=job_id)
 
-        with patch("src.ingestion.services.jobs.datetime") as clock:
+        with patch("src.ingestion.services.delivery.datetime") as clock:
             clock.now.return_value = eligible - tick
             assert await reserve() is None
             assert (await latest(sessions)).model_dump() == before
@@ -911,8 +911,8 @@ def test_recovery_endpoint(database, postgres_settings, outcome):
 
         with (
             patch("src.main.get_settings", return_value=settings),
-            patch("src.ingestion.services.jobs.datetime") as clock,
-            patch("src.ingestion.routes.articles.dispatch_article_ingestion",
+            patch("src.ingestion.services.delivery.datetime") as clock,
+            patch("src.ingestion.services.publication.dispatch_article_ingestion",
                   side_effect=publish) as dispatch,
         ):
             app = create_app()
@@ -1076,7 +1076,7 @@ def test_replacement_endpoint(database, postgres_settings, mode):
             if mode == IngestionMode.EMBED_ONLY:
                 raise ArticleDispatchError()
 
-        with patch("src.ingestion.routes.articles.dispatch_article_ingestion", side_effect=publish) as dispatch:
+        with patch("src.ingestion.services.publication.dispatch_article_ingestion", side_effect=publish) as dispatch:
             async with httpx.AsyncClient(
                 transport=httpx.ASGITransport(app=app), base_url="http://test",
                 headers={"Authorization": "test-only"},

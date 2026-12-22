@@ -1,3 +1,5 @@
 # Current step issues
 
 Review this file before every step and checkpoint. Add each issue when found, with the date, step, affected area, impact and a check that demonstrates resolution. Update an existing entry if the same issue recurs while open. Remove it after verifying the fix. Keep unresolved entries across checkpoints within this step. Do not complete the step or start the next one until every blocking issue is resolved and verified. Only the Step 7 IOQS inventory authority dependency is exempt. Preserve it in project progress and the API observations when resetting this tracker. After step completion, remove all step-specific sections and retain this heading and instructions. Record lasting decisions in [progress](progress.md).
+
+- 2026-12-22 · Step 9.4C verification · test_recovery_endpoint[confirmed] failed once during a PostgreSQL query. The publication probe uses NOWAIT while a second recovery can briefly lock the same row. Confirm the precise database error and verify repeated competing recoveries still reserve one dispatch and observe committed metadata from another session.

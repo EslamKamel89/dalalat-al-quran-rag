@@ -787,18 +787,27 @@
       }
     ]
   },
-  "src/articles/repositories/storage.py": {
-    "summary": "Selects bounded preparation and chunking observations, reads incompatible builds, locks identities, snapshots inventory and retires derived content.",
-    "namespace": "src.articles.repositories.storage",
+  "src/articles/repositories/articles.py": {
+    "summary": "Snapshots the article inventory, looks up upstream IDs and locks article identities and rows.",
+    "namespace": "src.articles.repositories.articles",
     "classes": [
       {
         "name": "ArticleSnapshot"
-      },
-      {
-        "name": "IndexingCandidate"
       }
     ],
     "functions": [
+      {
+        "name": "get_article_inventory",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session",
+            "kind": "positional_or_keyword",
+            "type": "AsyncSession"
+          }
+        ],
+        "returns": "dict[int, ArticleSnapshot]"
+      },
       {
         "name": "get_article_by_upstream_id",
         "async": true,
@@ -815,23 +824,6 @@
           }
         ],
         "returns": "Article | None"
-      },
-      {
-        "name": "get_generation_chunks",
-        "async": true,
-        "parameters": [
-          {
-            "name": "session",
-            "kind": "positional_or_keyword",
-            "type": "AsyncSession"
-          },
-          {
-            "name": "generation_id",
-            "kind": "positional_or_keyword",
-            "type": "int"
-          }
-        ],
-        "returns": "list[DocumentChunk]"
       },
       {
         "name": "lock_article_identity",
@@ -866,36 +858,18 @@
           }
         ],
         "returns": "Article | None"
-      },
+      }
+    ]
+  },
+  "src/articles/repositories/indexing.py": {
+    "summary": "Selects bounded batches of live job observations for article preparation and chunking.",
+    "namespace": "src.articles.repositories.indexing",
+    "classes": [
       {
-        "name": "get_article_inventory",
-        "async": true,
-        "parameters": [
-          {
-            "name": "session",
-            "kind": "positional_or_keyword",
-            "type": "AsyncSession"
-          }
-        ],
-        "returns": "dict[int, ArticleSnapshot]"
-      },
-      {
-        "name": "retire_article_chunks",
-        "async": true,
-        "parameters": [
-          {
-            "name": "session",
-            "kind": "positional_or_keyword",
-            "type": "AsyncSession"
-          },
-          {
-            "name": "article",
-            "kind": "positional_or_keyword",
-            "type": "Article"
-          }
-        ],
-        "returns": "None"
-      },
+        "name": "IndexingCandidate"
+      }
+    ],
+    "functions": [
       {
         "name": "get_indexing_candidates",
         "async": true,
@@ -928,6 +902,46 @@
           }
         ],
         "returns": "list[IndexingCandidate]"
+      }
+    ]
+  },
+  "src/articles/repositories/generations.py": {
+    "summary": "Reads ordered generation chunks, retires derived article content and locks builds incompatible with the pinned embedding model.",
+    "namespace": "src.articles.repositories.generations",
+    "functions": [
+      {
+        "name": "get_generation_chunks",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session",
+            "kind": "positional_or_keyword",
+            "type": "AsyncSession"
+          },
+          {
+            "name": "generation_id",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          }
+        ],
+        "returns": "list[DocumentChunk]"
+      },
+      {
+        "name": "retire_article_chunks",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session",
+            "kind": "positional_or_keyword",
+            "type": "AsyncSession"
+          },
+          {
+            "name": "article",
+            "kind": "positional_or_keyword",
+            "type": "Article"
+          }
+        ],
+        "returns": "None"
       },
       {
         "name": "get_incompatible_builds",
@@ -1349,15 +1363,9 @@
     ]
   },
   "src/articles/clients/ioqs.py": {
-    "summary": "Fetches IOQS pages and rejects empty inventories and checks pagination, unique identities and coverage.",
+    "summary": "Fetches typed IOQS article pages, validates each before yielding it and tracks scan progress.",
     "namespace": "src.articles.clients.ioqs",
     "classes": [
-      {
-        "name": "IOQSError",
-        "bases": [
-          "Exception"
-        ]
-      },
       {
         "name": "IOQSRequestError",
         "bases": [
@@ -1371,13 +1379,90 @@
         ]
       },
       {
+        "name": "IOQSArticleClient"
+      }
+    ]
+  },
+  "src/articles/clients/pagination.py": {
+    "summary": "Checks IOQS page bounds, positions, counts, stable inventory totals, unique article IDs and final coverage.",
+    "namespace": "src.articles.clients.pagination",
+    "classes": [
+      {
+        "name": "IOQSError",
+        "bases": [
+          "Exception"
+        ]
+      },
+      {
         "name": "IOQSPaginationError",
         "bases": [
           "IOQSError"
         ]
+      }
+    ],
+    "functions": [
+      {
+        "name": "validate_page_metadata",
+        "parameters": [
+          {
+            "name": "result",
+            "kind": "positional_or_keyword",
+            "type": "IOQSArticlePage"
+          },
+          {
+            "name": "expected_page",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          },
+          {
+            "name": "page_size",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          }
+        ],
+        "returns": "None"
       },
       {
-        "name": "IOQSArticleClient"
+        "name": "validate_inventory_page",
+        "parameters": [
+          {
+            "name": "result",
+            "kind": "positional_or_keyword",
+            "type": "IOQSArticlePage"
+          },
+          {
+            "name": "page_number",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          },
+          {
+            "name": "expected_total",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          },
+          {
+            "name": "seen_ids",
+            "kind": "positional_or_keyword",
+            "type": "set[int]"
+          }
+        ],
+        "returns": "set[int]"
+      },
+      {
+        "name": "validate_inventory_coverage",
+        "parameters": [
+          {
+            "name": "seen_ids",
+            "kind": "positional_or_keyword",
+            "type": "set[int]"
+          },
+          {
+            "name": "expected_total",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          }
+        ],
+        "returns": "None"
       }
     ]
   },
@@ -1436,9 +1521,34 @@
     ]
   },
   "src/ingestion/routes/articles.py": {
-    "summary": "Admits new and replacement article jobs, reports publication outcomes, republishes eligible queued jobs and handles cancellation requests.",
+    "summary": "Validates article ingestion requests and maps admission, replacement, recovery and cancellation results to HTTP responses.",
     "namespace": "src.ingestion.routes.articles",
     "functions": [
+      {
+        "name": "enqueue_article_ingestion",
+        "async": true,
+        "decorators": [
+          "router.post('', status_code=status.HTTP_202_ACCEPTED, responses={401: {'description': 'Authentication required'}, 403: {'description': 'Session CSRF check failed'}, 409: {'description': 'Article ingestion already active'}, 503: {'description': 'Authentication or ingestion dispatch unavailable'}})"
+        ],
+        "parameters": [
+          {
+            "name": "payload",
+            "kind": "positional_or_keyword",
+            "type": "ArticleIngestionRequest"
+          },
+          {
+            "name": "settings",
+            "kind": "positional_or_keyword",
+            "type": "SettingsDep"
+          },
+          {
+            "name": "session_factory",
+            "kind": "positional_or_keyword",
+            "type": "SessionFactoryDep"
+          }
+        ],
+        "returns": "ArticleIngestionAccepted"
+      },
       {
         "name": "replace_article_ingestion",
         "async": true,
@@ -1470,7 +1580,7 @@
         "returns": "ArticleIngestionAccepted"
       },
       {
-        "name": "_admit_and_publish",
+        "name": "_submit_article_ingestion",
         "async": true,
         "parameters": [
           {
@@ -1492,26 +1602,17 @@
         "returns": "ArticleIngestionAccepted"
       },
       {
-        "name": "enqueue_article_ingestion",
-        "async": true,
-        "decorators": [
-          "router.post('', status_code=status.HTTP_202_ACCEPTED, responses={401: {'description': 'Authentication required'}, 403: {'description': 'Session CSRF check failed'}, 409: {'description': 'Article ingestion already active'}, 503: {'description': 'Authentication or ingestion dispatch unavailable'}})"
-        ],
+        "name": "_publication_response",
         "parameters": [
           {
-            "name": "payload",
+            "name": "job_id",
             "kind": "positional_or_keyword",
-            "type": "ArticleIngestionRequest"
+            "type": "int"
           },
           {
-            "name": "settings",
+            "name": "outcome",
             "kind": "positional_or_keyword",
-            "type": "SettingsDep"
-          },
-          {
-            "name": "session_factory",
-            "kind": "positional_or_keyword",
-            "type": "SessionFactoryDep"
+            "type": "str"
           }
         ],
         "returns": "ArticleIngestionAccepted"
@@ -1547,28 +1648,6 @@
         "returns": "ArticleIngestionAccepted"
       },
       {
-        "name": "_publish_article_job",
-        "async": true,
-        "parameters": [
-          {
-            "name": "session_factory",
-            "kind": "positional_or_keyword",
-            "type": "SessionFactory"
-          },
-          {
-            "name": "job_id",
-            "kind": "keyword_only",
-            "type": "int"
-          },
-          {
-            "name": "dispatch_attempt",
-            "kind": "keyword_only",
-            "type": "int"
-          }
-        ],
-        "returns": "ArticleIngestionAccepted"
-      },
-      {
         "name": "cancel_article_ingestion",
         "async": true,
         "decorators": [
@@ -1592,6 +1671,56 @@
           }
         ],
         "returns": "ArticleCancellationAccepted"
+      }
+    ]
+  },
+  "src/ingestion/services/publication.py": {
+    "summary": "Admits queued jobs, publishes committed attempts for new or recovered jobs and records broker outcomes.",
+    "namespace": "src.ingestion.services.publication",
+    "functions": [
+      {
+        "name": "admit_and_publish",
+        "async": true,
+        "parameters": [
+          {
+            "name": "mode",
+            "kind": "positional_or_keyword",
+            "type": "IngestionMode"
+          },
+          {
+            "name": "settings",
+            "kind": "positional_or_keyword",
+            "type": "Settings"
+          },
+          {
+            "name": "session_factory",
+            "kind": "positional_or_keyword",
+            "type": "SessionFactory"
+          }
+        ],
+        "returns": "tuple[int, str]"
+      },
+      {
+        "name": "publish_article_job",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session_factory",
+            "kind": "positional_or_keyword",
+            "type": "SessionFactory"
+          },
+          {
+            "name": "job_id",
+            "kind": "keyword_only",
+            "type": "int"
+          },
+          {
+            "name": "dispatch_attempt",
+            "kind": "keyword_only",
+            "type": "int"
+          }
+        ],
+        "returns": "str"
       }
     ]
   },
@@ -1784,8 +1913,99 @@
       }
     ]
   },
+  "src/articles/services/synchronization.py": {
+    "summary": "Coordinates standalone scans and existing jobs, streams IOQS pages and delegates finalization, cancellation and reporting.",
+    "namespace": "src.articles.services.synchronization",
+    "functions": [
+      {
+        "name": "run_article_scan",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session_factory",
+            "kind": "positional_or_keyword",
+            "type": "SessionFactory"
+          },
+          {
+            "name": "settings",
+            "kind": "positional_or_keyword",
+            "type": "Settings"
+          },
+          {
+            "name": "job_id",
+            "kind": "keyword_only",
+            "type": "int | None",
+            "default": "None"
+          }
+        ],
+        "returns": "ArticleScanResult"
+      },
+      {
+        "name": "scan_articles",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session_factory",
+            "kind": "positional_or_keyword",
+            "type": "SessionFactory"
+          },
+          {
+            "name": "client",
+            "kind": "positional_or_keyword",
+            "type": "IOQSArticleClient"
+          },
+          {
+            "name": "job_id",
+            "kind": "keyword_only",
+            "type": "int | None",
+            "default": "None"
+          }
+        ],
+        "returns": "ArticleScanResult"
+      },
+      {
+        "name": "start_article_scan",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session_factory",
+            "kind": "positional_or_keyword",
+            "type": "SessionFactory"
+          },
+          {
+            "name": "page_size",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          }
+        ],
+        "returns": "int"
+      },
+      {
+        "name": "synchronize_articles",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session_factory",
+            "kind": "positional_or_keyword",
+            "type": "SessionFactory"
+          },
+          {
+            "name": "client",
+            "kind": "positional_or_keyword",
+            "type": "IOQSArticleClient"
+          },
+          {
+            "name": "job_id",
+            "kind": "keyword_only",
+            "type": "int"
+          }
+        ],
+        "returns": "ArticleScanResult"
+      }
+    ]
+  },
   "src/articles/services/mirroring.py": {
-    "summary": "Commits mirrored pages with checkpoints, reconstructs mode-aware reports with separate IOQS observations, local work and failure phases, and automatically deletes missing articles during finalization.",
+    "summary": "Validates article snapshots, applies lifecycle decisions and commits each mirrored page with its observations and checkpoint.",
     "namespace": "src.articles.services.mirroring",
     "classes": [
       {
@@ -1793,15 +2013,6 @@
         "bases": [
           "Exception"
         ]
-      },
-      {
-        "name": "ArticleScanItem"
-      },
-      {
-        "name": "MissingArticle"
-      },
-      {
-        "name": "ArticleScanResult"
       },
       {
         "name": "ArticleWriteError",
@@ -1812,18 +2023,7 @@
     ],
     "functions": [
       {
-        "name": "missing_snapshot",
-        "parameters": [
-          {
-            "name": "item",
-            "kind": "positional_or_keyword",
-            "type": "IngestionJobItem"
-          }
-        ],
-        "returns": "ArticleSnapshot"
-      },
-      {
-        "name": "get_article_scan_result",
+        "name": "mirror_page",
         "async": true,
         "parameters": [
           {
@@ -1833,11 +2033,43 @@
           },
           {
             "name": "job_id",
-            "kind": "positional_or_keyword",
+            "kind": "keyword_only",
             "type": "int"
+          },
+          {
+            "name": "page",
+            "kind": "keyword_only",
+            "type": "IOQSArticlePage"
+          },
+          {
+            "name": "inventory",
+            "kind": "keyword_only",
+            "type": "dict[int, ArticleSnapshot]"
           }
         ],
-        "returns": "ArticleScanResult"
+        "returns": "None"
+      },
+      {
+        "name": "mirror_article",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session",
+            "kind": "positional_or_keyword",
+            "type": "AsyncSession"
+          },
+          {
+            "name": "incoming",
+            "kind": "positional_or_keyword",
+            "type": "IOQSArticle"
+          },
+          {
+            "name": "snapshot",
+            "kind": "positional_or_keyword",
+            "type": "ArticleSnapshot | None"
+          }
+        ],
+        "returns": "ArticleScanItem"
       },
       {
         "name": "validate_article_snapshot",
@@ -1870,75 +2102,15 @@
           }
         ],
         "returns": "None"
-      },
+      }
+    ]
+  },
+  "src/articles/services/reconciliation.py": {
+    "summary": "Checks inventory coverage, reconciles missing articles and records synchronization completion or failure.",
+    "namespace": "src.articles.services.reconciliation",
+    "functions": [
       {
-        "name": "mirror_article",
-        "async": true,
-        "parameters": [
-          {
-            "name": "session",
-            "kind": "positional_or_keyword",
-            "type": "AsyncSession"
-          },
-          {
-            "name": "incoming",
-            "kind": "positional_or_keyword",
-            "type": "IOQSArticle"
-          },
-          {
-            "name": "snapshot",
-            "kind": "positional_or_keyword",
-            "type": "ArticleSnapshot | None"
-          }
-        ],
-        "returns": "ArticleScanItem"
-      },
-      {
-        "name": "mirror_page",
-        "async": true,
-        "parameters": [
-          {
-            "name": "session_factory",
-            "kind": "positional_or_keyword",
-            "type": "SessionFactory"
-          },
-          {
-            "name": "job_id",
-            "kind": "keyword_only",
-            "type": "int"
-          },
-          {
-            "name": "page",
-            "kind": "keyword_only",
-            "type": "IOQSArticlePage"
-          },
-          {
-            "name": "inventory",
-            "kind": "keyword_only",
-            "type": "dict[int, ArticleSnapshot]"
-          }
-        ],
-        "returns": "None"
-      },
-      {
-        "name": "start_article_scan",
-        "async": true,
-        "parameters": [
-          {
-            "name": "session_factory",
-            "kind": "positional_or_keyword",
-            "type": "SessionFactory"
-          },
-          {
-            "name": "page_size",
-            "kind": "positional_or_keyword",
-            "type": "int"
-          }
-        ],
-        "returns": "int"
-      },
-      {
-        "name": "_complete_article_synchronization",
+        "name": "complete_article_synchronization",
         "async": true,
         "parameters": [
           {
@@ -1960,7 +2132,7 @@
         "returns": "None"
       },
       {
-        "name": "_fail_article_synchronization",
+        "name": "fail_article_synchronization",
         "async": true,
         "parameters": [
           {
@@ -1980,9 +2152,26 @@
           }
         ],
         "returns": "None"
+      }
+    ]
+  },
+  "src/articles/services/scan_reports.py": {
+    "summary": "Reconstructs historical job results, missing snapshots, action counts and failures from committed scan items.",
+    "namespace": "src.articles.services.scan_reports",
+    "classes": [
+      {
+        "name": "ArticleScanItem"
       },
       {
-        "name": "scan_articles",
+        "name": "MissingArticle"
+      },
+      {
+        "name": "ArticleScanResult"
+      }
+    ],
+    "functions": [
+      {
+        "name": "get_article_scan_result",
         "async": true,
         "parameters": [
           {
@@ -1991,63 +2180,23 @@
             "type": "SessionFactory"
           },
           {
-            "name": "client",
-            "kind": "positional_or_keyword",
-            "type": "IOQSArticleClient"
-          },
-          {
             "name": "job_id",
-            "kind": "keyword_only",
-            "type": "int | None",
-            "default": "None"
-          }
-        ],
-        "returns": "ArticleScanResult"
-      },
-      {
-        "name": "synchronize_articles",
-        "async": true,
-        "parameters": [
-          {
-            "name": "session_factory",
             "kind": "positional_or_keyword",
-            "type": "SessionFactory"
-          },
-          {
-            "name": "client",
-            "kind": "positional_or_keyword",
-            "type": "IOQSArticleClient"
-          },
-          {
-            "name": "job_id",
-            "kind": "keyword_only",
             "type": "int"
           }
         ],
         "returns": "ArticleScanResult"
       },
       {
-        "name": "run_article_scan",
-        "async": true,
+        "name": "build_missing_snapshot",
         "parameters": [
           {
-            "name": "session_factory",
+            "name": "item",
             "kind": "positional_or_keyword",
-            "type": "SessionFactory"
-          },
-          {
-            "name": "settings",
-            "kind": "positional_or_keyword",
-            "type": "Settings"
-          },
-          {
-            "name": "job_id",
-            "kind": "keyword_only",
-            "type": "int | None",
-            "default": "None"
+            "type": "IngestionJobItem"
           }
         ],
-        "returns": "ArticleScanResult"
+        "returns": "ArticleSnapshot"
       }
     ]
   },
@@ -2117,7 +2266,7 @@
     ]
   },
   "src/articles/tests/ingestion/test_client.py": {
-    "summary": "Checks empty inventory rejection, HTTPS pagination, timestamp and field validation, duplicate detection and upstream errors.",
+    "summary": "Checks empty and incomplete inventories, HTTPS pagination, timestamp and field validation, duplicate detection and upstream errors.",
     "namespace": "src.articles.tests.ingestion.test_client",
     "functions": [
       {
@@ -2148,6 +2297,10 @@
             "kind": "positional_or_keyword"
           }
         ]
+      },
+      {
+        "name": "test_incomplete_inventory_coverage",
+        "parameters": []
       },
       {
         "name": "test_total_change_with_consistent_page_metadata",
@@ -2461,7 +2614,7 @@
       {
         "name": "test_coordinator_cancellation",
         "decorators": [
-          "pytest.mark.parametrize('point', ['creation', 'finalization', 'report', 'prepare', 'transition'])"
+          "pytest.mark.parametrize('point', ['before_creation', 'creation', 'before_finalization', 'finalization', 'report', 'prepare', 'before_transition', 'transition'])"
         ],
         "parameters": [
           {
@@ -2478,6 +2631,19 @@
           },
           {
             "name": "point",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_page_size_mismatch",
+        "parameters": [
+          {
+            "name": "database",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "coordinator",
             "kind": "positional_or_keyword"
           }
         ]
@@ -3095,64 +3261,9 @@
     ]
   },
   "src/ingestion/services/jobs.py": {
-    "summary": "Commits resource-scoped delivery claims, reads failed article modes, admits queued or inline article jobs, records current publication results, handles cancellation under lock, pins registry IDs and records incompatible local builds.",
+    "summary": "Admits inline or queued article jobs, reads failed-job modes for replacement and commits resource-scoped claims.",
     "namespace": "src.ingestion.services.jobs",
     "functions": [
-      {
-        "name": "claim_delivery",
-        "async": true,
-        "parameters": [
-          {
-            "name": "session_factory",
-            "kind": "positional_or_keyword",
-            "type": "SessionFactory"
-          },
-          {
-            "name": "job_id",
-            "kind": "keyword_only",
-            "type": "int"
-          },
-          {
-            "name": "source_type",
-            "kind": "keyword_only",
-            "type": "SourceType"
-          }
-        ],
-        "returns": "IngestionJob | None"
-      },
-      {
-        "name": "failed_article_mode",
-        "async": true,
-        "parameters": [
-          {
-            "name": "session_factory",
-            "kind": "positional_or_keyword",
-            "type": "SessionFactory"
-          },
-          {
-            "name": "job_id",
-            "kind": "keyword_only",
-            "type": "int"
-          }
-        ],
-        "returns": "IngestionMode | None"
-      },
-      {
-        "name": "is_phase_active",
-        "parameters": [
-          {
-            "name": "job",
-            "kind": "positional_or_keyword",
-            "type": "IngestionJob"
-          },
-          {
-            "name": "phase",
-            "kind": "positional_or_keyword",
-            "type": "IngestionPhase"
-          }
-        ],
-        "returns": "bool"
-      },
       {
         "name": "start_ingestion_job",
         "async": true,
@@ -3186,6 +3297,51 @@
         ],
         "returns": "int"
       },
+      {
+        "name": "failed_article_mode",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session_factory",
+            "kind": "positional_or_keyword",
+            "type": "SessionFactory"
+          },
+          {
+            "name": "job_id",
+            "kind": "keyword_only",
+            "type": "int"
+          }
+        ],
+        "returns": "IngestionMode | None"
+      },
+      {
+        "name": "claim_delivery",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session_factory",
+            "kind": "positional_or_keyword",
+            "type": "SessionFactory"
+          },
+          {
+            "name": "job_id",
+            "kind": "keyword_only",
+            "type": "int"
+          },
+          {
+            "name": "source_type",
+            "kind": "keyword_only",
+            "type": "SourceType"
+          }
+        ],
+        "returns": "IngestionJob | None"
+      }
+    ]
+  },
+  "src/ingestion/services/delivery.py": {
+    "summary": "Records publication outcomes and reserves manual recovery attempts under PostgreSQL row locks.",
+    "namespace": "src.ingestion.services.delivery",
+    "functions": [
       {
         "name": "record_dispatch_outcome",
         "async": true,
@@ -3234,6 +3390,108 @@
           }
         ],
         "returns": "int | None"
+      }
+    ]
+  },
+  "src/ingestion/services/job_lifecycle.py": {
+    "summary": "Verifies active phases, processes cancellation requests and commits job advancement, completion and failure.",
+    "namespace": "src.ingestion.services.job_lifecycle",
+    "classes": [
+      {
+        "name": "IngestionCancelled",
+        "bases": [
+          "Exception"
+        ]
+      }
+    ],
+    "functions": [
+      {
+        "name": "request_article_cancellation",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session_factory",
+            "kind": "positional_or_keyword",
+            "type": "SessionFactory"
+          },
+          {
+            "name": "job_id",
+            "kind": "keyword_only",
+            "type": "int"
+          }
+        ],
+        "returns": "IngestionJobStatus | None"
+      },
+      {
+        "name": "check_phase_entry",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session_factory",
+            "kind": "positional_or_keyword",
+            "type": "SessionFactory"
+          },
+          {
+            "name": "job_id",
+            "kind": "keyword_only",
+            "type": "int"
+          },
+          {
+            "name": "phase",
+            "kind": "keyword_only",
+            "type": "IngestionPhase"
+          }
+        ],
+        "returns": "None"
+      },
+      {
+        "name": "is_phase_active",
+        "parameters": [
+          {
+            "name": "job",
+            "kind": "positional_or_keyword",
+            "type": "IngestionJob"
+          },
+          {
+            "name": "phase",
+            "kind": "positional_or_keyword",
+            "type": "IngestionPhase"
+          }
+        ],
+        "returns": "bool"
+      },
+      {
+        "name": "check_cancellation",
+        "parameters": [
+          {
+            "name": "job",
+            "kind": "positional_or_keyword",
+            "type": "IngestionJob"
+          }
+        ],
+        "returns": "None"
+      },
+      {
+        "name": "cancel_ingestion_job",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session_factory",
+            "kind": "positional_or_keyword",
+            "type": "SessionFactory"
+          },
+          {
+            "name": "job_id",
+            "kind": "keyword_only",
+            "type": "int"
+          },
+          {
+            "name": "phase",
+            "kind": "keyword_only",
+            "type": "IngestionPhase"
+          }
+        ],
+        "returns": "None"
       },
       {
         "name": "finish_processing_phase",
@@ -3278,7 +3536,13 @@
           }
         ],
         "returns": "None"
-      },
+      }
+    ]
+  },
+  "src/ingestion/services/embedding_configuration.py": {
+    "summary": "Pins the embedding configuration for a job and records incompatible generations for local embedding runs.",
+    "namespace": "src.ingestion.services.embedding_configuration",
+    "functions": [
       {
         "name": "pin_embedding_configuration",
         "async": true,
@@ -3332,28 +3596,11 @@
           }
         ],
         "returns": "None"
-      },
-      {
-        "name": "request_article_cancellation",
-        "async": true,
-        "parameters": [
-          {
-            "name": "session_factory",
-            "kind": "positional_or_keyword",
-            "type": "SessionFactory"
-          },
-          {
-            "name": "job_id",
-            "kind": "keyword_only",
-            "type": "int"
-          }
-        ],
-        "returns": "IngestionJobStatus | None"
       }
     ]
   },
   "src/ingestion/services/ingestion.py": {
-    "summary": "Coordinates durable phase dispatch, reuses the pinned configuration and scopes the lazy embedding callback to EMBED.",
+    "summary": "Sequences saved job phases, reuses the model pin and delegates article synchronization and local processing to separate helpers.",
     "namespace": "src.ingestion.services.ingestion",
     "functions": [
       {
@@ -3389,6 +3636,92 @@
           }
         ],
         "returns": "int"
+      },
+      {
+        "name": "execute_ingestion",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session_factory",
+            "kind": "positional_or_keyword",
+            "type": "SessionFactory"
+          },
+          {
+            "name": "job_id",
+            "kind": "keyword_only",
+            "type": "int"
+          },
+          {
+            "name": "mode",
+            "kind": "keyword_only",
+            "type": "IngestionMode"
+          },
+          {
+            "name": "settings",
+            "kind": "keyword_only",
+            "type": "Settings"
+          }
+        ],
+        "returns": "None"
+      },
+      {
+        "name": "_synchronize_article_inventory",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session_factory",
+            "kind": "positional_or_keyword",
+            "type": "SessionFactory"
+          },
+          {
+            "name": "job_id",
+            "kind": "keyword_only",
+            "type": "int"
+          },
+          {
+            "name": "settings",
+            "kind": "keyword_only",
+            "type": "Settings"
+          }
+        ],
+        "returns": "None"
+      },
+      {
+        "name": "_process_article_phase",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session_factory",
+            "kind": "positional_or_keyword",
+            "type": "SessionFactory"
+          },
+          {
+            "name": "job_id",
+            "kind": "keyword_only",
+            "type": "int"
+          },
+          {
+            "name": "mode",
+            "kind": "keyword_only",
+            "type": "IngestionMode"
+          },
+          {
+            "name": "phase",
+            "kind": "keyword_only",
+            "type": "IngestionPhase"
+          },
+          {
+            "name": "settings",
+            "kind": "keyword_only",
+            "type": "Settings"
+          },
+          {
+            "name": "configuration",
+            "kind": "keyword_only",
+            "type": "EmbeddingConfiguration | None"
+          }
+        ],
+        "returns": "None"
       }
     ]
   },
@@ -3484,7 +3817,7 @@
     ]
   },
   "src/articles/services/tokenization.py": {
-    "summary": "Caches tokenizer instances per encoding and counts ordinary tokens.",
+    "summary": "Formats article embedding inputs, caches tokenizers by encoding and counts ordinary tokens.",
     "namespace": "src.articles.services.tokenization",
     "functions": [
       {
@@ -3516,21 +3849,7 @@
           }
         ],
         "returns": "int"
-      }
-    ]
-  },
-  "src/articles/services/chunking.py": {
-    "summary": "Builds prefixed article chunks with registry-based token budgets, bounded overlap and readable offsets.",
-    "namespace": "src.articles.services.chunking",
-    "classes": [
-      {
-        "name": "ChunkRange"
       },
-      {
-        "name": "ArticleChunk"
-      }
-    ],
-    "functions": [
       {
         "name": "build_embedding_input",
         "parameters": [
@@ -3556,9 +3875,187 @@
           }
         ],
         "returns": "str"
+      }
+    ]
+  },
+  "src/articles/services/chunking.py": {
+    "summary": "Coordinates article chunking and verifies source identity, readable offsets, coverage and final token counts.",
+    "namespace": "src.articles.services.chunking",
+    "classes": [
+      {
+        "name": "ArticleChunk"
+      }
+    ],
+    "functions": [
+      {
+        "name": "chunk_article",
+        "parameters": [
+          {
+            "name": "configuration",
+            "kind": "keyword_only",
+            "type": "EmbeddingConfiguration"
+          },
+          {
+            "name": "passages",
+            "kind": "keyword_only",
+            "type": "list[Document]"
+          },
+          {
+            "name": "article_title",
+            "kind": "keyword_only",
+            "type": "str"
+          },
+          {
+            "name": "settings",
+            "kind": "keyword_only",
+            "type": "Settings"
+          }
+        ],
+        "returns": "list[ArticleChunk]"
       },
       {
-        "name": "_split_long_word",
+        "name": "_build_article_chunks",
+        "parameters": [
+          {
+            "name": "configuration",
+            "kind": "keyword_only",
+            "type": "EmbeddingConfiguration"
+          },
+          {
+            "name": "passages",
+            "kind": "keyword_only",
+            "type": "list[Document]"
+          },
+          {
+            "name": "ranges",
+            "kind": "keyword_only",
+            "type": "list[ChunkRange]"
+          },
+          {
+            "name": "article_text",
+            "kind": "keyword_only",
+            "type": "str"
+          },
+          {
+            "name": "article_title",
+            "kind": "keyword_only",
+            "type": "str"
+          },
+          {
+            "name": "chunk_size",
+            "kind": "keyword_only",
+            "type": "int"
+          },
+          {
+            "name": "chunk_overlap",
+            "kind": "keyword_only",
+            "type": "int"
+          }
+        ],
+        "returns": "list[ArticleChunk]"
+      },
+      {
+        "name": "_resolve_source_identity",
+        "parameters": [
+          {
+            "name": "passages",
+            "kind": "positional_or_keyword",
+            "type": "list[Document]"
+          }
+        ],
+        "returns": "tuple[int | None, int | None]"
+      },
+      {
+        "name": "_validate_chunk_range",
+        "parameters": [
+          {
+            "name": "encoding",
+            "kind": "keyword_only",
+            "type": "str"
+          },
+          {
+            "name": "chunk_range",
+            "kind": "keyword_only",
+            "type": "ChunkRange"
+          },
+          {
+            "name": "article_text",
+            "kind": "keyword_only",
+            "type": "str"
+          },
+          {
+            "name": "previous_end",
+            "kind": "keyword_only",
+            "type": "int"
+          },
+          {
+            "name": "chunk_overlap",
+            "kind": "keyword_only",
+            "type": "int"
+          }
+        ],
+        "returns": "None"
+      }
+    ]
+  },
+  "src/articles/services/passage_splitting.py": {
+    "summary": "Groups passages by heading and splits oversized text while preserving offsets and Unicode grapheme clusters.",
+    "namespace": "src.articles.services.passage_splitting",
+    "functions": [
+      {
+        "name": "prepare_passage_groups",
+        "parameters": [
+          {
+            "name": "configuration",
+            "kind": "keyword_only",
+            "type": "EmbeddingConfiguration"
+          },
+          {
+            "name": "passages",
+            "kind": "keyword_only",
+            "type": "list[Document]"
+          },
+          {
+            "name": "article_title",
+            "kind": "keyword_only",
+            "type": "str"
+          },
+          {
+            "name": "chunk_size",
+            "kind": "keyword_only",
+            "type": "int"
+          }
+        ],
+        "returns": "list[list[Document]]"
+      },
+      {
+        "name": "_split_oversized_passage",
+        "parameters": [
+          {
+            "name": "configuration",
+            "kind": "keyword_only",
+            "type": "EmbeddingConfiguration"
+          },
+          {
+            "name": "passage",
+            "kind": "keyword_only",
+            "type": "Document"
+          },
+          {
+            "name": "article_title",
+            "kind": "keyword_only",
+            "type": "str"
+          },
+          {
+            "name": "chunk_size",
+            "kind": "keyword_only",
+            "type": "int"
+          }
+        ],
+        "returns": "list[Document]"
+      },
+      {
+        "name": "_split_passage_text",
         "parameters": [
           {
             "name": "encoding",
@@ -3579,7 +4076,7 @@
         "returns": "list[str]"
       },
       {
-        "name": "_split_passage_text",
+        "name": "_split_long_word",
         "parameters": [
           {
             "name": "encoding",
@@ -3629,9 +4126,20 @@
           }
         ],
         "returns": "list[Document]"
-      },
+      }
+    ]
+  },
+  "src/articles/services/chunk_ranges.py": {
+    "summary": "Combines passages into section-local ranges with bounded token overlap and room for the embedding prefix.",
+    "namespace": "src.articles.services.chunk_ranges",
+    "classes": [
       {
-        "name": "_split_oversized_passage",
+        "name": "ChunkRange"
+      }
+    ],
+    "functions": [
+      {
+        "name": "assemble_chunk_ranges",
         "parameters": [
           {
             "name": "configuration",
@@ -3639,9 +4147,14 @@
             "type": "EmbeddingConfiguration"
           },
           {
-            "name": "passage",
+            "name": "groups",
             "kind": "keyword_only",
-            "type": "Document"
+            "type": "list[list[Document]]"
+          },
+          {
+            "name": "article_text",
+            "kind": "keyword_only",
+            "type": "str"
           },
           {
             "name": "article_title",
@@ -3652,35 +4165,14 @@
             "name": "chunk_size",
             "kind": "keyword_only",
             "type": "int"
-          }
-        ],
-        "returns": "list[Document]"
-      },
-      {
-        "name": "_prepare_passage_groups",
-        "parameters": [
-          {
-            "name": "configuration",
-            "kind": "keyword_only",
-            "type": "EmbeddingConfiguration"
           },
           {
-            "name": "passages",
-            "kind": "keyword_only",
-            "type": "list[Document]"
-          },
-          {
-            "name": "article_title",
-            "kind": "keyword_only",
-            "type": "str"
-          },
-          {
-            "name": "chunk_size",
+            "name": "chunk_overlap",
             "kind": "keyword_only",
             "type": "int"
           }
         ],
-        "returns": "list[list[Document]]"
+        "returns": "list[ChunkRange]"
       },
       {
         "name": "_group_ranges",
@@ -3717,151 +4209,6 @@
           }
         ],
         "returns": "Iterator[tuple[int, int]]"
-      },
-      {
-        "name": "_assemble_chunk_ranges",
-        "parameters": [
-          {
-            "name": "configuration",
-            "kind": "keyword_only",
-            "type": "EmbeddingConfiguration"
-          },
-          {
-            "name": "groups",
-            "kind": "keyword_only",
-            "type": "list[list[Document]]"
-          },
-          {
-            "name": "article_text",
-            "kind": "keyword_only",
-            "type": "str"
-          },
-          {
-            "name": "article_title",
-            "kind": "keyword_only",
-            "type": "str"
-          },
-          {
-            "name": "chunk_size",
-            "kind": "keyword_only",
-            "type": "int"
-          },
-          {
-            "name": "chunk_overlap",
-            "kind": "keyword_only",
-            "type": "int"
-          }
-        ],
-        "returns": "list[ChunkRange]"
-      },
-      {
-        "name": "_resolve_source_identity",
-        "parameters": [
-          {
-            "name": "passages",
-            "kind": "positional_or_keyword",
-            "type": "list[Document]"
-          }
-        ],
-        "returns": "tuple[int | None, int | None]"
-      },
-      {
-        "name": "_validate_chunk_range",
-        "parameters": [
-          {
-            "name": "encoding",
-            "kind": "keyword_only",
-            "type": "str"
-          },
-          {
-            "name": "chunk_range",
-            "kind": "keyword_only",
-            "type": "ChunkRange"
-          },
-          {
-            "name": "article_text",
-            "kind": "keyword_only",
-            "type": "str"
-          },
-          {
-            "name": "previous_end",
-            "kind": "keyword_only",
-            "type": "int"
-          },
-          {
-            "name": "chunk_overlap",
-            "kind": "keyword_only",
-            "type": "int"
-          }
-        ],
-        "returns": "None"
-      },
-      {
-        "name": "_build_article_chunks",
-        "parameters": [
-          {
-            "name": "configuration",
-            "kind": "keyword_only",
-            "type": "EmbeddingConfiguration"
-          },
-          {
-            "name": "passages",
-            "kind": "keyword_only",
-            "type": "list[Document]"
-          },
-          {
-            "name": "ranges",
-            "kind": "keyword_only",
-            "type": "list[ChunkRange]"
-          },
-          {
-            "name": "article_text",
-            "kind": "keyword_only",
-            "type": "str"
-          },
-          {
-            "name": "article_title",
-            "kind": "keyword_only",
-            "type": "str"
-          },
-          {
-            "name": "chunk_size",
-            "kind": "keyword_only",
-            "type": "int"
-          },
-          {
-            "name": "chunk_overlap",
-            "kind": "keyword_only",
-            "type": "int"
-          }
-        ],
-        "returns": "list[ArticleChunk]"
-      },
-      {
-        "name": "chunk_article",
-        "parameters": [
-          {
-            "name": "configuration",
-            "kind": "keyword_only",
-            "type": "EmbeddingConfiguration"
-          },
-          {
-            "name": "passages",
-            "kind": "keyword_only",
-            "type": "list[Document]"
-          },
-          {
-            "name": "article_title",
-            "kind": "keyword_only",
-            "type": "str"
-          },
-          {
-            "name": "settings",
-            "kind": "keyword_only",
-            "type": "Settings"
-          }
-        ],
-        "returns": "list[ArticleChunk]"
       }
     ]
   },
@@ -4049,37 +4396,10 @@
       }
     ]
   },
-  "src/articles/services/indexing.py": {
-    "summary": "Prepares and chunks observed articles in bounded batches, atomically storing inactive builds and job outcomes.",
-    "namespace": "src.articles.services.indexing",
+  "src/articles/services/preparation.py": {
+    "summary": "Prepares pending articles, records cleaning outcomes and rechecks candidate snapshots for both preparation and chunk processing.",
+    "namespace": "src.articles.services.preparation",
     "functions": [
-      {
-        "name": "chunk_articles",
-        "async": true,
-        "parameters": [
-          {
-            "name": "session_factory",
-            "kind": "positional_or_keyword",
-            "type": "SessionFactory"
-          },
-          {
-            "name": "job_id",
-            "kind": "keyword_only",
-            "type": "int"
-          },
-          {
-            "name": "settings",
-            "kind": "keyword_only",
-            "type": "Settings"
-          },
-          {
-            "name": "configuration",
-            "kind": "keyword_only",
-            "type": "EmbeddingConfiguration"
-          }
-        ],
-        "returns": "None"
-      },
       {
         "name": "prepare_articles",
         "async": true,
@@ -4103,7 +4423,46 @@
         "returns": "None"
       },
       {
-        "name": "_load_article_for_indexing",
+        "name": "_require_preparation",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session",
+            "kind": "positional_or_keyword",
+            "type": "AsyncSession"
+          },
+          {
+            "name": "job_id",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          }
+        ],
+        "returns": "None"
+      },
+      {
+        "name": "_prepare_article",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session_factory",
+            "kind": "positional_or_keyword",
+            "type": "SessionFactory"
+          },
+          {
+            "name": "job_id",
+            "kind": "keyword_only",
+            "type": "int"
+          },
+          {
+            "name": "candidate",
+            "kind": "keyword_only",
+            "type": "IndexingCandidate"
+          }
+        ],
+        "returns": "None"
+      },
+      {
+        "name": "load_article_for_indexing",
         "async": true,
         "parameters": [
           {
@@ -4153,7 +4512,7 @@
         "returns": "bool"
       },
       {
-        "name": "_prepare_article",
+        "name": "_persist_preparation",
         "async": true,
         "parameters": [
           {
@@ -4170,6 +4529,66 @@
             "name": "candidate",
             "kind": "keyword_only",
             "type": "IndexingCandidate"
+          },
+          {
+            "name": "cleaned",
+            "kind": "keyword_only",
+            "type": "CleanArticle | None"
+          }
+        ],
+        "returns": "bool"
+      }
+    ]
+  },
+  "src/articles/services/chunk_processing.py": {
+    "summary": "Processes cleaned articles in bounded batches and stores inactive chunk generations and job outcomes atomically.",
+    "namespace": "src.articles.services.chunk_processing",
+    "functions": [
+      {
+        "name": "chunk_articles",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session_factory",
+            "kind": "positional_or_keyword",
+            "type": "SessionFactory"
+          },
+          {
+            "name": "job_id",
+            "kind": "keyword_only",
+            "type": "int"
+          },
+          {
+            "name": "settings",
+            "kind": "keyword_only",
+            "type": "Settings"
+          },
+          {
+            "name": "configuration",
+            "kind": "keyword_only",
+            "type": "EmbeddingConfiguration"
+          }
+        ],
+        "returns": "None"
+      },
+      {
+        "name": "_require_chunking",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session",
+            "kind": "positional_or_keyword",
+            "type": "AsyncSession"
+          },
+          {
+            "name": "job_id",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          },
+          {
+            "name": "configuration",
+            "kind": "positional_or_keyword",
+            "type": "EmbeddingConfiguration"
           }
         ],
         "returns": "None"
@@ -4199,72 +4618,6 @@
           }
         ],
         "returns": "list[ArticleChunk]"
-      },
-      {
-        "name": "_require_preparation",
-        "async": true,
-        "parameters": [
-          {
-            "name": "session",
-            "kind": "positional_or_keyword",
-            "type": "AsyncSession"
-          },
-          {
-            "name": "job_id",
-            "kind": "positional_or_keyword",
-            "type": "int"
-          }
-        ],
-        "returns": "None"
-      },
-      {
-        "name": "_persist_preparation",
-        "async": true,
-        "parameters": [
-          {
-            "name": "session_factory",
-            "kind": "positional_or_keyword",
-            "type": "SessionFactory"
-          },
-          {
-            "name": "job_id",
-            "kind": "keyword_only",
-            "type": "int"
-          },
-          {
-            "name": "candidate",
-            "kind": "keyword_only",
-            "type": "IndexingCandidate"
-          },
-          {
-            "name": "cleaned",
-            "kind": "keyword_only",
-            "type": "CleanArticle | None"
-          }
-        ],
-        "returns": "bool"
-      },
-      {
-        "name": "_require_chunking",
-        "async": true,
-        "parameters": [
-          {
-            "name": "session",
-            "kind": "positional_or_keyword",
-            "type": "AsyncSession"
-          },
-          {
-            "name": "job_id",
-            "kind": "positional_or_keyword",
-            "type": "int"
-          },
-          {
-            "name": "configuration",
-            "kind": "positional_or_keyword",
-            "type": "EmbeddingConfiguration"
-          }
-        ],
-        "returns": "None"
       },
       {
         "name": "_persist_chunk_result",
@@ -4333,13 +4686,8 @@
     ]
   },
   "src/articles/services/embedding.py": {
-    "summary": "Batches compatible chunks, stores vectors and atomically activates complete article generations.",
+    "summary": "Coordinates embedding windows, sends concurrent requests and validates the order and dimensions of returned vectors.",
     "namespace": "src.articles.services.embedding",
-    "classes": [
-      {
-        "name": "EmbeddingWork"
-      }
-    ],
     "functions": [
       {
         "name": "embed_articles",
@@ -4374,7 +4722,40 @@
         "returns": "None"
       },
       {
-        "name": "_embedding_page",
+        "name": "_request_vectors",
+        "async": true,
+        "parameters": [
+          {
+            "name": "embed_batch",
+            "kind": "positional_or_keyword",
+            "type": "EmbedBatch"
+          },
+          {
+            "name": "texts",
+            "kind": "positional_or_keyword",
+            "type": "list[str]"
+          },
+          {
+            "name": "dimensions",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          }
+        ],
+        "returns": "list[list[float]] | None"
+      }
+    ]
+  },
+  "src/articles/services/vector_storage.py": {
+    "summary": "Locks the pinned job, loads eligible chunks, rechecks ownership and stores vectors or records item failures.",
+    "namespace": "src.articles.services.vector_storage",
+    "classes": [
+      {
+        "name": "EmbeddingWork"
+      }
+    ],
+    "functions": [
+      {
+        "name": "load_embedding_page",
         "async": true,
         "parameters": [
           {
@@ -4417,7 +4798,29 @@
         "returns": "list[EmbeddingWork]"
       },
       {
-        "name": "_valid_embedding",
+        "name": "lock_embedding_job",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session",
+            "kind": "positional_or_keyword",
+            "type": "AsyncSession"
+          },
+          {
+            "name": "job_id",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          },
+          {
+            "name": "configuration",
+            "kind": "positional_or_keyword",
+            "type": "EmbeddingConfiguration"
+          }
+        ],
+        "returns": "bool"
+      },
+      {
+        "name": "has_valid_embedding",
         "async": true,
         "parameters": [
           {
@@ -4439,29 +4842,7 @@
         "returns": "bool"
       },
       {
-        "name": "_request_vectors",
-        "async": true,
-        "parameters": [
-          {
-            "name": "embed_batch",
-            "kind": "positional_or_keyword",
-            "type": "EmbedBatch"
-          },
-          {
-            "name": "texts",
-            "kind": "positional_or_keyword",
-            "type": "list[str]"
-          },
-          {
-            "name": "dimensions",
-            "kind": "positional_or_keyword",
-            "type": "int"
-          }
-        ],
-        "returns": "list[list[float]] | None"
-      },
-      {
-        "name": "_embedding_failure",
+        "name": "record_embedding_failure",
         "async": true,
         "parameters": [
           {
@@ -4483,7 +4864,7 @@
         "returns": "None"
       },
       {
-        "name": "_store_batch",
+        "name": "store_embedding_batch",
         "async": true,
         "parameters": [
           {
@@ -4513,31 +4894,15 @@
           }
         ],
         "returns": "None"
-      },
+      }
+    ]
+  },
+  "src/articles/services/generation_activation.py": {
+    "summary": "Validates chunk coverage, citations and stored vectors before atomically publishing a complete article generation.",
+    "namespace": "src.articles.services.generation_activation",
+    "functions": [
       {
-        "name": "_lock_embedding_job",
-        "async": true,
-        "parameters": [
-          {
-            "name": "session",
-            "kind": "positional_or_keyword",
-            "type": "AsyncSession"
-          },
-          {
-            "name": "job_id",
-            "kind": "positional_or_keyword",
-            "type": "int"
-          },
-          {
-            "name": "configuration",
-            "kind": "positional_or_keyword",
-            "type": "EmbeddingConfiguration"
-          }
-        ],
-        "returns": "bool"
-      },
-      {
-        "name": "_activate_generation",
+        "name": "activate_generation",
         "async": true,
         "parameters": [
           {
@@ -4564,7 +4929,7 @@
         "returns": "None"
       },
       {
-        "name": "_complete_vectors",
+        "name": "_validate_generation_chunks",
         "async": true,
         "parameters": [
           {

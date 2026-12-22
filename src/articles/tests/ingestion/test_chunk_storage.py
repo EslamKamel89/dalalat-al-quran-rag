@@ -15,12 +15,10 @@ from src.articles.models.storage import (
     DocumentGenerationStatus,
     SourceType,
 )
-from src.articles.repositories.storage import (
-    get_article_by_upstream_id,
-    get_generation_chunks,
-)
-from src.articles.services import indexing
-from src.articles.services.mirroring import get_article_scan_result
+from src.articles.repositories.articles import get_article_by_upstream_id
+from src.articles.repositories.generations import get_generation_chunks
+from src.articles.services import chunk_processing
+from src.articles.services.scan_reports import get_article_scan_result
 from src.articles.services.passages import extract_passages
 from src.articles.tests.ingestion.ioqs import pages, record
 from src.core.config.settings import Settings
@@ -182,8 +180,8 @@ def test_chunk_only_persistence_and_retry(database, chunk_run):
 )
 def test_locked_chunk_writes(database, chunk_run, monkeypatch, change):
     run, sessions = database
-    persist = indexing._persist_chunk_result
-    update = indexing.set_processing_item_failure
+    persist = chunk_processing._persist_chunk_result
+    update = chunk_processing.set_processing_item_failure
 
     async def intercept(factory, **kwargs):
         if change == "duplicate":
@@ -218,9 +216,9 @@ def test_locked_chunk_writes(database, chunk_run, monkeypatch, change):
                 raise asyncio.CancelledError
             raise RuntimeError("injected rollback")
 
-    monkeypatch.setattr(indexing, "_persist_chunk_result", intercept)
+    monkeypatch.setattr(chunk_processing, "_persist_chunk_result", intercept)
     if change in ("rollback", "cancel"):
-        monkeypatch.setattr(indexing, "set_processing_item_failure", interrupt)
+        monkeypatch.setattr(chunk_processing, "set_processing_item_failure", interrupt)
 
     async def verify():
         errors = {

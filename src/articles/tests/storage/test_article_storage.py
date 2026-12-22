@@ -14,7 +14,8 @@ from src.articles.models.storage import (
     DocumentGenerationStatus,
     SourceType,
 )
-from src.articles.repositories.storage import get_article_by_upstream_id, get_generation_chunks
+from src.articles.repositories.articles import get_article_by_upstream_id
+from src.articles.repositories.generations import get_generation_chunks
 from src.core.persistence.database import create_database_engine, create_session_factory
 from src.core.tests.persistence.postgres import postgres_settings  # noqa: F401
 
