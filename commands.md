@@ -33,7 +33,7 @@ db_seed() {
 }
 
 dev_init() {
-    dev build api &&
+    dev build api worker &&
     dev up -d --wait postgres &&
     db_migrate upgrade head &&
     db_seed &&
@@ -68,9 +68,9 @@ if [ ! -f .env ]; then cp .env.example .env; fi
 dev_init
 ```
 
-This builds the API, waits for PostgreSQL, applies migrations, seeds system data, checks the revision and schema, then starts the full stack. Each step runs only if the previous one succeeded. The [system seeder](src/core/seeders/system.py) installs model defaults. It does not ingest articles.
+This builds the API and worker, waits for PostgreSQL, applies migrations, seeds system data, checks the revision and schema, then starts the full stack. Each step runs only if the previous one succeeded. The [system seeder](src/core/seeders/system.py) installs model defaults. It does not ingest articles.
 
-**3. Verify startup.** Expect healthy API, PostgreSQL and Redis containers. Open [the health endpoint](http://127.0.0.1:8000/health) or use the port shown by `dev ps` if you changed `API_PORT`.
+**3. Verify startup.** Expect healthy API, PostgreSQL and Redis containers and a running worker. The worker can consume previously queued jobs immediately. Open [the health endpoint](http://127.0.0.1:8000/health) or use the port shown by `dev ps` if you changed `API_PORT`.
 
 ## Daily development
 
@@ -81,12 +81,14 @@ dev up -d --wait
 dev ps
 ```
 
+The development worker mounts source files but does not reload them automatically. Run `dev restart worker` after worker code changes. Allow up to 11 minutes for graceful shutdown.
+
 ### Follow logs
 
 Press Ctrl+C to stop following logs. The containers keep running.
 
 ```bash
-dev logs --tail=100 -f api
+dev logs --tail=100 -f api worker
 ```
 
 ### Run the playground against development data
@@ -230,7 +232,7 @@ python3.13 -m venv .venv
 
 The full suite includes `src/ingestion/tests/worker/`. Worker delivery tests use disposable PostgreSQL and an in-memory Dramatiq broker. They require Docker and leave the application queue untouched.
 
-Pytest creates uniquely named Compose projects with disposable credentials and volumes. Runtime checks start the API, PostgreSQL and Redis without publishing ports. The API container checks its cached broker against `redis:6379` by sending, consuming and acknowledging a synthetic message on a disposable queue. The broker uses `APP_REDIS_CONNECT_TIMEOUT_SECONDS` (default 3) and `APP_REDIS_SOCKET_TIMEOUT_SECONDS` (default 5). Storage tests share one disposable PostgreSQL server on a Docker-assigned loopback port. Pytest verifies migrations and seeds once per session, then clones the verified database for each module and drops the copy after use. The populated registry migration test still builds its own database. The suite removes its projects and volumes afterward.
+Pytest creates uniquely named Compose projects with disposable credentials and volumes. Runtime checks start the API, worker, PostgreSQL and Redis without publishing ports. The API container checks its cached broker against `redis:6379` by sending, consuming and acknowledging a synthetic message on a disposable queue. The broker uses `APP_REDIS_CONNECT_TIMEOUT_SECONDS` (default 3) and `APP_REDIS_SOCKET_TIMEOUT_SECONDS` (default 5). Storage tests share one disposable PostgreSQL server on a Docker-assigned loopback port. Pytest verifies migrations and seeds once per session, then clones the verified database for each module and drops the copy after use. The populated registry migration test still builds its own database. The suite removes its projects and volumes afterward.
 
 ## New migrations
 
@@ -303,7 +305,7 @@ Keep `APP_IOQS_PAGE_SIZE` consistent across the API and worker while any article
 
 If HTTP cleanup fails after synchronization commits PREPARE, the job can remain RUNNING. Confirm termination before manual repair. The repair endpoint is planned for 9.12.
 
-Replace 42 with the intended job ID. Recovery, cancellation and replacement take no query parameters. Replace only a FAILED article job. The server copies its mode into a new job. Use the new job_id returned by 202 or detail.job_id on dispatch failure (503) for subsequent actions. A 409 means the target is ineligible or ingestion is busy. Enqueue creates durable work even if publication fails. Until 9.4, keep the worker profile disabled on real queues and avoid explicitly starting the worker service. Without a handler it can consume a delivery and fail before claiming the job. The job remains QUEUED and may need manual recovery once execution is available. Never use /recover for RUNNING jobs. The planned 9.12 workflow requires confirmed worker termination before repair and a separate replacement request for FAILED jobs. A FAILED job requires manual replacement. The 60-second grace and cooldown settings apply only to delivery recovery. Remove the obsolete APP_INGESTION_RETRY_DELAY_SECONDS entry from older local configurations.
+Replace 42 with the intended job ID. Recovery, cancellation and replacement take no query parameters. Replace only a FAILED article job. The server copies its mode into a new job. Use the new job_id returned by 202 or detail.job_id on dispatch failure (503) for subsequent actions. A 409 means the target is ineligible or ingestion is busy. Enqueue creates durable work even if publication fails. The worker starts by default and can consume queued jobs immediately. Check process availability with `dev ps -a worker` independently of the saved job status. Use an isolated Compose project for worker checks. Never use /recover for RUNNING jobs. The planned 9.12 workflow requires confirmed worker termination before repair and a separate replacement request for FAILED jobs. A FAILED job requires manual replacement. The 60-second grace and cooldown settings apply only to delivery recovery. Remove the obsolete APP_INGESTION_RETRY_DELAY_SECONDS entry from older local configurations.
 
 For browser use, sign in at `/login`. The browser sends the HttpOnly session cookie automatically. Copy the readable `admin_csrf` cookie into the `X-CSRF-Token` header on same-origin mutations. For example, run this in the signed-in site's browser console to log out.
 

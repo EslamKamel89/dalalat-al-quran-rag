@@ -1,7 +1,5 @@
 """Dramatiq entry point: src.ingestion.workers.worker:broker."""
 
-from collections.abc import Awaitable, Callable
-
 import dramatiq
 from dramatiq.middleware import AsyncIO
 
@@ -10,12 +8,12 @@ from src.core.config.settings import get_settings
 from src.core.diagnostics.debug import pr
 from src.core.persistence.database import create_database_engine, create_session_factory
 from src.core.persistence.dependencies import SessionFactory
-from src.ingestion.models.jobs import IngestionJob
 from src.ingestion.services.dispatch import (
     ARTICLE_ACTOR_NAME,
     INGESTION_QUEUE_NAME,
     get_ingestion_broker,
 )
+from src.ingestion.services.ingestion import execute_ingestion
 from src.ingestion.services.jobs import claim_delivery
 
 # Dramatiq imports broker at startup. The API and worker each cache their own
@@ -32,10 +30,6 @@ INGESTION_ACTOR_OPTIONS = {
     # A full scan can exceed ten minutes. Individual requests still time out.
     "time_limit": float("inf"),
 }
-
-
-# 9.4 will supply the coordinator. Until then, only isolated checks inject a handler.
-article_handler: Callable[[SessionFactory, IngestionJob], Awaitable[None]] | None = None
 
 
 @dramatiq.actor(
@@ -73,8 +67,8 @@ async def handle_delivery(
 ) -> None:
     """Handle one delivery using its own database resources."""
     # Never leave job 42 RUNNING when no matching executor is available.
-    if source_type != SourceType.ARTICLE or article_handler is None:
-        raise NotImplementedError("Ingestion execution is pending")
+    if source_type != SourceType.ARTICLE:
+        raise NotImplementedError("Unsupported ingestion resource")
 
     job = await claim_delivery(session_factory, job_id=job_id, source_type=source_type)
     if job is None:
@@ -82,4 +76,6 @@ async def handle_delivery(
         return
 
     # Job 42 keeps its saved mode (for example, CHUNK_ONLY) after commit.
-    await article_handler(session_factory, job)
+    await execute_ingestion(
+        session_factory, job_id=job_id, mode=job.mode, settings=get_settings()
+    )

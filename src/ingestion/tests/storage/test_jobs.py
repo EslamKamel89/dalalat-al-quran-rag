@@ -899,9 +899,10 @@ def test_recovery_endpoint(database, postgres_settings, outcome):
         now = before["created_at"] + timedelta(seconds=17)
 
         async def publish(target):
-            # A new session can lock job 42 before sending, so reservation 2 committed.
+            # A separate session must see committed reservation 2 even while the
+            # competing recovery locks job 42 to check its cooldown.
             async with sessions.begin() as session:
-                job = await session.get(IngestionJob, target, with_for_update={"nowait": True})
+                job = await session.get(IngestionJob, target)
                 assert job.dispatch_attempts == 2 and job.recovery_attempts == 1
                 assert job.last_dispatch_outcome is None
             if outcome == "rejected":

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Batch Lesson"
+  short_description: "Learn project structure through unstaged files"
+  default_prompt: "Use $batch-lesson to list the previous batch’s unstaged code in review order with line numbers and explain how each file fits into the project using real snippets."

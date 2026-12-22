@@ -44,8 +44,6 @@ services:
       timeout: 3s
       retries: 12
   worker:
-    # The profile is a temporary safeguard. I recommend removing it after checkpoint 9.4 so the worker starts automatically with the application.
-    profiles: ["worker"]
     # SIGTERM gives Dramatiq up to 10 minutes to drain job 42.
     # Allow one extra minute for broker cleanup before Docker forces a stop.
     stop_grace_period: 11m

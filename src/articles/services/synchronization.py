@@ -21,6 +21,7 @@ from src.ingestion.repositories.jobs import get_article_job
 from src.ingestion.services.job_lifecycle import (
     IngestionCancelled,
     cancel_ingestion_job,
+    check_phase_entry,
     fail_ingestion_job,
     is_phase_active,
 )
@@ -102,6 +103,11 @@ async def synchronize_articles(
         pr({"status": "started", "job_id": job_id}, title)
         async with session_factory() as session:
             inventory: dict[int, ArticleSnapshot] = await get_article_inventory(session)
+        # Job 42 may have been cancelled while loading inventory. Check before
+        # iter_pages() sends the first request, including for standalone scans.
+        await check_phase_entry(
+            session_factory, job_id=job_id, phase=IngestionPhase.SYNCHRONIZE
+        )
         async for page in client.iter_pages():
             await mirror_page(
                 session_factory,
@@ -109,6 +115,13 @@ async def synchronize_articles(
                 page=page,
                 inventory=inventory,
             )
+            # If cancellation arrived during page 1 of 3, mirror_page() has
+            # committed next_page=2 and its snapshots. Stop before fetching page 2.
+            # The final page goes through the locked reconciliation check below.
+            if page.current_page < page.last_page:
+                await check_phase_entry(
+                    session_factory, job_id=job_id, phase=IngestionPhase.SYNCHRONIZE
+                )
         # Job 42 advances to PREPARE with the same job_id and committed inventory.
         await complete_article_synchronization(session_factory, job_id, inventory)
     except IngestionCancelled:

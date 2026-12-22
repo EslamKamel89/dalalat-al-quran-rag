@@ -12,6 +12,8 @@ from src.articles.services.vector_storage import (
 from src.core.config.settings import Settings
 from src.core.diagnostics.debug import pr
 from src.core.persistence.dependencies import SessionFactory
+from src.ingestion.models.jobs import IngestionPhase
+from src.ingestion.services.job_lifecycle import check_phase_entry
 from src.retrieval.clients.embeddings import (
     EmbedBatch,
     EmbeddingResponseError,
@@ -74,6 +76,12 @@ async def embed_articles(
             return
         # 2. Release PostgreSQL locks before sending at most one window.
         batches = [pending[i : i + size] for i in range(0, len(pending), size)]
+        # Job 43 may have been cancelled during selection. Once dispatched,
+        # account for both concurrent batches before attempting activation.
+        if batches:
+            await check_phase_entry(
+                session_factory, job_id=job_id, phase=IngestionPhase.EMBED
+            )
         results = await asyncio.gather(
             *(
                 _request_vectors(

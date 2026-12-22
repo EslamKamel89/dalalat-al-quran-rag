@@ -44,7 +44,7 @@ class ComposeTests(unittest.TestCase):
                 config = json.loads(
                     self.run_docker(*self.base, *override, "config", "--format", "json")
                 )
-                self.assertEqual(set(config["services"]), {"api", "postgres", "redis"})
+                self.assertEqual(set(config["services"]), {"api", "worker", "postgres", "redis"})
                 api = config["services"]["api"]
                 self.assertEqual(api["environment"]["APP_ENVIRONMENT"], environment)
                 self.assertEqual(
@@ -57,24 +57,14 @@ class ComposeTests(unittest.TestCase):
                 else:
                     self.assertFalse(api.get("volumes"))
 
-    def test_worker_profile(self) -> None:
-        for environment, override in (
-            ("production", []),
-            ("development", ["-f", "compose.dev.yaml"]),
-        ):
-            with self.subTest(environment=environment):
-                config = json.loads(self.run_docker(
-                    *self.base, *override, "--profile", "worker", "config", "--format", "json"
-                ))
-                services = config["services"]
-                worker = services["worker"]
-                self.assertEqual(worker["profiles"], ["worker"])
+                worker = config["services"]["worker"]
+                self.assertFalse(worker.get("profiles"))
                 self.assertEqual(worker["command"], [
                     "dramatiq", "src.ingestion.workers.worker:broker",
                     "--processes", "1", "--threads", "1", "--queues", "ingestion",
                 ])
                 self.assertEqual(worker["stop_grace_period"], "11m0s")
-                self.assertEqual(worker["depends_on"], services["api"]["depends_on"])
+                self.assertEqual(worker["depends_on"], api["depends_on"])
                 self.assertEqual(worker["environment"]["APP_ENVIRONMENT"], environment)
                 self.assertFalse(worker.get("ports"))
                 if environment == "development":
@@ -87,7 +77,7 @@ class ComposeTests(unittest.TestCase):
     def test_disposable_stack_starts(self) -> None:
         stack = [*self.base, "-f", "compose.test.yaml"]
         config = json.loads(self.run_docker(*stack, "config", "--format", "json"))
-        for service in ("api", "postgres", "redis"):
+        for service in ("api", "worker", "postgres", "redis"):
             self.assertFalse(config["services"][service].get("ports"))
 
         self.run_docker("docker", "info", "--format", "{{.ServerVersion}}")
@@ -99,6 +89,8 @@ class ComposeTests(unittest.TestCase):
             *stack, "up", "--build", "--wait", "--wait-timeout", "120",
             timeout=480,
         )
+        running = self.run_docker(*stack, "ps", "--status", "running", "--services")
+        self.assertIn("worker", running.splitlines())
         response = self.run_docker(
             *stack, "exec", "-T", "api", "python", "-c",
             "from urllib.request import urlopen; "
@@ -117,7 +109,7 @@ class ComposeTests(unittest.TestCase):
         )
 
         # The API container uses Compose DNS. Verify a cached pool and round-trip
-        # a synthetic job ID on an isolated queue without starting a worker.
+        # a synthetic job ID on a queue separate from the running ingestion worker.
         self.run_docker(
             *stack, "exec", "-T", "api", "python", "-c",
             """

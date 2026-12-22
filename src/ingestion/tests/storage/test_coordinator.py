@@ -5,6 +5,7 @@ import httpx
 import pytest
 from sqlmodel import select
 
+from src.articles.models.storage import SourceType
 from src.articles.services import scan_reports, synchronization
 from src.articles.tests.ingestion.ioqs import pages, record
 from src.core.config.settings import Settings
@@ -15,6 +16,7 @@ from src.ingestion.models.jobs import (
     IngestionPhase,
 )
 from src.ingestion.services import embedding_configuration, ingestion, jobs
+from src.ingestion.workers import worker
 from src.ingestion.tests.storage.database import (
     database,
     postgres_settings,
@@ -50,7 +52,8 @@ def coordinator(monkeypatch):
 
 
 @pytest.mark.parametrize("mode", list(IngestionMode))
-def test_coordinator_routes(database, coordinator, monkeypatch, mode):
+@pytest.mark.parametrize("claimed", [False, True])
+def test_coordinator_routes(database, coordinator, monkeypatch, mode, claimed):
     run, sessions = database
     settings, events = coordinator
     sync = ["open", "synchronize", "close"]
@@ -89,9 +92,20 @@ def test_coordinator_routes(database, coordinator, monkeypatch, mode):
         monkeypatch.setattr(ingestion, name + "_articles", substitute(name))
 
     async def verify():
-        kwargs = {} if mode == IngestionMode.FULL else {"mode": mode}
-        job_id = await ingestion.run_ingestion(sessions, settings=settings, **kwargs)
+        if claimed:
+            monkeypatch.setattr(worker, "get_settings", lambda: settings)
+            job_id = await jobs.start_ingestion_job(
+                sessions, mode=mode, initial_phase=ingestion.resolve_phases(mode)[0],
+                page_size=settings.ioqs_page_size, queue_only=True,
+            )
+            # Deliver job 42 twice. Only its first claim may enter the phase plan.
+            for _ in range(2):
+                await worker.handle_delivery(sessions, job_id=job_id, source_type=SourceType.ARTICLE)
+        else:
+            kwargs = {} if mode == IngestionMode.FULL else {"mode": mode}
+            job_id = await ingestion.run_ingestion(sessions, settings=settings, **kwargs)
         job = await only_job(sessions)
+        assert job.attempts == 1
         assert events == expected
         assert resolver.await_count == int(bool(snapshots))
         if mode == IngestionMode.FULL:

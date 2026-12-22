@@ -48,7 +48,7 @@ def deliver_messages(settings, ids, handler, events):
     broker.declare_actor(worker.ingest_article)
     consumer = Worker(broker, worker_threads=1, worker_timeout=100)
     with (
-        patch.object(worker, "article_handler", handler),
+        patch.object(worker, "execute_ingestion", handler),
         patch.object(worker, "get_settings", return_value=settings),
         patch.object(worker, "pr") as deliveries,
         patch("src.ingestion.services.jobs.pr") as claims,
@@ -95,13 +95,13 @@ def test_ineligible_deliveries(database, postgres_settings):
     assert run(snapshot(sessions)) == before
 
 
-async def verify_claim(factory, job):
+async def verify_claim(factory, *, job_id, mode, settings):
     # A second session must see the committed claim before the handler runs.
     async with factory() as session:
         saved = await session.get(IngestionJob, 42)
         assert saved.status == Status.RUNNING and saved.attempts == 1
-        assert saved.started_at == job.started_at and saved.started_at is not None
-        assert saved.mode == job.mode == IngestionMode.CHUNK_ONLY
+        assert saved.id == job_id and saved.started_at is not None
+        assert saved.mode == mode == IngestionMode.CHUNK_ONLY
 
 
 def test_handoff_and_acknowledgement(database, postgres_settings):
@@ -112,9 +112,10 @@ def test_handoff_and_acknowledgement(database, postgres_settings):
         async with sessions.begin() as session:
             session.add(queued_job(42))
 
-    async def handler(factory, job):
-        await verify_claim(factory, job)
-        events.append(("handler", job.id))
+    async def handler(factory, *, job_id, mode, settings):
+        assert settings is postgres_settings
+        await verify_claim(factory, job_id=job_id, mode=mode, settings=settings)
+        events.append(("handler", job_id))
 
     run(seed())
     claims = deliver_messages(postgres_settings, [42, 42], handler, events)
@@ -133,7 +134,7 @@ def test_failed_commit_prevents_handoff(database):
             session.add(queued_job(42))
         before = await snapshot(sessions)
         event.listen(sessions.kw["bind"].sync_engine, "commit", reject_commit, once=True)
-        with patch.object(worker, "article_handler", AsyncMock()) as handler:
+        with patch.object(worker, "execute_ingestion", AsyncMock()) as handler:
             with pytest.raises(RuntimeError, match="commit blocked"):
                 await worker.handle_delivery(sessions, job_id=42, source_type=SourceType.ARTICLE)
             handler.assert_not_called()
@@ -151,7 +152,7 @@ def test_competing_deliveries(database):
     async def check():
         async with sessions.begin() as session:
             session.add(queued_job(42))
-        with patch.object(worker, "article_handler", AsyncMock(side_effect=verify_claim)) as handler:
+        with patch.object(worker, "execute_ingestion", AsyncMock(side_effect=verify_claim)) as handler:
             # Hold job 42 until both UPDATEs are waiting, then release them together.
             async with asyncio.TaskGroup() as group:
                 async with sessions.begin() as gate:
@@ -189,16 +190,11 @@ def test_registered_actor_policy():
     assert sum(isinstance(item, AsyncIO) for item in broker.middleware) == 1
 
 
-def test_missing_executor_prevents_claim():
+def test_unsupported_resource_prevents_claim():
     with patch.object(worker, "claim_delivery") as claim:
-        for resource, handler in (
-            (SourceType.ARTICLE, None),
-            (SourceType.TAG, AsyncMock()),
-            (SourceType.VERSE_EXPLANATION, AsyncMock()),
-        ):
-            with patch.object(worker, "article_handler", handler):
-                with pytest.raises(NotImplementedError):
-                    asyncio.run(worker.handle_delivery(AsyncMock(), job_id=42, source_type=resource))
+        for resource in (SourceType.TAG, SourceType.VERSE_EXPLANATION):
+            with pytest.raises(NotImplementedError):
+                asyncio.run(worker.handle_delivery(AsyncMock(), job_id=42, source_type=resource))
         claim.assert_not_awaited()
 
 
@@ -231,3 +227,24 @@ def test_delivery_resource_lifetime():
             assert handle.await_count == 3
 
     asyncio.run(check())
+
+
+def test_interrupted_handoff_cannot_restart(database):
+    run, sessions = database
+
+    async def verify():
+        async with sessions.begin() as session:
+            session.add(queued_job(42))
+        # Simulate interruption after claim commit but before the first phase.
+        with patch.object(worker, "execute_ingestion", side_effect=asyncio.CancelledError) as execute:
+            with pytest.raises(asyncio.CancelledError):
+                await worker.handle_delivery(sessions, job_id=42, source_type=SourceType.ARTICLE)
+            before = await snapshot(sessions)
+            await worker.handle_delivery(sessions, job_id=42, source_type=SourceType.ARTICLE)
+            execute.assert_awaited_once()
+            assert await snapshot(sessions) == before
+        async with sessions() as session:
+            job = await session.get(IngestionJob, 42)
+            assert job.status == Status.RUNNING and job.attempts == 1
+
+    run(verify())

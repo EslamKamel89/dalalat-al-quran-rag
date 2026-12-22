@@ -23,7 +23,7 @@ from src.core.diagnostics.debug import pr
 from src.core.persistence.dependencies import SessionFactory
 from src.ingestion.models.jobs import IngestionPhase
 from src.ingestion.repositories.jobs import get_article_job, set_processing_item_failure
-from src.ingestion.services.job_lifecycle import is_phase_active
+from src.ingestion.services.job_lifecycle import check_phase_entry, is_phase_active
 
 
 async def prepare_articles(
@@ -48,6 +48,11 @@ async def prepare_articles(
             return
 
         for candidate in candidates:
+            # If job 42 is cancelled while cleaning article 17, commit its
+            # outcome first. Stop here before starting 18 in the same batch.
+            await check_phase_entry(
+                session_factory, job_id=job_id, phase=IngestionPhase.PREPARE
+            )
             await _prepare_article(session_factory, job_id=job_id, candidate=candidate)
         # Even if 18 failed cleaning, after_article_id=18 lets 19 run this pass.
         after_article_id = candidates[-1].snapshot.article_id

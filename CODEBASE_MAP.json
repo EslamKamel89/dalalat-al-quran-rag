@@ -695,7 +695,7 @@
     ]
   },
   "src/core/tests/runtime/test_compose.py": {
-    "summary": "Checks API and worker Compose configurations, shutdown grace, API health and a disposable Redis broker message round trip.",
+    "summary": "Checks default worker startup, both Compose configurations, shutdown grace, API health and a disposable Redis broker message round trip.",
     "namespace": "src.core.tests.runtime.test_compose",
     "classes": [
       {
@@ -1914,7 +1914,7 @@
     ]
   },
   "src/articles/services/synchronization.py": {
-    "summary": "Coordinates standalone scans and existing jobs, streams IOQS pages and delegates finalization, cancellation and reporting.",
+    "summary": "Coordinates standalone scans and existing jobs, checks cancellation before IOQS page requests and delegates finalization, cancellation and reporting.",
     "namespace": "src.articles.services.synchronization",
     "functions": [
       {
@@ -2566,7 +2566,8 @@
       {
         "name": "test_coordinator_routes",
         "decorators": [
-          "pytest.mark.parametrize('mode', list(IngestionMode))"
+          "pytest.mark.parametrize('mode', list(IngestionMode))",
+          "pytest.mark.parametrize('claimed', [False, True])"
         ],
         "parameters": [
           {
@@ -2583,6 +2584,10 @@
           },
           {
             "name": "mode",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "claimed",
             "kind": "positional_or_keyword"
           }
         ]
@@ -3110,8 +3115,16 @@
             "kind": "positional_or_keyword"
           },
           {
-            "name": "job",
-            "kind": "positional_or_keyword"
+            "name": "job_id",
+            "kind": "keyword_only"
+          },
+          {
+            "name": "mode",
+            "kind": "keyword_only"
+          },
+          {
+            "name": "settings",
+            "kind": "keyword_only"
           }
         ]
       },
@@ -3151,17 +3164,26 @@
         "parameters": []
       },
       {
-        "name": "test_missing_executor_prevents_claim",
+        "name": "test_unsupported_resource_prevents_claim",
         "parameters": []
       },
       {
         "name": "test_delivery_resource_lifetime",
         "parameters": []
+      },
+      {
+        "name": "test_interrupted_handoff_cannot_restart",
+        "parameters": [
+          {
+            "name": "database",
+            "kind": "positional_or_keyword"
+          }
+        ]
       }
     ]
   },
   "src/ingestion/workers/worker.py": {
-    "summary": "Registers the async article actor on Dramatiq’s worker event loop and scopes the async engine and session factory to one delivery. Hands a committed claim to the article handler when configured. Coordinator execution is pending.",
+    "summary": "Registers the async article actor on Dramatiq’s worker event loop and scopes the async engine and session factory to one delivery. Passes the committed job ID and saved mode to the shared execution coordinator.",
     "namespace": "src.ingestion.workers.worker",
     "functions": [
       {
@@ -4397,7 +4419,7 @@
     ]
   },
   "src/articles/services/preparation.py": {
-    "summary": "Prepares pending articles, records cleaning outcomes and rechecks candidate snapshots for both preparation and chunk processing.",
+    "summary": "Checks cancellation before each pending article, records cleaning outcomes and rechecks candidate snapshots for both preparation and chunk processing.",
     "namespace": "src.articles.services.preparation",
     "functions": [
       {
@@ -4541,7 +4563,7 @@
     ]
   },
   "src/articles/services/chunk_processing.py": {
-    "summary": "Processes cleaned articles in bounded batches and stores inactive chunk generations and job outcomes atomically.",
+    "summary": "Checks cancellation before each cleaned article and stores inactive chunk generations and job outcomes atomically.",
     "namespace": "src.articles.services.chunk_processing",
     "functions": [
       {
@@ -4746,7 +4768,7 @@
     ]
   },
   "src/articles/services/vector_storage.py": {
-    "summary": "Locks the pinned job, loads eligible chunks, rechecks ownership and stores vectors or records item failures.",
+    "summary": "Checks cancellation before discovery and activation while allowing submitted batches to store results after ownership checks.",
     "namespace": "src.articles.services.vector_storage",
     "classes": [
       {
@@ -4815,6 +4837,12 @@
             "name": "configuration",
             "kind": "positional_or_keyword",
             "type": "EmbeddingConfiguration"
+          },
+          {
+            "name": "storing_results",
+            "kind": "keyword_only",
+            "type": "bool",
+            "default": "False"
           }
         ],
         "returns": "bool"
@@ -5107,6 +5135,127 @@
       },
       {
         "name": "test_rebuild_visibility_and_pre_deletion_replay",
+        "parameters": [
+          {
+            "name": "database",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "vector_run",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "monkeypatch",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      }
+    ]
+  },
+  "src/articles/tests/ingestion/test_operator_cancellation.py": {
+    "summary": "Verifies cancellation at page, candidate, reporting and embedding boundaries, including committed work, stale writes and vector reuse.",
+    "namespace": "src.articles.tests.ingestion.test_operator_cancellation",
+    "functions": [
+      {
+        "name": "cancel_running",
+        "async": true,
+        "parameters": [
+          {
+            "name": "sessions",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "cancelled_job",
+        "async": true,
+        "parameters": [
+          {
+            "name": "sessions",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "phase",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_scan_boundaries",
+        "decorators": [
+          "pytest.mark.parametrize('standalone', [False, True])",
+          "pytest.mark.parametrize('stop_page', [0, 1, 2])"
+        ],
+        "parameters": [
+          {
+            "name": "database",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "monkeypatch",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "standalone",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "stop_page",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_finish_current_article",
+        "decorators": [
+          "pytest.mark.parametrize('phase', [Phase.PREPARE, Phase.CHUNK])"
+        ],
+        "parameters": [
+          {
+            "name": "database",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "monkeypatch",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "phase",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_embedding_window",
+        "decorators": [
+          "pytest.mark.parametrize('point', ['dispatch', 'in_flight', 'activation'])",
+          "pytest.mark.parametrize('mode', [Mode.FULL, Mode.EMBED_ONLY])"
+        ],
+        "parameters": [
+          {
+            "name": "database",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "vector_run",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "monkeypatch",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "point",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "mode",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_cancel_between_local_reports",
         "parameters": [
           {
             "name": "database",

@@ -15,7 +15,7 @@ from src.articles.models.storage import (
 from src.core.persistence.dependencies import SessionFactory
 from src.ingestion.models.jobs import IngestionJobItem, IngestionMode, IngestionPhase
 from src.ingestion.repositories.jobs import get_article_job, set_processing_item_failure
-from src.ingestion.services.job_lifecycle import is_phase_active
+from src.ingestion.services.job_lifecycle import check_cancellation, is_phase_active
 from src.retrieval.models.embeddings import ChunkEmbedding
 from src.retrieval.repositories.embeddings import (
     EmbeddingConfiguration,
@@ -50,7 +50,10 @@ async def load_embedding_page(
     discover: bool,
     ids: tuple[int, ...] = (),
 ) -> list[EmbeddingWork]:
-    local = await lock_embedding_job(session, job_id, configuration)
+    # Discovery starts new work. Storage rechecks ownership for requests already sent.
+    local = await lock_embedding_job(
+        session, job_id, configuration, storing_results=not discover
+    )
     a, g, c = Article, DocumentGeneration, DocumentChunk
     query = (
         select(
@@ -122,7 +125,11 @@ async def load_embedding_page(
 
 
 async def lock_embedding_job(
-    session: AsyncSession, job_id: int, configuration: EmbeddingConfiguration
+    session: AsyncSession,
+    job_id: int,
+    configuration: EmbeddingConfiguration,
+    *,
+    storing_results: bool = False,
 ) -> bool:
     """Lock the pinned EMBED job and return whether its items are local."""
     job = await get_article_job(session, job_id)
@@ -133,6 +140,10 @@ async def lock_embedding_job(
         != configuration
     ):
         raise RuntimeError("Inactive or mismatched embedding job")
+    # Job 43 may save returned vectors, but cannot activate generation 73
+    # or select another window once cancellation is recorded.
+    if not storing_results:
+        check_cancellation(job)
     return job.mode == IngestionMode.EMBED_ONLY
 
 

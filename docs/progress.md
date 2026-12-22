@@ -33,6 +33,8 @@ Track the [approved master plan](master_plan.md). Record completion dates as YYY
 
 ## Notes
 
+- 2026-12-22 · Checkpoint 9.4 accepted · Default Compose startup now includes the worker. A committed claim enters the shared coordinator once. Cancellation lets the current article or page finish and preserves submitted vectors for reuse while preventing new activation. The recovery test reads committed metadata without competing for the row lock. Production recovery locking is unchanged. The [review](step_09/progress.md#checkpoint-94-batch-plan) recorded 298 tests and 19 subtests passing in 79.42s. Step 9 continues with 9.8.
+
 - 2026-12-22 · Step 9.4, refactor R8 · Split article persistence into [inventory and locking](../src/articles/repositories/articles.py), [indexing candidates](../src/articles/repositories/indexing.py) and [generation queries](../src/articles/repositories/generations.py). The inventory repository owns the snapshot shared with indexing. All ten declarations matched the indexed syntax trees. The full suite passed 278 tests and 21 subtests in 72.44s.
 
 - 2026-12-22 · Step 9.4, refactor R7 · The [IOQS client](../src/articles/clients/ioqs.py) retains HTTP requests and page iteration. [Pagination](../src/articles/clients/pagination.py) checks metadata, stable totals, duplicate IDs and final coverage. Existing exception imports and the client validation method remain available. Added an incomplete coverage test. The full suite passed 278 tests and 21 subtests in 73.40s.

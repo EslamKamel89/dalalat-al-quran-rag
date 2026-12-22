@@ -10,11 +10,11 @@ OUTPUT = ROOT / "docs/ingestion_map.html"
 GROUPS = [
     ("00", "Coordinate", "Step 7 · Four phases", "Before admission, require_management_access accepts the API header or a live Redis session with CSRF. The publication service commits a queued job before calling the dispatcher. Redis publication runs off the event loop. Acknowledged publication returns 202. Redis access rejection and uncertain publication return 503 with the saved ID and dispatch outcome. A competing request receives 409. Inline run_ingestion creates one durable job. execute_ingestion runs its phases without another admission. All five modes return a job ID. Read its saved mode, phase, model pin and item failures separately. EMBED_ONLY inventory is inapplicable. The coordinator reuses the model pin. Article helpers check the configured page size against the saved value and scope a lazy provider adapter to EMBED. Compatible batches persist before job completion. Each complete generation publishes atomically.", [
         ("Step 9 HTTP admission and Redis publication", "enqueue_article_ingestion _submit_article_ingestion admit_and_publish publish_article_job dispatch_article_ingestion _publication_response"),
-        ("Delivery and claim · worker integration pending", "get_ingestion_broker ingest_article process_delivery handle_delivery claim_delivery claim_ingestion_job"),
+        ("Delivery, atomic claim and shared execution", "get_ingestion_broker ingest_article process_delivery handle_delivery claim_delivery claim_ingestion_job"),
         ("Choose the route", "run_ingestion execute_ingestion resolve_phases is_phase_active"),
         ("Article phase handlers", "_synchronize_article_inventory _process_article_phase"),
         ("Admit one article job · queued or inline", "start_ingestion_job require_idle_inventory lock_article_inventory"),
-        ("Cancellation · request and phase boundaries", "cancel_article_ingestion request_article_cancellation check_phase_entry check_cancellation cancel_ingestion_job"),
+        ("Cancellation · requests, phases, pages, articles and embedding windows", "cancel_article_ingestion request_article_cancellation check_phase_entry check_cancellation cancel_ingestion_job"),
         ("Replace a failed article job", "replace_article_ingestion failed_article_mode"),
         ("PostgreSQL delivery tracking and manual recovery", "record_dispatch_outcome recover_article_ingestion reserve_article_recovery lock_article_job"),
         ("Pin the model at CHUNK or independent EMBED", "pin_embedding_configuration resolve_embedding_configuration"),

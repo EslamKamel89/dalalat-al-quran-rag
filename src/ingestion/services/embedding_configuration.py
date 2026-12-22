@@ -7,7 +7,7 @@ from src.core.diagnostics.debug import pr
 from src.core.persistence.dependencies import SessionFactory
 from src.ingestion.models.jobs import IngestionJobItem, IngestionMode, IngestionPhase
 from src.ingestion.repositories.jobs import get_article_job
-from src.ingestion.services.job_lifecycle import is_phase_active
+from src.ingestion.services.job_lifecycle import check_cancellation, is_phase_active
 from src.retrieval.repositories.embeddings import (
     EmbeddingConfiguration,
     resolve_embedding_configuration,
@@ -75,6 +75,8 @@ async def report_incompatible_builds(
                 or job.embedding_model_id != configuration.id
             ):
                 raise RuntimeError("Inactive or mismatched embedding job")
+            # Job 43 keeps the previous batch of local items. Stop before reading more.
+            check_cancellation(job)
             rows = await get_incompatible_builds(
                 session, model_id=configuration.id, after_id=after_id, limit=batch_size
             )

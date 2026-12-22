@@ -32,7 +32,7 @@ from src.core.diagnostics.debug import pr
 from src.core.persistence.dependencies import SessionFactory
 from src.ingestion.models.jobs import IngestionPhase
 from src.ingestion.repositories.jobs import get_article_job, set_processing_item_failure
-from src.ingestion.services.job_lifecycle import is_phase_active
+from src.ingestion.services.job_lifecycle import check_phase_entry, is_phase_active
 from src.retrieval.repositories.embeddings import EmbeddingConfiguration
 
 
@@ -60,6 +60,11 @@ async def chunk_articles(
             return
 
         for candidate in candidates:
+            # If job 42 is cancelled while storing article 17, its chunks commit
+            # together. Stop before loading article 19 from the same batch.
+            await check_phase_entry(
+                session_factory, job_id=job_id, phase=IngestionPhase.CHUNK
+            )
             article = await load_article_for_indexing(
                 session_factory, candidate, milestone=ArticleIndexingStatus.CLEANED
             )
