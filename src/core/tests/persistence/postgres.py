@@ -7,10 +7,9 @@ from uuid import uuid4
 import pytest
 
 
-# Each importing test module owns a separate Compose project. Release its
-# network before the next module allocates another disposable PostgreSQL.
-@pytest.fixture(scope="module")
-def postgres_settings(tmp_path_factory):
+@pytest.fixture(scope="session")
+def postgres_template(tmp_path_factory):
+    """Migrate, verify and seed one disposable database for the pytest session."""
     root = Path(__file__).resolve().parents[4]
     override = tmp_path_factory.mktemp("postgres") / "compose.yaml"
     override.write_text(
@@ -68,7 +67,7 @@ def postgres_settings(tmp_path_factory):
         assert scalar("SELECT count(*) FROM embedding_models") == "2"
         from src.core.config.settings import Settings
 
-        yield Settings(
+        settings = Settings(
             _env_file=None,
             POSTGRES_HOST=env["POSTGRES_HOST"],
             POSTGRES_PORT=env["POSTGRES_PORT"],
@@ -76,5 +75,19 @@ def postgres_settings(tmp_path_factory):
             POSTGRES_USER=env["POSTGRES_USER"],
             POSTGRES_PASSWORD=env["POSTGRES_PASSWORD"],
         )
+        yield settings, scalar
     finally:
         run(*compose, "down", "--volumes", "--remove-orphans")
+
+
+@pytest.fixture(scope="module")
+def postgres_settings(postgres_template):
+    """Give each module an independent copy of the verified schema and seeds."""
+    settings, scalar = postgres_template
+    # A committed job 42 in one module must never appear in the next module.
+    database = "storage_test_" + uuid4().hex
+    scalar(f"CREATE DATABASE {database} TEMPLATE storage_test")
+    try:
+        yield settings.model_copy(update={"postgres_db": database})
+    finally:
+        scalar(f"DROP DATABASE {database}")

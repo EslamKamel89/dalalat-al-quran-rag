@@ -16,6 +16,7 @@ from src.ingestion.models.jobs import (
     IngestionPhase,
 )
 from src.ingestion.repositories.jobs import (
+    claim_ingestion_job,
     get_article_job,
     lock_article_job,
     require_idle_inventory,
@@ -58,6 +59,28 @@ def is_phase_active(
 
     # Job 42 can PREPARE or CHUNK only after its inventory is complete.
     return job.inventory_complete
+
+
+async def claim_delivery(
+    session_factory: SessionFactory,
+    *,
+    job_id: int,
+    source_type: SourceType,
+) -> IngestionJob | None:
+    """Return the claimed job only after the transaction commits."""
+    async with session_factory.begin() as session:
+        job = await claim_ingestion_job(session, job_id=job_id, source_type=source_type)
+
+    # Job 42 is now RUNNING. A duplicate delivery gets None and stops here.
+    if job is None:
+        pr({"status": "claim_skipped", "job_id": job_id}, "Ingestion.claim_delivery")
+        return None
+
+    pr(
+        {"status": "claimed", "job_id": job_id, "source_type": source_type.value},
+        "Ingestion.claim_delivery",
+    )
+    return job
 
 
 async def failed_article_mode(

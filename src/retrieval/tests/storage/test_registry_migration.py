@@ -1,6 +1,7 @@
 import asyncio
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -16,7 +17,8 @@ def test_populated_registry_migration(postgres_settings):
     """Exercise the prior head in a separate database on the disposable server."""
     settings = postgres_settings
     assert (
-        settings.postgres_db == "storage_test" and settings.postgres_host == "127.0.0.1"
+        re.fullmatch(r"storage_test_[0-9a-f]{32}", settings.postgres_db)
+        and settings.postgres_host == "127.0.0.1"
     )
     database = "registry_" + uuid4().hex
     env = dict(

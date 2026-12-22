@@ -3,6 +3,10 @@
     "summary": "Marks the application source package.",
     "namespace": "src"
   },
+  "src/conftest.py": {
+    "summary": "Registers the session-scoped PostgreSQL template fixture for all feature tests.",
+    "namespace": "src.conftest"
+  },
   "src/playground.py": {
     "summary": "Runs a minimal playground that prints a greeting through the shared diagnostic helper.",
     "namespace": "src.playground",
@@ -691,7 +695,7 @@
     ]
   },
   "src/core/tests/runtime/test_compose.py": {
-    "summary": "Checks both Compose configurations, API health and a disposable Redis broker message round trip.",
+    "summary": "Checks API and worker Compose configurations, shutdown grace, API health and a disposable Redis broker message round trip.",
     "namespace": "src.core.tests.runtime.test_compose",
     "classes": [
       {
@@ -1250,9 +1254,21 @@
     ]
   },
   "src/core/tests/persistence/postgres.py": {
-    "summary": "Starts disposable PostgreSQL per module and verifies vector setup, migration rollback, shared enum retention, schema drift and explicit system seeding.",
+    "summary": "Verifies migrations, rollback, vector setup, schema drift and seeds once per pytest session, then clones a private PostgreSQL database per module.",
     "namespace": "src.core.tests.persistence.postgres",
     "functions": [
+      {
+        "name": "postgres_template",
+        "decorators": [
+          "pytest.fixture(scope='session')"
+        ],
+        "parameters": [
+          {
+            "name": "tmp_path_factory",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
       {
         "name": "postgres_settings",
         "decorators": [
@@ -1260,7 +1276,7 @@
         ],
         "parameters": [
           {
-            "name": "tmp_path_factory",
+            "name": "postgres_template",
             "kind": "positional_or_keyword"
           }
         ]
@@ -1616,7 +1632,7 @@
     ]
   },
   "src/ingestion/repositories/jobs.py": {
-    "summary": "Locks article admission, rejects queued or running article jobs and manages report reads and failures.",
+    "summary": "Atomically claims queued jobs by resource, locks article admission and manages report reads and failures.",
     "namespace": "src.ingestion.repositories.jobs",
     "classes": [
       {
@@ -1650,6 +1666,28 @@
           }
         ],
         "returns": "None"
+      },
+      {
+        "name": "claim_ingestion_job",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session",
+            "kind": "positional_or_keyword",
+            "type": "AsyncSession"
+          },
+          {
+            "name": "job_id",
+            "kind": "keyword_only",
+            "type": "int"
+          },
+          {
+            "name": "source_type",
+            "kind": "keyword_only",
+            "type": "SourceType"
+          }
+        ],
+        "returns": "IngestionJob | None"
       },
       {
         "name": "lock_article_job",
@@ -2836,6 +2874,186 @@
       }
     ]
   },
+  "src/ingestion/tests/worker/test_deliveries.py": {
+    "summary": "Checks actor policy, resource cleanup, eligibility, committed handoff, acknowledgement, rollback and competing deliveries with disposable PostgreSQL and a Dramatiq stub broker.",
+    "namespace": "src.ingestion.tests.worker.test_deliveries",
+    "functions": [
+      {
+        "name": "queued_job",
+        "parameters": [
+          {
+            "name": "job_id",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "overrides",
+            "kind": "var_keyword"
+          }
+        ]
+      },
+      {
+        "name": "snapshot",
+        "async": true,
+        "parameters": [
+          {
+            "name": "sessions",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "deliver_messages",
+        "parameters": [
+          {
+            "name": "settings",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "ids",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "handler",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "events",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_ineligible_deliveries",
+        "parameters": [
+          {
+            "name": "database",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "postgres_settings",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "verify_claim",
+        "async": true,
+        "parameters": [
+          {
+            "name": "factory",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "job",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_handoff_and_acknowledgement",
+        "parameters": [
+          {
+            "name": "database",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "postgres_settings",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_failed_commit_prevents_handoff",
+        "parameters": [
+          {
+            "name": "database",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_competing_deliveries",
+        "parameters": [
+          {
+            "name": "database",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_registered_actor_policy",
+        "parameters": []
+      },
+      {
+        "name": "test_missing_executor_prevents_claim",
+        "parameters": []
+      },
+      {
+        "name": "test_delivery_resource_lifetime",
+        "parameters": []
+      }
+    ]
+  },
+  "src/ingestion/workers/worker.py": {
+    "summary": "Registers the async article actor on Dramatiq’s worker event loop and scopes the async engine and session factory to one delivery. Hands a committed claim to the article handler when configured. Coordinator execution is pending.",
+    "namespace": "src.ingestion.workers.worker",
+    "functions": [
+      {
+        "name": "ingest_article",
+        "async": true,
+        "decorators": [
+          "dramatiq.actor(actor_name=ARTICLE_ACTOR_NAME, **INGESTION_ACTOR_OPTIONS)"
+        ],
+        "parameters": [
+          {
+            "name": "job_id",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          }
+        ],
+        "returns": "None"
+      },
+      {
+        "name": "process_delivery",
+        "async": true,
+        "parameters": [
+          {
+            "name": "job_id",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          },
+          {
+            "name": "source_type",
+            "kind": "keyword_only",
+            "type": "SourceType"
+          }
+        ],
+        "returns": "None"
+      },
+      {
+        "name": "handle_delivery",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session_factory",
+            "kind": "positional_or_keyword",
+            "type": "SessionFactory"
+          },
+          {
+            "name": "job_id",
+            "kind": "keyword_only",
+            "type": "int"
+          },
+          {
+            "name": "source_type",
+            "kind": "keyword_only",
+            "type": "SourceType"
+          }
+        ],
+        "returns": "None"
+      }
+    ]
+  },
   "src/ingestion/services/dispatch.py": {
     "summary": "Publishes committed article job IDs to ingest_article on the shared ingestion queue off the event loop and translates broker errors.",
     "namespace": "src.ingestion.services.dispatch",
@@ -2877,9 +3095,31 @@
     ]
   },
   "src/ingestion/services/jobs.py": {
-    "summary": "Reads failed article modes, admits queued or inline article jobs, records current publication results, handles cancellation under lock, pins registry IDs and records incompatible local builds.",
+    "summary": "Commits resource-scoped delivery claims, reads failed article modes, admits queued or inline article jobs, records current publication results, handles cancellation under lock, pins registry IDs and records incompatible local builds.",
     "namespace": "src.ingestion.services.jobs",
     "functions": [
+      {
+        "name": "claim_delivery",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session_factory",
+            "kind": "positional_or_keyword",
+            "type": "SessionFactory"
+          },
+          {
+            "name": "job_id",
+            "kind": "keyword_only",
+            "type": "int"
+          },
+          {
+            "name": "source_type",
+            "kind": "keyword_only",
+            "type": "SourceType"
+          }
+        ],
+        "returns": "IngestionJob | None"
+      },
       {
         "name": "failed_article_mode",
         "async": true,

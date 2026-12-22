@@ -2,7 +2,7 @@
 
 [Checkpoint plan](checkpoints.md) · [Open issues](../current_step_issues.md) · [Project progress](../progress.md)
 
-**9.2 complete.** Next checkpoint is 9.3 — Article worker, atomic claim and Compose.
+**9.3 complete.** Next checkpoint is 9.4 — Coordinator execution and interrupted scan safety.
 
 **2026-12-22 — Approved worker policy.** Simplicity first. See [decisions](../progress.md) and [access rules](../spec.md#administrator-sessions-and-public-access). Retain header access on shared APIs. Claim once and repair abandoned jobs after confirmed termination before manual replacement. The first job-level failure requires manual replacement. No automatic execution retries. Historical proposals below are superseded where they differ.
 
@@ -10,7 +10,7 @@
 | --- | --- | --- | --- | --- |
 | 9.1 | Protected FastAPI entry point | Complete | 2026-12-20 | Verified authorization, required mode, all five modes and the 202 response schema in development and production. |
 | 9.2 | Durable admission and Redis dispatch | Complete | 2026-12-22 | Verified admission, publication, queued recovery, cancellation, access and replacement. |
-| 9.3 | Shared worker, atomic claim and Compose | Pending | — | Enable only the article actor. |
+| 9.3 | Shared worker, atomic claim and Compose | Complete | 2026-12-22 | Article actor and atomic claim verified with isolated handlers. Keep the worker opt-in until 9.4. |
 | 9.4 | Coordinator execution and interrupted scan safety | Pending | — | Share phase control across resources and reuse article handlers. Includes former 9.5. Continue to 9.8 after review. |
 | 9.8 | Private job list and start action | Pending | — | Static review, PostgreSQL pagination, manual refresh and JSON start. |
 | 9.9 | Private job detail and actions | Pending | — | Static review, PostgreSQL detail, active-only polling and management actions. |
@@ -33,6 +33,43 @@
 | 9.2F.4G | Focused access checks | Complete | 2026-12-22 | 45 focused tests passed in 22.80s including disposable Redis and PostgreSQL. |
 | 9.2F.5A | Cancellation | Complete | 2026-12-21 | Five focused PostgreSQL cases passed under the current header guard. |
 | 9.2F.5B | Replacement | Complete | 2026-12-22 | All five modes, separate histories, competing requests and publication outcomes verified. |
+
+## Checkpoint 9.3 batches
+
+Follow the [worker checkpoint](checkpoints.md#93-article-worker-entry-point-and-compose). Apply one row in a single edit batch, run its focused check and provide a short reading guide. Pause for user review and confirmation before the next row. If a row grows beyond one easy review, split it before editing. Use only disposable queues and jobs until 9.4 connects the shared coordinator.
+
+| Batch | Scope | Status | Completed | Verification |
+| --- | --- | --- | --- | --- |
+| 9.3A | Worker entry point | Complete | 2026-12-22 | Dramatiq CLI import returned the cached ingestion broker with no actors, Redis commands, database engine creation or job service import. |
+| 9.3B | Article actor registration | Complete | 2026-12-22 | Verified only `ingest_article` on `ingestion`, one job ID, fixed article resource and rejection of resource overrides. 14 dispatch tests passed. Claim and execution pending. |
+| 9.3C | Actor execution limits | Complete | 2026-12-22 | Middleware applied an infinite actor time limit and failed a synthetic delivery without requeueing. Redis, IOQS and embedding timeouts remain configured. 20 tests and 15 subtests passed. |
+| 9.3D | Compose worker startup | Complete | 2026-12-22 | Verified both Compose configurations and Dramatiq CLI parsing for one process, one thread and the ingestion queue. Keep the worker profile opt-in until 9.4 connects execution. No live worker started. |
+| 9.3E | Graceful shutdown | Complete | 2026-12-22 | Disposable Compose worker started, stopped, restarted and stopped cleanly with exit code 0 both times. Docker confirmed 660 seconds for Dramatiq’s 600-second shutdown timeout plus cleanup. No startup recovery path in the worker. In-flight processing remains pending. |
+| 9.3F | Per-delivery resources | Complete | 2026-12-22 | Four simulated deliveries shared one Dramatiq AsyncIO loop with separate engines and session factories. Verified disposal on success, failure and cancellation and loop closure at shutdown. 14 dispatch tests passed. |
+| 9.3G | Atomic claim query | Complete | 2026-12-22 | Four focused PostgreSQL checks passed. Verified one UPDATE RETURNING, resource and timestamp guards, rollback and rejection after commit. Worker integration pending. |
+| 9.3H | Claim transaction | Complete | 2026-12-22 | Two disposable PostgreSQL checks passed. Verified visibility from another session, saved mode, duplicate rejection and rollback on injected pre-commit failure. Actor wiring pending. |
+| 9.3I | Actor handoff | Complete | 2026-12-22 | Disposable PostgreSQL and a Dramatiq stub broker verified one committed CHUNK_ONLY handoff, two acknowledgements, safe diagnostics and no claim without a handler. 15 checks passed including dispatch tests. Coordinator pending in 9.4. |
+| 9.3J | Ineligible deliveries | Complete | 2026-12-22 | User verified all 12 cases against disposable PostgreSQL. All acknowledged without row changes or handler calls. |
+| 9.3K | Competing deliveries | Complete | 2026-12-22 | User verified two blocked PostgreSQL updates produced one committed handoff. Redelivery preserved the row and did not start another execution. |
+
+Main review · 2026-12-22 · 21 tests and 2 subtests passed across delivery, dispatch, Compose and registry migration. Both Compose configurations resolved to one process, one execution thread and 11 minutes of stop grace. Real execution and shutdown during active work remain unverified.
+
+2026-12-22 · Added permanent tests for actor registration and limits, missing or mismatched handlers, per-delivery cleanup and both Compose worker profiles. The four tests and two subtests passed in 0.84s without starting containers. The full suite passed 273 tests and 21 subtests in 70.53s using `.venv/bin/python -m pytest -q --tb=short`.
+
+## Checkpoint 9.4 batch plan
+
+All batches are pending. Follow the [acceptance checks](checkpoints.md#94-coordinator-execution-and-interrupted-scan-safety). Keep the worker profile opt-in through isolated verification.
+
+| Batch | Entry point and scope | Acceptance check |
+| --- | --- | --- |
+| 9.4A | Trace the claimed job from `handle_delivery()` to the execution body in `run_ingestion()`. Extract shared execution after admission. | Inline calls still return their job ID. A claimed job uses its saved mode with no admission. |
+| 9.4B | Separate article operations from shared sequencing. Preserve model pinning, saved page size and synchronization’s own transition. | Compare all five phase plans. EMBED_ONLY stays local. No phase advances twice. |
+| 9.4C | Lock and verify the active job for transitions, cancellation and failure. | Stale writes fail. A pending cancellation ends with both timestamps. A systemic error ends the job once. |
+| 9.4D | Check synchronization boundaries, coverage and missing-record deletion. | Interrupt after page one. Preserve snapshots, prevent deletion and indexing, and start replacement from page one. |
+| 9.4E | Check preparation and chunk writes between articles and batches. | Keep committed milestones. Reject stale builds and same-ID redelivery after interruption. |
+| 9.4F | Check embedding batches, item failures and generation activation. | Preserve compatible vectors and isolate item errors. Only a complete eligible generation becomes active. |
+| 9.4G | Replace the optional handler with the coordinator and adapt delivery tests. Exercise real delivery in disposable Compose. | Verify one execution, duplicate delivery, cancellation, failure, cleanup and shutdown during work. |
+| 9.4H | After verification remove the temporary profile and update Compose tests, maps and operating notes. | Check default startup in both environments and rerun affected tests before review. |
 
 ## Approved decisions · 2026-12-21
 

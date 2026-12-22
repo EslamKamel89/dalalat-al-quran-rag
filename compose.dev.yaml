@@ -19,3 +19,9 @@ services:
       - /app/src
     volumes:
       - ./src:/app/src:ro
+  worker:
+    environment:
+      APP_ENVIRONMENT: development
+      APP_PR_DEBUG: "${APP_PR_DEBUG:-false}"
+    volumes:
+      - ./src:/app/src:ro

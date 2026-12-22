@@ -1,6 +1,6 @@
 services:
   api:
-    build:
+    build: &app_build
       context: .
       dockerfile: docker/Dockerfile.app
     environment:
@@ -29,7 +29,7 @@ services:
       APP_INGESTION_DASHBOARD_POLL_SECONDS:
     ports:
       - "127.0.0.1:${API_PORT:-8000}:8000"
-    depends_on:
+    depends_on: &app_dependencies
       postgres:
         condition: service_healthy
       redis:
@@ -43,6 +43,42 @@ services:
       interval: 5s
       timeout: 3s
       retries: 12
+  worker:
+    # The profile is a temporary safeguard. I recommend removing it after checkpoint 9.4 so the worker starts automatically with the application.
+    profiles: ["worker"]
+    # SIGTERM gives Dramatiq up to 10 minutes to drain job 42.
+    # Allow one extra minute for broker cleanup before Docker forces a stop.
+    stop_grace_period: 11m
+    build: *app_build
+    depends_on: *app_dependencies
+    command:
+      - dramatiq
+      - src.ingestion.workers.worker:broker
+      - --processes
+      - "1"
+      - --threads
+      - "1"
+      - --queues
+      - ingestion
+    environment:
+      APP_ENVIRONMENT: production
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: "${POSTGRES_DB:-dalalat}"
+      POSTGRES_USER: "${POSTGRES_USER:-dalalat}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}"
+      APP_REDIS_CONNECT_TIMEOUT_SECONDS:
+      APP_REDIS_SOCKET_TIMEOUT_SECONDS:
+      APP_IOQS_PAGE_SIZE: "${APP_IOQS_PAGE_SIZE:-10}"
+      APP_IOQS_TIMEOUT_SECONDS:
+      APP_OPENAI_API_KEY:
+      APP_EMBEDDING_TIMEOUT_SECONDS:
+      APP_ACTIVE_EMBEDDING_MODEL:
+      APP_INDEXING_BATCH_SIZE:
+      APP_CHUNK_SIZE_TOKENS:
+      APP_CHUNK_OVERLAP_TOKENS:
+      APP_EMBEDDING_BATCH_SIZE:
+      APP_EMBEDDING_CONCURRENCY:
   postgres:
     image: pgvector/pgvector:pg17
     environment:

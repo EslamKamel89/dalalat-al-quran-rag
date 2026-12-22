@@ -33,6 +33,10 @@ Track the [approved master plan](master_plan.md). Record completion dates as YYY
 
 ## Notes
 
+- 2026-12-22 · Step 9.3 accepted · The article actor can hand off one committed claim per job. Keep the worker opt-in to protect live deliveries while the coordinator is absent. In 9.4 connect shared execution and verify it in isolation before enabling normal startup.
+
+- 2026-12-22 · Step 9 testing · Share one disposable PostgreSQL server across storage modules to avoid repeating container startup and migration checks. Clone the seeded template per module to preserve committed-data isolation. Keep the dedicated registry migration database and existing per-test resets. The user’s full suite passed all 269 tests in 68.21s after the change, down from 184.56s.
+
 - 2026-12-22 · Step 9 onward · Adopt the [two-discussion workflow](../AGENTS.md#checkpoint-workflow) to remove manual copying while preserving full code review. Temporary discussions implement one checkpoint in reviewable batches and leave it unstaged. The main discussion reviews, maintains context and documentation, stages accepted checkpoints and handles grouped testing and explicit commit requests. This supersedes earlier manual copying and per-batch staging instructions. Paired test steps and manual operations remain in place.
 
 - 2026-12-22 · Step 9 · Share worker infrastructure for future resources and use standard shutdown. Consolidate dashboard work into 9.8 and 9.9 to finish each page after static review. Poll only active details. Keep repair in both clients at 9.12.

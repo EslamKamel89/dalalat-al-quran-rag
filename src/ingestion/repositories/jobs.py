@@ -1,4 +1,4 @@
-from sqlalchemy import func
+from sqlalchemy import func, update
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -46,6 +46,39 @@ async def require_idle_inventory(session: AsyncSession) -> None:
     # 3. Job 42 blocks admission until it reaches COMPLETED or FAILED.
     if (await session.exec(active_job)).first() is not None:
         raise ArticleIngestionBusyError("An article ingestion job is queued or running")
+
+
+async def claim_ingestion_job(
+    session: AsyncSession,
+    *,
+    job_id: int,
+    source_type: SourceType,
+) -> IngestionJob | None:
+    """Claim an unstarted job. The caller must commit before executing it."""
+    # For job_id=42, source_type=ARTICLE cannot claim a tag job with that ID.
+    statement = (
+        update(IngestionJob)
+        .where(
+            col(IngestionJob.id) == job_id,
+            col(IngestionJob.source_type) == source_type,
+            col(IngestionJob.status) == IngestionJobStatus.QUEUED,
+            col(IngestionJob.attempts) == 0,
+            col(IngestionJob.started_at).is_(None),
+            col(IngestionJob.finished_at).is_(None),
+            col(IngestionJob.cancellation_requested_at).is_(None),
+            col(IngestionJob.cancelled_at).is_(None),
+        )
+        .values(
+            status=IngestionJobStatus.RUNNING,
+            started_at=func.now(),
+            attempts=1,
+        )
+        .returning(IngestionJob)
+        .execution_options(populate_existing=True)
+    )
+    # Once job 42 commits as RUNNING, a second delivery matches no row.
+    result = await session.exec(statement)
+    return result.scalar_one_or_none()
 
 
 async def lock_article_job(

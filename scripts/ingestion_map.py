@@ -10,7 +10,7 @@ OUTPUT = ROOT / "docs/ingestion_map.html"
 GROUPS = [
     ("00", "Coordinate", "Step 7 · Four phases", "Before admission, require_management_access accepts the API header or a live Redis session with CSRF. The HTTP route commits a queued job before calling the dispatcher. Redis publication runs off the event loop. Acknowledged publication returns 202. Redis access rejection and uncertain publication return 503 with the saved ID and dispatch outcome. A competing request receives 409. The separate inline coordinator run_ingestion creates one durable job and dispatches the requested phases in order. All five modes return a job ID. Read its saved mode, phase, model pin and item failures separately. EMBED_ONLY inventory is inapplicable. The coordinator scopes a lazy provider adapter to EMBED. Compatible batches persist before job completion. Each complete generation publishes atomically.", [
         ("Step 9 HTTP admission and Redis publication", "enqueue_article_ingestion _admit_and_publish _publish_article_job dispatch_article_ingestion record_dispatch_outcome"),
-        ("Shared ingestion broker · worker registration planned", "get_ingestion_broker"),
+        ("Delivery and claim · coordinator pending", "get_ingestion_broker ingest_article process_delivery handle_delivery claim_delivery claim_ingestion_job"),
         ("Choose the route", "run_ingestion resolve_phases is_phase_active"),
         ("Admit one article job · queued or inline", "start_ingestion_job require_idle_inventory lock_article_inventory"),
         ("Cancellation · persist request or stop queued work", "cancel_article_ingestion request_article_cancellation"),
@@ -61,7 +61,7 @@ def symbols():
     result = {}
     wanted = {name for *_, groups in GROUPS for _, names in groups for name in names.split()}
     for path in sorted((ROOT / "src").glob("*/*/*.py")):
-        if path.parent.name not in {"clients", "repositories", "routes", "services"}:
+        if path.parent.name not in {"clients", "repositories", "routes", "services", "workers"}:
             continue
         tree = ast.parse(path.read_text(encoding="utf-8"))
         for parent in [tree] + [n for n in tree.body if isinstance(n, ast.ClassDef)]:

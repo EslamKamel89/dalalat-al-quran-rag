@@ -57,6 +57,33 @@ class ComposeTests(unittest.TestCase):
                 else:
                     self.assertFalse(api.get("volumes"))
 
+    def test_worker_profile(self) -> None:
+        for environment, override in (
+            ("production", []),
+            ("development", ["-f", "compose.dev.yaml"]),
+        ):
+            with self.subTest(environment=environment):
+                config = json.loads(self.run_docker(
+                    *self.base, *override, "--profile", "worker", "config", "--format", "json"
+                ))
+                services = config["services"]
+                worker = services["worker"]
+                self.assertEqual(worker["profiles"], ["worker"])
+                self.assertEqual(worker["command"], [
+                    "dramatiq", "src.ingestion.workers.worker:broker",
+                    "--processes", "1", "--threads", "1", "--queues", "ingestion",
+                ])
+                self.assertEqual(worker["stop_grace_period"], "11m0s")
+                self.assertEqual(worker["depends_on"], services["api"]["depends_on"])
+                self.assertEqual(worker["environment"]["APP_ENVIRONMENT"], environment)
+                self.assertFalse(worker.get("ports"))
+                if environment == "development":
+                    mount, = worker["volumes"]
+                    self.assertEqual(mount["target"], "/app/src")
+                    self.assertTrue(mount["read_only"])
+                else:
+                    self.assertFalse(worker.get("volumes"))
+
     def test_disposable_stack_starts(self) -> None:
         stack = [*self.base, "-f", "compose.test.yaml"]
         config = json.loads(self.run_docker(*stack, "config", "--format", "json"))
