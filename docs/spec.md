@@ -63,9 +63,9 @@ The only file allowed directly under `src/<feature>/` is `__init__.py`. Place ev
 
 For every new HTML page, deliver the UI before the page’s routes, data bindings and interactions. Apply this workflow to future features as well as diagnostics, citations, reports and job monitoring.
 
-1. **Static UI first.** The assistant supplies one complete, copy-ready HTML template in chat with the exact destination path. Include all markup, responsive Tailwind CSS and daisyUI styling, accessible controls, appropriate Arabic RTL layout and representative fictional content. Show relevant visual states with static examples. Use inert controls. Omit live requests, polling, HTMX, Alpine.js and their script imports. If a shared wrapper automatically loads scripts, use a standalone static shell matching its layout and stylesheet for this checkpoint.
-2. **Review.** The user copies the template into the project and can adjust it. Wait for confirmation, then inspect the actual file, including untracked changes, before continuing.
-3. **Integration within the same checkpoint.** Return to the page entry point. Give precise edits for the user to extend the shared Jinja2 wrapper, replace examples with escaped data, and add HTMX and Alpine.js where needed. Reuse the reviewed markup and styles. Remove any temporary shell, sample data and inert placeholders before delivery.
+1. **Static UI first.** The temporary discussion writes the complete template directly under `src/<feature>/templates/screens/` and gives the user its path. Include all markup, responsive Tailwind CSS and daisyUI styling, accessible controls, appropriate Arabic RTL layout and representative fictional content. Show relevant visual states with static examples. Use inert controls. Omit live requests, polling, HTMX, Alpine.js and their script imports. If a shared wrapper automatically loads scripts, use a standalone static shell matching its layout and stylesheet for this checkpoint.
+2. **Review.** Pause for the user to read and adjust the template. Wait for confirmation, then inspect the actual file, including untracked changes, before continuing.
+3. **Integration within the same checkpoint.** Return to the page entry point. Extend the shared Jinja2 wrapper, replace examples with escaped data, and add HTMX and Alpine.js where needed. Reuse the reviewed markup and styles. Remove any temporary shell, sample data and inert placeholders before delivery.
 
 The following ownership and asset rules describe the integrated pages.
 

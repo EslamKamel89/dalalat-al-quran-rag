@@ -40,7 +40,7 @@ Read all ingestion timing from [Settings](../spec.md#background-task-timing). In
 
 9.2F.5A was applied after 9.2F.4C under the existing header guard. The completed session cutover and access checks include cancellation. Review each batch separately and run focused checks only.
 
-- **9.2F.4D — Static login page.** Deliver the complete styled `src/auth/templates/screens/login.html` in chat. Extend auth/templates/layouts/layout.html through the shared core shell with interactive assets disabled. The initial dashboard placeholder was superseded by the shared shell after 4G. Inherit the emerald theme, use daisyUI components and semantic colors, and use Tailwind for layout. Show email, password, submit and a fictional generic error. Preview the inert page at public GET /login before adding live data or interactions.
+- **9.2F.4D — Static login page.** Write the complete styled `src/auth/templates/screens/login.html` directly. Extend auth/templates/layouts/layout.html through the shared core shell with interactive assets disabled. The initial dashboard placeholder was superseded by the shared shell after 4G. Inherit the emerald theme, use daisyUI components and semantic colors, and use Tailwind for layout. Show email, password, submit and a fictional generic error. Preview the inert page at public GET /login before adding live data or interactions.
 - **9.2F.4E — Login and session creation.** Extend the public GET preview and wire POST `/login`, settings, example environment and Compose. Verify password hashing, login CSRF, throttling, generic failures, fresh Redis sessions, cookie flags and safe local return paths. The header dependency and local stylesheet are in place. Verify actual throttling, session creation, TTL and outages with disposable Redis before closing this checkpoint.
 - **9.2F.4F — Private routers.** Wire Redis sessions, logout and conditional CSRF. Keep APP_AUTHORIZATION_SECRET for shared actions and diagnostic APIs. Require cookies for pages and polling fragments. Document both clients in commands.md.
 - **9.2F.4G — Focused access checks.** Verify anonymous and expired access, logout, rotation, Redis failure, invalid CSRF, valid header access without Redis, independent configuration, rejection of header-only page access and authorized enqueue, recovery and cancellation in both environments. Assert denied requests do no job or broker work. Check page, HTMX and API responses as routes land. Verify public GET and POST behavior with test routes until the real RAG and MCP routes exist.
@@ -79,7 +79,7 @@ Continue directly to 9.8. The numbering gap is intentional.
 
 ## 9.8 Private job list and start action
 
-Supply the complete replacement for the placeholder in `src/ingestion/templates/screens/jobs.html` in chat. Preserve the protected jobs_page route, page_title and shared dashboard layout. Keep the existing sidebar and logout working. Use fictional data and inert controls for the new list content. Include active work, recent jobs, mode, resource, status, phase, attempt, timestamps, elapsed time, failure counts and links to details. Show an empty queue example and avoid inferring worker availability from queue state.
+Replace the placeholder directly in `src/ingestion/templates/screens/jobs.html` with the complete static page. Preserve the protected jobs_page route, page_title and shared dashboard layout. Keep the existing sidebar and logout working. Use fictional data and inert controls for the new list content. Include active work, recent jobs, mode, resource, status, phase, attempt, timestamps, elapsed time, failure counts and links to details. Show an empty queue example and avoid inferring worker availability from queue state.
 
 **Review** — Review the list content before adding data bindings or job interactions. Rebuild CSS and check desktop and mobile layouts. Show 20 jobs per page newest first and a static start dialog with explicit mode selection and no credential field. Link to job detail.
 
@@ -89,7 +89,7 @@ After static review, extend `jobs_page` in `src/ingestion/routes/dashboard.py` a
 
 ## 9.9 Private job detail and actions
 
-Deliver `src/ingestion/templates/screens/job_detail.html` inside the same dashboard layout with its own page_title. Review the copied template before integration. Show job 42 running, then illustrate success, completion with item failures, manual replacement, interrupted execution and terminal failure using clearly labeled examples.
+Deliver `src/ingestion/templates/screens/job_detail.html` inside the same dashboard layout with its own page_title. Review the static template before integration. Show job 42 running, then illustrate success, completion with item failures, manual replacement, interrupted execution and terminal failure using clearly labeled examples.
 
 - Show reusable static confirmation dialogs for recovery, cancellation and starting a replacement with the previous mode. Show eligibility, pending, accepted and failed states.
 - Follow the [dashboard field list](../spec.md#background-job-monitoring). Include job identity, mode, phase, model pin, timing, attempts, dispatch and recovery details.
@@ -117,10 +117,10 @@ Stop the worker and confirm termination before manual repair. Elapsed time alone
 - Review the final staged implementation, maps and [open issues](../current_step_issues.md). Record completion in [project progress](../progress.md) only after all blockers are resolved.
 - Hand off to [Step 10](../master_plan.md#10-test-workers-recovery-and-the-manual-trigger) for deterministic interruption, immediate failure, manual replacement, isolation, migration and PostgreSQL/Redis integration tests. Real IOQS synchronization starts in Step 11. Step 10 also checks private and public router boundaries, authenticated rendering and redaction, polling, job isolation and terminal polling shutdown. Scheduling remains deferred.
 
-## Manual batch workflow
+## Checkpoint workflow
 
-Each checkpoint may need several focused batches. Before each batch, read open issues, review staged and unstaged changes and inspect new files. Review the ingestion map generator and template, regenerate the map and run its `--check` verification. Keep planned calls distinct from implemented ones. Validate affected code map entries. Stage reviewed changes with `git add -A` at the repository root and verify a clean working tree against the index.
+Follow the [discussion roles and review process](../../AGENTS.md#checkpoint-workflow). Before each batch, read open issues, review staged and unstaged changes and inspect new files. Review the ingestion map generator and template, regenerate the map and run its `--check` verification. Keep planned calls distinct from implemented ones. Validate affected code map entries.
 
-Provide one batch in chat with exact locations and inline examples. Wait for manual application, review against the index and record findings before continuing. Handle corrections the same way. Leave commits to the user.
+The temporary discussion pauses for review after each direct edit batch and leaves the checkpoint unstaged. The main discussion independently reviews the diff, summarizes the implementation in the [progress log](progress.md), reviews affected documentation and updates it for changes in implementation, verification or decisions. Adapt the next checkpoint to the reviewed code.
 
-After each checkpoint, compare `git diff` with the previous index baseline, inspect untracked files and check `git diff --cached` for baseline changes. Summarize the actual implementation in the progress log and adapt the next checkpoint to the reviewed code. Review affected files under `docs/` after every checkpoint and update them wherever the implementation, verification or decisions have changed. Then stage the reviewed changes with `git add -A`. Confirm `git diff --exit-code` succeeds and `git ls-files --others --exclude-standard` returns nothing. The resulting index is the baseline for the next checkpoint.
+After requested staging, confirm `git diff --exit-code` succeeds and `git ls-files --others --exclude-standard` returns nothing in an otherwise clean checkout. Preserve and report unrelated changes. Use the resulting index as the next checkpoint baseline.

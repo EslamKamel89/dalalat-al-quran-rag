@@ -7,17 +7,14 @@ Deliver article context retrieval from IOQS ingestion through a tested FastAPI e
 - Review [open issues](current_step_issues.md) before every step and checkpoint. Record each finding as it arises, including its impact and how to verify the fix. Remove the entry once the fix is verified. Open issues block step completion and entry into the next step, including paired testing. Unverified IOQS inventory authority alone is exempt for Step 7 and remains documented in the API observations. After completing each step, reset the file to its heading and instructions.
 
 - Follow the numbered steps in order. Each odd-numbered implementation has a paired even-numbered test step. Steps 14B and 20B add operational checkpoints. Guide each in small batches with exact commands, expected results and verification. Wait for the user’s redacted results and review changes before continuing.
-- **Implementation steps.** Recheck the repository and any relevant `CODEBASE_MAP.json` entries. Generate the implementation code in the chat, starting at the feature entry point, with each target path and its exact contents or edits. Do not write implementation code into the repository. The user applies one batch at a time.
-- **Before the first batch**, inspect staged and unstaged changes and relevant untracked files. Use this starting state to distinguish existing work from changes made during the step.
-- **For each batch**, give only the next focused piece of the walkthrough, such as the entry point sketch, one TODO, or part of a larger branch. Identify what remains intentionally unfinished. Stop and wait for the user to say they applied the batch.
-- **After each application**, compare the current files with the previous review, including staged, unstaged and untracked changes. Check affected callers and briefly report findings. Carry the user's actual names, signatures, behavior and design choices into the remaining work. If an issue blocks progress, give a correction as the next batch and repeat the review.
-- **After the final batch**, review the applied diff and check the complete implementation against the step requirements before starting the paired testing step.
-- **Testing steps.** Add test code and test-only fixtures directly to the project. Run the new checks and relevant existing tests. Report what passed, failed, or could not be verified. If an application change is needed, provide the fix in chat for the user to apply, then rerun the tests before continuing.
+- Follow the [checkpoint workflow](../AGENTS.md#checkpoint-workflow). The main discussion defines scope and the index baseline, independently reviews returned work, updates documentation and stages accepted changes on request.
+- The temporary discussion checks relevant `CODEBASE_MAP.json` entries and implements one checkpoint directly in the shared checkout. Pause after each focused batch for user review. Inspect edits and callers before continuing, adapt to the user's choices and handle corrections the same way. Leave all changes unstaged.
+- On request, the main discussion adds and runs focused tests for related uncommitted checkpoints. Commit only when explicitly requested. Before paired testing, review the complete implementation against step requirements. Run the full planned coverage in the paired step and report results and gaps.
 - Use Python's built-in `venv` for local Python tools and tests and Docker Compose for integration checks against real services. Use deterministic substitutes for IOQS and OpenAI embeddings in repeatable tests. Run external smoke checks separately when the required credentials or access are available.
 - Reuse existing modules where appropriate and keep feature-specific code together under `src/`. Steps 1–6 retain their original handoff order for historical reference.
-- From Step 7 onward, apply the [resource reuse guidelines](spec.md#preparing-for-reuse-across-content-resources) in each manual batch and paired review. Identify which operations can work unchanged for tags and verse explanations. Keep article assumptions in the caller or a small resource-specific helper. Check that shared logic can be exercised independently of the article database and API.
-- For every HTML page, follow the [static UI checkpoint and review](spec.md#html-pages-and-feature-ownership) first. Supply complete styled markup for the user to copy. Resume the usual entry-point walkthrough after reviewing the copied file. The user adds HTMX and Alpine.js within the same page checkpoint.
-- Include explanatory comments directly in the code handed over at each checkpoint. Use realistic fictional values to follow data through a loop, branch or function call. Explain why the decision matters and show what changes. Label assumed measurements and check arithmetic, units and boundaries. Keep useful examples when resolving temporary TODOs.
+- From Step 7 onward, apply the [resource reuse guidelines](spec.md#preparing-for-reuse-across-content-resources) in each implementation batch and paired review. Identify which operations can work unchanged for tags and verse explanations. Keep article assumptions in the caller or a small resource-specific helper. Check that shared logic can be exercised independently of the article database and API.
+- For every HTML page, follow the [static UI checkpoint and review](spec.md#html-pages-and-feature-ownership) first. Write the styled template directly and wait for review before integrating it from the entry point within the same checkpoint.
+- Include explanatory comments directly in the code at each checkpoint. Use realistic fictional values to follow data through a loop, branch or function call. Explain why the decision matters and show what changes. Label assumed measurements and check arithmetic, units and boundaries. Keep useful examples when resolving temporary TODOs.
 
   Example comment above the passage assembly loop in `_group_ranges()`:
 
@@ -27,10 +24,10 @@ Deliver article context retrieval from IOQS ingestion through a tested FastAPI e
   # Adding the second brings the input to 510 tokens. The third would make it 690.
   # Yield the first two passages, then try to fit overlap before the third.
   ```
-- For each manual implementation from Step 7 onward, show the entry point first. Explain what calls it and give a short example. Sketch its control flow with a few numbered `TODO` comments in execution order.
-- Replace the first `TODO` with its code. When it calls a new helper, show that helper next and follow its calls down to the smallest operations before returning to the next `TODO`. Introduce imports, settings, models and dependencies where first needed. Give the exact file path and replacement location for each edit.
+- For each implementation from Step 7 onward, show the entry point first. Explain what calls it and give a short example. Sketch its control flow with a few numbered `TODO` comments in execution order.
+- Replace the first `TODO` with its code. When it calls a new helper, implement that helper next and follow its calls down to the smallest operations before returning to the next `TODO`. Introduce imports, settings, models and dependencies where first needed. Identify each edit in the reading guide.
 - Finish by showing the completed entry point with all temporary TODOs resolved. Flag any prerequisites that must be in place before running the feature.
-- Follow the repository map workflow from the spec. If a map exists and a manual change affects it, include the proposed map edit in the handoff and verify it during the test step. Initialize the map only if requested.
+- Follow the repository map workflow from the spec. If a map exists and a change affects it, update the map directly and verify it during the test step. Initialize the map only if requested.
 
 ## Phase 1 — Runtime and article storage
 
@@ -74,7 +71,7 @@ Use storage fixtures to verify that the same upstream ID can occur under distinc
 
 Introduce dependencies as each operation is reached. Start with `nh3` and BeautifulSoup using `lxml`. Then use `langchain-core` Documents for passages, `langchain-text-splitters` for chunking and `langchain-openai` for embeddings. Verify compatible versions and record pins at each checkpoint.
 
-**Manual walkthrough** — Start at the [four-phase coordinator](spec.md#four-phase-article-ingestion). Finish synchronization, prepare all eligible articles, persist chunks across the inventory, then embed stored chunks. Reuse the existing cleaner, extractor and chunker.
+**Implementation order** — Start at the [four-phase coordinator](spec.md#four-phase-article-ingestion). Finish synchronization, prepare all eligible articles, persist chunks across the inventory, then embed stored chunks. Reuse the existing cleaner, extractor and chunker.
 
 Follow [registry selection and lifecycle](spec.md#43-database-driven-embedding-configuration). Pin the registry ID for chunking and embedding. Open a shared client only for embedding batches. Use Alembic for the unique nullable configuration key. Run the system seeder separately after migration to install the historical and prefixed configurations. Thread the selected encoding, limits and input format through chunking and validation. Store vectors under the resolved ID. Close resources on every exit.
 
@@ -96,7 +93,7 @@ Verify all five mode plans, phase barriers, credential-free local processing, in
 
 **Rule 1 — Simplicity comes first.** Choose the smallest implementation that supports the normal workflow and protects access and committed data. Defer rare conflicts to manual repair. Avoid speculative infrastructure, schema changes and automation. Raise only blocking decisions or serious risks.
 
-**Manual walkthrough** — Protected enqueue, Redis publication, worker entry point and Compose, atomic job claim, coordinator and transactional write checks, monitoring and manual repair.
+**Implementation order** — Protected enqueue, Redis publication, worker entry point and Compose, atomic job claim, coordinator and transactional write checks, monitoring and manual repair.
 
 Implement only the article task from the [three-task design](spec.md#61-scheduling-jobs-and-recovery). Bind its entry point to `article` and keep orchestration separate from article-specific operations.
 
@@ -134,7 +131,7 @@ Compare observed IDs, original HTML and lifecycle metadata with IOQS. Require co
 
 Follow the [diagnostics specification](spec.md#51-ioqs-article-diagnostics).
 
-**Manual walkthrough** — Start each corpus validation, upstream ID lookup and IOQS paste-and-preview page with its complete static UI. After review, implement the corresponding FastAPI routes. Use one read-only validation service and a shared RTL comparison view. Use the [shared page wrappers](spec.md#html-pages-and-feature-ownership) with article-owned templates. Reuse the existing template conventions and [frontend build](../commands.md#frontend-assets). Make the active navigation item page-specific when adding editorial links. Verify Alpine.js and HTMX interactions. Provide authenticated team access in production alongside local use.
+**Implementation order** — Start each corpus validation, upstream ID lookup and IOQS paste-and-preview page with its complete static UI. After review, implement the corresponding FastAPI routes. Use one read-only validation service and a shared RTL comparison view. Use the [shared page wrappers](spec.md#html-pages-and-feature-ownership) with article-owned templates. Reuse the existing template conventions and [frontend build](../commands.md#frontend-assets). Make the active navigation item page-specific when adding editorial links. Verify Alpine.js and HTMX interactions. Provide authenticated team access in production alongside local use.
 
 Implement [chunk diagnostics](spec.md#chunk-diagnostics) for upstream ID lookup and draft preview with an optional title. Run production chunking in memory on sync-only data. Show every chunk in JSON and HTML with `chunk_index`, `content`, `embedding_input`, `token_count`, `section`, `start_offset`, `end_offset`, `source_id`, `upstream_id`. Compare readable and embedding text side by side with highlighted prefixes, both token counts, budget and validation results. Link corpus findings to the detailed lookup.
 
@@ -156,7 +153,7 @@ After Step 14 passes, configure a named Cloudflare Tunnel on a dedicated HTTPS d
 
 ### 15. Implement the stateless article retrieval service
 
-**Manual walkthrough** — Retrieval service → request validation and retrieval settings → model-aware article queries → deterministic ranking and filtering → result schema and citation metadata assembly.
+**Implementation order** — Retrieval service → request validation and retrieval settings → model-aware article queries → deterministic ranking and filtering → result schema and citation metadata assembly.
 
 Resolve the active registry configuration for the query and constrain search to its exact ID, including when two rows share dimensions. Accept the search query on each request. Search compatible vectors from complete generations of live articles. Bound candidate search and returned chunks, apply relevance and deduplication, and return the ranked list. Include chunk text and ID, local and IOQS article IDs, title, absolute article and chunk URLs, generation ID, chunk position or section, embedding configuration, and retrieval configuration version. Include rank and retrieval score for debugging and identify the score metric or ordering convention. Keep each request independent of prior requests.
 
@@ -166,7 +163,7 @@ Add tests for Arabic queries, deterministic ranking, compatible vectors, deleted
 
 ### 17. Implement FastAPI retrieval, article citations and ingestion reports
 
-**Manual walkthrough** — Deliver and review each article, chunk and ingestion report page as a styled static template first. Then follow router registration through the handlers, HTTP adapters and read services. Integrate the reviewed templates with Jinja2, HTMX and Alpine.js within the same page checkpoint. Use the standard entry-point workflow for JSON-only retrieval.
+**Implementation order** — Deliver and review each article, chunk and ingestion report page as a styled static template first. Then follow router registration through the handlers, HTTP adapters and read services. Integrate the reviewed templates with Jinja2, HTMX and Alpine.js within the same page checkpoint. Use the standard entry-point workflow for JSON-only retrieval.
 
 Expose the context retrieval service for testing and serve the full sanitized article and a direct citation view for each chunk. Support RTL Arabic and direct links from ChatGPT, with clear status for removed or superseded passages. Keep the local endpoint for triggering ingestion separate.
 
@@ -182,7 +179,7 @@ Test report lookup by job, missing jobs, all nine sections, derived totals, empt
 
 ### 19. Implement the MCP context tool
 
-**Manual walkthrough** — FastAPI mount and lifecycle → MCP server and connection access configuration → feature tool registration and handler → tool input and output adapters. Include deployment configuration.
+**Implementation order** — FastAPI mount and lifecycle → MCP server and connection access configuration → feature tool registration and handler → tool input and output adapters. Include deployment configuration.
 
 Expose one article context tool to ChatGPT. Accept a query and return the same ranked chunk list and metadata as FastAPI. Keep MCP and the FastAPI retrieval and RAG test endpoints public. Verify access without cookies or an Authorization header. The tool stores no chat state and performs no answer generation. Keep ingestion operations outside its tool surface.
 
@@ -232,7 +229,7 @@ Repeat the [20-article audit](chunking_experiment.md#cleaning-and-passage-extrac
 
 ### 27. Implement the production scan schedule
 
-**Manual walkthrough** — Scheduler entry point → startup lifecycle and APScheduler registration → schedule settings and scan callback. Include production Compose wiring. Add a lightweight periodic recovery monitor alongside scheduling. Discover eligible unstarted queued jobs only and call the same recovery service as the manual POST. Keep this separate from creating scheduled scans. Never recover or replace FAILED jobs automatically. Reassess execution retries here only with explicit approval.
+**Implementation order** — Scheduler entry point → startup lifecycle and APScheduler registration → schedule settings and scan callback. Include production Compose wiring. Add a lightweight periodic recovery monitor alongside scheduling. Discover eligible unstarted queued jobs only and call the same recovery service as the manual POST. Keep this separate from creating scheduled scans. Never recover or replace FAILED jobs automatically. Reassess execution retries here only with explicit approval.
 
 Register the article task only for this milestone. Add separate registrations for tags and verse explanations when their workers are available. Configure a single scheduling owner with an explicit timezone and interval. Use the existing enqueue operation, with exclusive admission and atomic claims.
 

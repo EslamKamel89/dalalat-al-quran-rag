@@ -33,6 +33,8 @@ Track the [approved master plan](master_plan.md). Record completion dates as YYY
 
 ## Notes
 
+- 2026-12-22 · Step 9 onward · Adopt the [two-discussion workflow](../AGENTS.md#checkpoint-workflow) to remove manual copying while preserving full code review. Temporary discussions implement one checkpoint in reviewable batches and leave it unstaged. The main discussion reviews, maintains context and documentation, stages accepted checkpoints and handles grouped testing and explicit commit requests. This supersedes earlier manual copying and per-batch staging instructions. Paired test steps and manual operations remain in place.
+
 - 2026-12-22 · Step 9 · Share worker infrastructure for future resources and use standard shutdown. Consolidate dashboard work into 9.8 and 9.9 to finish each page after static review. Poll only active details. Keep repair in both clients at 9.12.
 
 - 2026-12-22 · Decision 2C · Share worker infrastructure in 9.3 and phase coordination in 9.4. Keep the tested article handlers intact where possible. Tags and verse explanations also use HTML, so extract common processing helpers when a second resource establishes the required inputs. This keeps Step 9 article-only.
