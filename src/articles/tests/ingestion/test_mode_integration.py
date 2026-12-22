@@ -97,7 +97,7 @@ def pipeline(database, monkeypatch):
             assert len(clients) - previous <= 1
         report = await get_article_scan_result(sessions, job_id)
         assert report.mode == mode and report.status == IngestionJobStatus.COMPLETED
-        assert report.phase == ingestion._resolve_phases(mode)[-1]
+        assert report.phase == ingestion.resolve_phases(mode)[-1]
         pinned = mode in (Mode.CHUNK_ONLY, Mode.EMBED_ONLY, Mode.FULL)
         assert pin.await_count - before == int(pinned)
         assert (report.embedding_model_id is not None) == pinned

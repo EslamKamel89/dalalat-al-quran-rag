@@ -33,6 +33,7 @@ class IngestionJobStatus(StrEnum):
     RUNNING = "running"
     COMPLETED = "completed"
     FAILED = "failed"
+    CANCELLED = "cancelled"
 
 
 INGESTION_MODE = ENUM(
@@ -68,7 +69,8 @@ class IngestionJob(SQLModel, table=True):
     id: int | None = Field(default=None, primary_key=True, sa_type=BigInteger)
 
     source_type: SourceType = Field(sa_type=SOURCE_TYPE)
-    # job.status tracks the overall job lifecycle (QUEUED, RUNNING, COMPLETED, FAILED).
+    # A job waits in QUEUED, executes in RUNNING and ends as
+    # COMPLETED, FAILED or CANCELLED.
     # job.phase identifies the current or last attempted processing phase.
     # article.indexing_status tracks the article's last successful processing milestone.
     #
@@ -112,6 +114,56 @@ class IngestionJob(SQLModel, table=True):
         default=False, sa_column_kwargs={"server_default": text("false")}
     )
     attempts: int = Field(default=0, sa_column_kwargs={"server_default": text("0")})
+    # Publication history
+    # Job 42 was admitted and published once, but its worker has not
+    # started yet. dispatch_attempts=1 while attempts=0.
+    dispatch_attempts: int = Field(
+        default=0,
+        sa_column_kwargs={"server_default": text("0")},
+    )
+
+    last_dispatch_at: datetime | None = Field(
+        default=None,
+        sa_type=DateTime(timezone=True),
+    )
+    # Latest Redis publication outcome, independent of worker execution.
+    # None          → No recorded outcome, pending or interrupted publication.
+    # "confirmed"   → Redis acknowledged the message.
+    # "rejected"    → Redis explicitly refused publication.
+    # "unconfirmed" → Delivery is uncertain, e.g. a network timeout.
+    #
+    # Job 42: attempt 1 times out → "unconfirmed".
+    # Manual recovery starts attempt 2 → None → "confirmed".
+    # Ignore delayed responses from earlier attempts.
+    last_dispatch_outcome: str | None = Field(
+        default=None,
+        sa_type=Text,
+    )
+    # Manual recovery history
+    # An accepted recovery at 10:05 increments recovery_attempts to 1.
+    # With a 60-second cooldown, the next recovery is eligible at 10:06.
+    recovery_attempts: int = Field(
+        default=0,
+        sa_column_kwargs={"server_default": text("0")},
+    )
+
+    last_recovery_at: datetime | None = Field(
+        default=None,
+        sa_type=DateTime(timezone=True),
+    )
+    # Cancellation history
+    # Cancellation requested at 10:07 prevents new execution claims.
+    # A running worker completes its current atomic operation first.
+    cancellation_requested_at: datetime | None = Field(
+        default=None,
+        sa_type=DateTime(timezone=True),
+    )
+    # Job 42 stops safely at 10:07:03.
+    # cancelled_at and finished_at receive the same timestamp.
+    cancelled_at: datetime | None = Field(
+        default=None,
+        sa_type=DateTime(timezone=True),
+    )
     created_at: datetime = Field(sa_type=DateTime(timezone=True))
     finished_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
 

@@ -1,0 +1,29 @@
+{% set theme = "emerald" -%}
+<!doctype html>
+<html
+  data-theme="{{ theme }}"
+  lang="{{ lang | default('ar') }}"
+  dir="{{ direction | default('rtl') }}"
+>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{% block title %}دلالات القرآن{% endblock %}</title>
+    <link rel="stylesheet" href="{{ url_for('static', path='css/app.css') }}" />
+    {% if interactive | default(false) %}
+    <script defer src="{{ url_for('static', path='js/htmx.min.js') }}"></script>
+    <script defer src="{{ url_for('static', path='js/alpine.min.js') }}"></script>
+    {% endif %} {% block head %}{% endblock %}
+  </head>
+  <body class="min-h-screen bg-base-200 leading-relaxed text-base-content">
+    <a
+      class="sr-only focus:not-sr-only focus:fixed focus:start-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-base-100 focus:p-3"
+      href="#main-content"
+    >
+      {{ skip_label | default('انتقل إلى المحتوى') }}
+    </a>
+    {% block header %}{% endblock %}
+    <main id="main-content" tabindex="-1">{% block body %}{% endblock %}</main>
+    {% block footer %}{% endblock %}
+  </body>
+</html>

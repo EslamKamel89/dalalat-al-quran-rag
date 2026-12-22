@@ -1,0 +1,40 @@
+{% extends "auth/templates/layouts/layout.html" %}
+
+{% block title %}تسجيل الدخول · {{ super() }}{% endblock %}
+{% block heading %}تسجيل الدخول{% endblock %}
+
+{% block content %}
+<p class="mt-1 mb-6 text-sm leading-relaxed text-base-content opacity-80">أدخل بيانات حسابك للوصول إلى لوحة الإدارة.</p>
+
+{% if error %}
+<div class="alert alert-error alert-soft mb-6 leading-relaxed" id="login-error" role="alert">
+    <svg class="size-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+         stroke-width="2" stroke-linecap="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="9"/>
+        <path d="M12 8v4m0 4h.01"/>
+    </svg>
+    {{ error }}
+</div>
+
+{% endif %}
+{% if csrf_token %}
+<form class="grid gap-5" method="post" action="/login" aria-labelledby="auth-title">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="next" value="{{ destination }}">
+    <div>
+        <label class="label mb-2 font-semibold text-base-content" for="email">البريد الإلكتروني</label>
+        <input class="input input-lg w-full" id="email" name="email" type="email" dir="ltr"
+               placeholder="admin@example.com" autocomplete="username" spellcheck="false" required>
+    </div>
+    <div>
+        <label class="label mb-2 font-semibold text-base-content" for="password">كلمة المرور</label>
+        <input class="input input-lg w-full" id="password" name="password" type="password" dir="ltr"
+               placeholder="••••••••" autocomplete="current-password" required>
+    </div>
+    <button class="btn btn-primary btn-lg w-full" type="submit">
+        تسجيل الدخول
+        <span aria-hidden="true">←</span>
+    </button>
+</form>
+{% endif %}
+{% endblock %}

@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from time import perf_counter
 
 from sqlalchemy.ext.asyncio import async_sessionmaker
@@ -15,8 +15,15 @@ from src.ingestion.models.jobs import (
     IngestionMode,
     IngestionPhase,
 )
-from src.ingestion.repositories.jobs import get_article_job, require_idle_inventory
-from src.retrieval.repositories.embeddings import EmbeddingConfiguration, resolve_embedding_configuration
+from src.ingestion.repositories.jobs import (
+    get_article_job,
+    lock_article_job,
+    require_idle_inventory,
+)
+from src.retrieval.repositories.embeddings import (
+    EmbeddingConfiguration,
+    resolve_embedding_configuration,
+)
 
 SessionFactory = async_sessionmaker[AsyncSession]
 
@@ -26,7 +33,7 @@ def is_phase_active(
     phase: IngestionPhase,
 ) -> bool:
     """Return whether the job can currently perform the requested phase."""
-    from src.ingestion.services.ingestion import _resolve_phases
+    from src.ingestion.services.ingestion import resolve_phases
 
     # Job 42 has already advanced to CHUNK.
     # A delayed PREPARE operation must no longer write its results.
@@ -35,7 +42,7 @@ def is_phase_active(
 
     # mode=CHUNK_ONLY permits SYNCHRONIZE, PREPARE and CHUNK.
     # An EMBED operation is invalid even if job.phase was set incorrectly.
-    phases = _resolve_phases(job.mode)
+    phases = resolve_phases(job.mode)
     if phase not in phases:
         return False
 
@@ -53,19 +60,35 @@ def is_phase_active(
     return job.inventory_complete
 
 
+async def failed_article_mode(
+    session_factory: SessionFactory,
+    *,
+    job_id: int,
+) -> IngestionMode | None:
+    """Read the immutable mode of a terminal failed article job."""
+    async with session_factory.begin() as session:
+        # Job 41 must be an article failure. A failed tag job yields None.
+        job = await lock_article_job(session, job_id)
+        if job is None or job.status != IngestionJobStatus.FAILED:
+            return None
+        return job.mode
+
+
 async def start_ingestion_job(
     session_factory: SessionFactory,
     *,
     mode: IngestionMode,
     initial_phase: IngestionPhase,
     page_size: int,
+    queue_only: bool = False,
 ) -> int:
-    """Create and commit a running article ingestion job."""
+    """Create a durable article job for queued or inline execution."""
+
     title = "ArticleIngestion.start_ingestion_job"
     started_at = perf_counter()
 
-    # CHUNK_ONLY starts with SYNCHRONIZE.
-    # EMBED_ONLY starts with EMBED because its chunks already exist locally.
+    # 1. CHUNK_ONLY starts with SYNCHRONIZE.
+    # EMBED_ONLY starts with EMBED using previously stored chunks.
     expected_phase = (
         IngestionPhase.EMBED
         if mode == IngestionMode.EMBED_ONLY
@@ -76,9 +99,12 @@ async def start_ingestion_job(
         raise ValueError("Initial ingestion phase does not match the mode")
 
     async with session_factory.begin() as session:
-        # If job 41 is still running, reject job 42 before inserting it.
-        # The inventory lock serializes competing creation attempts.
+        # 2. A queued or running article job 41 prevents admission
+        # of job 42 until job 41 reaches a terminal state.
         await require_idle_inventory(session)
+
+        # 3. A manual sync_only request creates a QUEUED job.
+        # Model defaults preserve attempts=0 and started_at=None.
         job = IngestionJob(
             source_type=SourceType.ARTICLE,
             mode=mode,
@@ -89,23 +115,35 @@ async def start_ingestion_job(
         )
 
         session.add(job)
-        # PostgreSQL assigns job.id=42 during the INSERT.
-        # flush() makes it available inside this transaction.
+
+        # 4. PostgreSQL assigns job.id=42 during the INSERT.
+        # The transaction still owns the inventory lock.
         await session.flush()
 
         if job.id is None:
             raise RuntimeError("Missing ingestion job ID")
 
         job_id = job.id
-        # Job 42 begins its first execution attempt.
-        # inventory_complete remains False, including for EMBED_ONLY.
-        job.status = IngestionJobStatus.RUNNING
-        job.started_at = datetime.now(UTC)
-        job.attempts = 1
-    # The transaction has committed. A fresh session can now load job 42.
+
+        # 5. Background admission reserves publication attempt 1
+        # in the same transaction that creates job 42.
+        if queue_only:
+            job.dispatch_attempts = 1
+            job.last_dispatch_at = datetime.now(UTC)
+            job.last_dispatch_outcome = None
+
+        else:
+            # Inline execution starts immediately without Redis.
+            # attempts=1 and dispatch_attempts=0 remain independent.
+            job.status = IngestionJobStatus.RUNNING
+            job.started_at = datetime.now(UTC)
+            job.attempts = 1
+
+    # 6. The transaction has committed and released the inventory lock.
+    # A separate worker session can now load queued job 42.
     pr(
         {
-            "status": "started",
+            "status": "queued" if queue_only else "started",
             "job_id": job_id,
             "mode": mode.value,
             "phase": initial_phase.value,
@@ -113,7 +151,201 @@ async def start_ingestion_job(
         },
         title,
     )
+
     return job_id
+
+
+async def record_dispatch_outcome(
+    session_factory: SessionFactory,
+    *,
+    job_id: int,
+    dispatch_attempt: int,
+    outcome: str,
+) -> None:
+    """Record the result of the current article publication attempt."""
+    title = "ArticleIngestion.record_dispatch_outcome"
+
+    # 1. Only recognized publication results belong in job history.
+    # None is reserved for an attempt awaiting its outcome.
+    if outcome not in {"confirmed", "rejected", "unconfirmed"}:
+        raise ValueError("Invalid dispatch outcome")
+
+    if dispatch_attempt <= 0:
+        raise ValueError("Expected a positive dispatch attempt")
+
+    async with session_factory.begin() as session:
+        # 2. Lock job 42 before comparing the attempt number.
+        # Manual recovery may already have reserved attempt 2.
+        job = await get_article_job(session, job_id)
+        # 3. A delayed timeout from attempt 1 must never overwrite
+        # the result of a newer publication attempt.
+        if job.dispatch_attempts != dispatch_attempt:
+            pr(
+                {
+                    "status": "superseded_dispatch",
+                    "job_id": job_id,
+                    "dispatch_attempt": dispatch_attempt,
+                    "current_attempt": job.dispatch_attempts,
+                },
+                title,
+            )
+            return
+        # 4. An already recorded result remains immutable.
+        # Repeated confirmation of attempt 2 changes nothing.
+        if job.last_dispatch_outcome is not None:
+            return
+        # 5. Attempt 2 received confirmation from Redis.
+        # Preserve worker status, execution attempts and timestamps.
+        job.last_dispatch_outcome = outcome
+
+    pr(
+        {
+            "status": "dispatch_outcome_recorded",
+            "job_id": job_id,
+            "dispatch_attempt": dispatch_attempt,
+            "outcome": outcome,
+        },
+        title,
+    )
+
+
+async def reserve_article_recovery(
+    session_factory: SessionFactory,
+    *,
+    settings: Settings,
+    job_id: int,
+) -> int | None:
+    """Reserve a manual recovery attempt for an unstarted article job."""
+    title = "ArticleIngestion.reserve_article_recovery"
+    async with session_factory.begin() as session:
+        # 1. Lock the exact job requested by the operator.
+        # Job 42 may have changed since the initial HTTP eligibility check.
+        job = await lock_article_job(session, job_id)
+        if job is None:
+            return None
+
+        # 2. Read the current time after acquiring the lock.
+        # Another recovery request may have committed while we waited.
+        now = datetime.now(UTC)
+
+        # 3. Job 42 must still be waiting for its first execution.
+        # If a worker has claimed it, queued recovery is no longer allowed.
+        if (
+            job.status != IngestionJobStatus.QUEUED
+            or job.attempts != 0
+            or job.started_at is not None
+            or job.finished_at is not None
+        ):
+            return None
+
+        # 4. Cancellation requested at 10:01 prevents a recovery
+        # request arriving at 10:02 from reviving job 42.
+        if job.cancellation_requested_at is not None or job.cancelled_at is not None:
+            return None
+
+        # 5. With a 60-second grace period, job 42 created at
+        # 10:00 becomes eligible at exactly 10:01.
+        eligible_at = job.created_at + timedelta(
+            seconds=settings.ingestion_recovery_grace_seconds,
+        )
+
+        if now < eligible_at:
+            return None
+
+        # 6. A recovery accepted at 10:01 starts its own cooldown.
+        # With a 60-second interval, another is eligible at 10:02.
+        if job.last_recovery_at is not None:
+            next_recovery_at = job.last_recovery_at + timedelta(
+                seconds=settings.ingestion_recovery_cooldown_seconds,
+            )
+
+            if now < next_recovery_at:
+                return None
+        # 7. Job 42 originally had dispatch_attempts=1.
+        # Its first accepted recovery reserves publication attempt 2.
+        job.dispatch_attempts += 1
+        job.last_dispatch_at = now
+        job.last_dispatch_outcome = None
+
+        job.recovery_attempts += 1
+        job.last_recovery_at = now
+
+        dispatch_attempt = job.dispatch_attempts
+        recovery_attempt = job.recovery_attempts
+    # 8. The transaction committed and released the row lock.
+    # Redis publication can now proceed without holding the lock.
+    pr(
+        {
+            "status": "recovery_reserved",
+            "job_id": job_id,
+            "dispatch_attempt": dispatch_attempt,
+            "recovery_attempt": recovery_attempt,
+        },
+        title,
+    )
+
+    return dispatch_attempt
+
+
+async def request_article_cancellation(
+    session_factory: SessionFactory,
+    *,
+    job_id: int,
+) -> IngestionJobStatus | None:
+    """Request cancellation while preserving committed ingestion work."""
+
+    title = "ArticleIngestion.request_article_cancellation"
+    async with session_factory.begin() as session:
+        # 1. Lock the exact article job before changing its lifecycle.
+        # A concurrent recovery or worker claim must serialize here.
+        job = await lock_article_job(session, job_id)
+        if job is None:
+            return None
+        # 2. COMPLETED, FAILED and CANCELLED jobs retain their history.
+        # Only queued or running work can accept cancellation.
+        if job.status not in (
+            IngestionJobStatus.QUEUED,
+            IngestionJobStatus.RUNNING,
+        ):
+            return None
+
+        if job.finished_at is not None or job.cancelled_at is not None:
+            return None
+
+        now = datetime.now(UTC)
+
+        # 3. Preserve the first accepted cancellation timestamp.
+        # A repeated request at 10:02 must retain the original
+        # request recorded at 10:01.
+        if job.cancellation_requested_at is None:
+            job.cancellation_requested_at = now
+
+        # 4. Queued job 42 has no active worker operation to finish.
+        # Cancellation takes effect immediately in this transaction.
+        if job.status == IngestionJobStatus.QUEUED:
+            job.status = IngestionJobStatus.CANCELLED
+            job.cancelled_at = now
+            job.finished_at = now
+
+        # 5. Running job 43 retains RUNNING and its current phase.
+        # Its worker will observe cancellation at a safe checkpoint.
+        job_status = job.status
+
+    # 6. Report only committed cancellation state.
+    pr(
+        {
+            "status": (
+                "cancelled"
+                if job_status == IngestionJobStatus.CANCELLED
+                else "cancellation_requested"
+            ),
+            "job_id": job_id,
+            "job_status": job_status.value,
+        },
+        title,
+    )
+
+    return job_status
 
 
 async def finish_processing_phase(
@@ -123,7 +355,7 @@ async def finish_processing_phase(
     phase: IngestionPhase,
 ) -> None:
     """Advance one successfully drained local pass, including an empty pass."""
-    from src.ingestion.services.ingestion import _resolve_phases
+    from src.ingestion.services.ingestion import resolve_phases
 
     if phase == IngestionPhase.SYNCHRONIZE:
         raise ValueError("Synchronization requires inventory finalization")
@@ -135,7 +367,7 @@ async def finish_processing_phase(
             raise RuntimeError("Processing phase is not active")
 
         # 2. For job.mode=FULL, phase=PREPARE advances to CHUNK.
-        phases = _resolve_phases(job.mode)
+        phases = resolve_phases(job.mode)
         next_index = phases.index(phase) + 1
         if next_index < len(phases):
             job.phase = phases[next_index]
@@ -147,8 +379,12 @@ async def finish_processing_phase(
         current_phase = job.phase.value
 
     pr(
-        {"job_id": job_id, "finished_phase": phase.value, "phase": current_phase,
-         "status": status},
+        {
+            "job_id": job_id,
+            "finished_phase": phase.value,
+            "phase": current_phase,
+            "status": status,
+        },
         "ArticleIngestion.finish_processing_phase",
     )
 

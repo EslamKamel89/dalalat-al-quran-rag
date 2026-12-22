@@ -1,7 +1,7 @@
 from functools import lru_cache
 from typing import Literal, Self
 
-from pydantic import Field, SecretStr, model_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -69,6 +69,52 @@ class Settings(BaseSettings):
         gt=0,
         allow_inf_nan=False,
     )
+    admin_email: str = Field("", validation_alias="ADMIN_EMAIL")
+    admin_password_hash: SecretStr | None = Field(None, validation_alias="ADMIN_PASSWORD_HASH")
+    session_ttl_seconds: int = Field(86400, validation_alias="SESSION_TTL_SECONDS")
+
+    public_origin: str = ""
+    login_window_seconds: int = 60
+    login_max_attempts: int = 5
+
+    @field_validator(
+        "session_ttl_seconds", "login_window_seconds", "login_max_attempts", mode="before"
+    )
+    @classmethod
+    def parse_login_integer(cls, value: object) -> int:
+        # SESSION_TTL_SECONDS=bad disables login while public retrieval stays available.
+        try:
+            return int(str(value))
+        except ValueError:
+            return 0
+
+    authorization_secret: SecretStr | None = None
+
+    redis_connect_timeout_seconds: float = Field(
+        default=3.0,
+        gt=0,
+        allow_inf_nan=False,
+    )
+
+    redis_socket_timeout_seconds: float = Field(
+        default=5.0,
+        gt=0,
+        allow_inf_nan=False,
+    )
+
+    # One-time wait from created_at before an unstarted queued job can be
+    # recovered manually. Job 42 created at 10:00 is eligible from 10:01.
+    ingestion_recovery_grace_seconds: int = Field(default=60, gt=0)
+
+    # Each accepted manual recovery restarts this wait for the same job.
+    # If last_recovery_at is 10:01, the next request can be accepted at
+    # 10:02 even if publication failed. Rejected requests leave it unchanged.
+    ingestion_recovery_cooldown_seconds: int = Field(default=60, gt=0)
+
+    # Refresh progress while the dashboard is visible and the window has focus.
+    # After a 10:04 load, poll at 10:04:30. Job details stop polling once
+    # the job completes, fails or is cancelled.
+    ingestion_dashboard_poll_seconds: int = Field(default=30, gt=0)
 
     @model_validator(mode="after")
     def validate_chunking_settings(self) -> Self:

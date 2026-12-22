@@ -1,0 +1,32 @@
+{
+  "private": true,
+  "prettier": {
+    "overrides": [
+      {
+        "files": "src/**/templates/**/*.html",
+        "options": {
+          "plugins": [
+            "prettier-plugin-jinja-template"
+          ],
+          "parser": "jinja-template"
+        }
+      }
+    ]
+  },
+  "devDependencies": {
+    "@fontsource/tajawal": "5.3.1",
+    "@tailwindcss/cli": "4.1.13",
+    "alpinejs": "3.15.0",
+    "daisyui": "5.0.50",
+    "htmx.org": "2.0.8",
+    "prettier": "3.10.3",
+    "prettier-plugin-jinja-template": "2.2.0",
+    "tailwindcss": "4.1.13"
+  },
+  "scripts": {
+    "build": "npm run build:htmx && npm run build:dashboard && npm run build:css",
+    "build:css": "mkdir -p src/static/css && tailwindcss -i assets/css/app.css -o src/static/css/app.css --minify",
+    "build:htmx": "mkdir -p src/static/js && cp node_modules/htmx.org/dist/htmx.min.js src/static/js/htmx.min.js",
+    "build:dashboard": "mkdir -p src/static/js src/static/fonts && cp node_modules/alpinejs/dist/cdn.min.js src/static/js/alpine.min.js && cp node_modules/@fontsource/tajawal/files/tajawal-arabic-400-normal.woff2 node_modules/@fontsource/tajawal/files/tajawal-arabic-700-normal.woff2 src/static/fonts/ && cp node_modules/@fontsource/tajawal/LICENSE src/static/fonts/tajawal-LICENSE.txt"
+  }
+}

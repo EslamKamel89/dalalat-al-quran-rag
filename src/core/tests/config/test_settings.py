@@ -92,3 +92,19 @@ class SettingsTests(unittest.TestCase):
                         with self.assertRaises(ValidationError) as error:
                             Settings(_env_file=None)
                     self.assertNotIn(env["APP_OPENAI_API_KEY"], str(error.exception))
+
+    def test_ingestion_timing(self) -> None:
+        defaults = {
+            "ingestion_recovery_grace_seconds": 60,
+            "ingestion_recovery_cooldown_seconds": 60,
+            "ingestion_dashboard_poll_seconds": 30,
+        }
+        with patch.dict(os.environ, clear=True):
+            settings = Settings(_env_file=None)
+            for name, value in defaults.items():
+                self.assertEqual(getattr(settings, name), value)
+                key = f"APP_{name.upper()}"
+                with patch.dict(os.environ, {key: str(value + 1)}):
+                    self.assertEqual(getattr(Settings(_env_file=None), name), value + 1)
+                with patch.dict(os.environ, {key: "0"}), self.assertRaises(ValidationError):
+                    Settings(_env_file=None)

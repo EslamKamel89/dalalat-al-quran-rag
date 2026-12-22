@@ -16,7 +16,7 @@ from src.core.config.settings import Settings, get_settings
 from src.core.diagnostics.debug import pr
 from src.core.persistence.database import create_database_engine, create_session_factory
 from src.ingestion.models.jobs import IngestionMode, IngestionPhase
-from src.ingestion.services.ingestion import _resolve_phases
+from src.ingestion.services.ingestion import resolve_phases
 from src.retrieval.clients.embeddings import EmbeddingResult, embedding_phase
 from src.retrieval.repositories.embeddings import (
     EmbeddingConfiguration,

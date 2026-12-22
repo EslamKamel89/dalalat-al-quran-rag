@@ -8,9 +8,14 @@ ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / "docs/ingestion_map.html"
 # A group is a reading order. Only links extracted from calls imply actual wiring.
 GROUPS = [
-    ("00", "Coordinate", "Step 7 · Four phases", "The Step 9 trigger will call run_ingestion. It creates one durable job and dispatches the requested phases in order. All five modes return a job ID. Read its saved mode, phase, model pin and item failures separately. EMBED_ONLY inventory is inapplicable. The coordinator scopes a lazy provider adapter to EMBED. Compatible batches persist before job completion. Each complete generation publishes atomically.", [
-        ("Choose the route", "run_ingestion _resolve_phases is_phase_active"),
-        ("Create one running job", "start_ingestion_job require_idle_inventory lock_article_inventory"),
+    ("00", "Coordinate", "Step 7 · Four phases", "Before admission, require_management_access accepts the API header or a live Redis session with CSRF. The HTTP route commits a queued job before calling the dispatcher. Redis publication runs off the event loop. Acknowledged publication returns 202. Redis access rejection and uncertain publication return 503 with the saved ID and dispatch outcome. A competing request receives 409. The separate inline coordinator run_ingestion creates one durable job and dispatches the requested phases in order. All five modes return a job ID. Read its saved mode, phase, model pin and item failures separately. EMBED_ONLY inventory is inapplicable. The coordinator scopes a lazy provider adapter to EMBED. Compatible batches persist before job completion. Each complete generation publishes atomically.", [
+        ("Step 9 HTTP admission and Redis publication", "enqueue_article_ingestion _admit_and_publish _publish_article_job dispatch_article_ingestion record_dispatch_outcome"),
+        ("Shared ingestion broker · worker registration planned", "get_ingestion_broker"),
+        ("Choose the route", "run_ingestion resolve_phases is_phase_active"),
+        ("Admit one article job · queued or inline", "start_ingestion_job require_idle_inventory lock_article_inventory"),
+        ("Cancellation · persist request or stop queued work", "cancel_article_ingestion request_article_cancellation"),
+        ("Replace a failed article job", "replace_article_ingestion failed_article_mode"),
+        ("Manual recovery · reserve before republication", "recover_article_ingestion reserve_article_recovery lock_article_job"),
         ("Pin the model at CHUNK or independent EMBED", "pin_embedding_configuration resolve_embedding_configuration"),
         ("Advance or fail a job", "finish_processing_phase fail_ingestion_job"),
         ("Lock job and update outcomes", "get_article_job set_processing_item_failure"),
@@ -56,7 +61,7 @@ def symbols():
     result = {}
     wanted = {name for *_, groups in GROUPS for _, names in groups for name in names.split()}
     for path in sorted((ROOT / "src").glob("*/*/*.py")):
-        if path.parent.name not in {"clients", "repositories", "services"}:
+        if path.parent.name not in {"clients", "repositories", "routes", "services"}:
             continue
         tree = ast.parse(path.read_text(encoding="utf-8"))
         for parent in [tree] + [n for n in tree.body if isinstance(n, ast.ClassDef)]:

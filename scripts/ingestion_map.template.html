@@ -31,16 +31,24 @@ footer,#hint,#count{font-size:13px;color:#526765}footer{border-top:1px solid #cc
 </style>
 <main>
 <header id="top">
-<small>Dalalat Al-Quran &nbsp; / &nbsp; Step 7 · Article ingestion</small>
+<small>Dalalat Al-Quran &nbsp; / &nbsp; Step 9 · Article ingestion</small>
 <h1>From IOQS to indexed articles</h1>
+<p>Protected <a href="#enqueue_article_ingestion">article enqueue route</a> · An explicit mode is required. Confirmed publication returns 202. HTTP 503 includes the committed job ID and dispatch_outcome (rejected or unconfirmed). Overlap returns 409. Invalid requests with valid credentials receive 422.</p>
 <p>Start with <a href="#run_ingestion">run_ingestion()</a> for coordinated ingestion. Follow <a href="#run_article_scan">run_article_scan()</a> for the working standalone sync.</p>
-<small>Step 7 &nbsp; Four phases · Five modes · Historical reports</small>
+<small>Step 9 &nbsp; Four phases · Five modes · Historical reports</small>
 </header>
 <section style="padding:14px 3%">
 <p>Database setup before chunking or embedding: run <code>python -m src.core.seeders.system</code> after Alembic upgrades to head. Ingestion reads the registry without seeding it.</p>
+<p>Management routes use the <code>require_management_access</code> dependency. Login creates Redis sessions. A valid API header bypasses Redis session lookup. Cookie actions require a live session and CSRF token. Logout revokes the current session.</p>
+<p>The cookie-only <code>GET /diagnostics/ingestion/jobs</code> page renders a placeholder. Manually refreshed job history, HTMX polling for active job details and management actions are planned. Progress will use committed PostgreSQL records only, with no new columns or tables.</p>
+<p>Admission uses <a href="#require_idle_inventory">require_idle_inventory()</a> to reject queued or running article jobs under the inventory lock. <code>queue_only=True</code> reserves publication attempt 1 with zero worker starts. Inline execution starts attempt one immediately. HTTP admission uses <a href="#_admit_and_publish">_admit_and_publish()</a> to call <a href="#_publish_article_job">_publish_article_job()</a> after commit. It publishes once through <a href="#dispatch_article_ingestion">dispatch_article_ingestion(job_id)</a>. The <a href="#get_ingestion_broker">broker factory</a> targets redis:6379 inside Compose. The publisher sends only the job ID to <code>ingest_article</code> on the shared <code>ingestion</code> queue. Steps 9.3–9.4 will connect the article actor to a shared coordinator after atomic claim. The coordinator will reuse the existing article phase functions. Tag and verse explanation handlers are future work. The first job-level error will end the job without an automatic retry.</p>
+<p>The <a href="#replace_article_ingestion">replacement route</a> reads the saved mode through <a href="#failed_article_mode">failed_article_mode()</a>. Only a failed article job qualifies. Normal admission creates a new job and leaves the old history untouched.</p>
+<p>The protected <a href="#recover_article_ingestion">recovery route</a> calls <a href="#reserve_article_recovery">reserve_article_recovery()</a> under a job lock. It checks grace, cancellation and cooldown for the requested unstarted job. After commit, <a href="#_publish_article_job">_publish_article_job()</a> republishes the same ID. Failed publication consumes the cooldown. The planned worker claims each job once. Abandoned running jobs require manual repair after confirmed termination, then separate replacement if failed.</p>
+<p>The <a href="#cancel_article_ingestion">cancellation route</a> calls <a href="#request_article_cancellation">request_article_cancellation()</a> under the same article job lock. Queued work ends immediately. Running work retains its first request time and current phase. Worker safe-point handling is planned.</p>
+<p>Revision <code>ed15d937a583</code> adds dispatch, recovery and cancellation fields and the cancelled status. The shared publisher preserves the HTTP outcome if recording fails. It calls <a href="#record_dispatch_outcome">record_dispatch_outcome()</a> after publication. Only the current attempt can fill an unset outcome.</p>
 <small>Implemented calls and execution paths</small>
 <div style="font:14px/2 monospace;overflow-wrap:anywhere">
-<a href="#run_ingestion">run_ingestion()</a> → <a href="#_resolve_phases">_resolve_phases()</a> → <a href="#start_ingestion_job">start_ingestion_job()</a><br>
+<a href="#run_ingestion">run_ingestion()</a> → <a href="#resolve_phases">resolve_phases()</a> → <a href="#start_ingestion_job">start_ingestion_job()</a><br>
 　├─ Synchronized routes → <a href="#synchronize_articles">synchronize_articles()</a> → close IOQS client<br>
 　├─ First CHUNK or EMBED → <a href="#pin_embedding_configuration">pin_embedding_configuration()</a> → reuse pinned model<br>
 　├─ EMBED_ONLY → <a href="#report_incompatible_builds">report_incompatible_builds()</a> → local history<br>

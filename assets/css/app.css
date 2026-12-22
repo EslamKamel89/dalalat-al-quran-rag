@@ -1,0 +1,20 @@
+@import "tailwindcss" source(none);
+@source "../../src/**/*.html";
+@plugin "daisyui" {
+  themes: emerald --default;
+}
+
+@font-face {
+  font-family: Tajawal;
+  font-display: swap;
+  src: url("../fonts/tajawal-arabic-400-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: Tajawal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("../fonts/tajawal-arabic-700-normal.woff2") format("woff2");
+}
+@theme {
+  --font-dashboard: Tajawal, sans-serif;
+}

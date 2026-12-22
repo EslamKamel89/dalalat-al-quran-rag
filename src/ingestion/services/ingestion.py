@@ -24,7 +24,7 @@ from src.retrieval.clients.embeddings import embedding_phase
 SessionFactory = async_sessionmaker[AsyncSession]
 
 
-def _resolve_phases(
+def resolve_phases(
     mode: IngestionMode,
 ) -> tuple[IngestionPhase, ...]:
     """Return the ordered processing phases for an ingestion mode."""
@@ -79,7 +79,7 @@ async def run_ingestion(
 
     # Example: mode = CHUNK_ONLY selects SYNCHRONIZE, PREPARE
     # and CHUNK. No embedding client is needed for this run.
-    phases: tuple[IngestionPhase, ...] = _resolve_phases(mode)
+    phases: tuple[IngestionPhase, ...] = resolve_phases(mode)
     pr(
         {
             "status": "started",

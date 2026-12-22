@@ -1,5 +1,15 @@
 {
     "cSpell.words": [
         "IOQS"
-    ]
+    ],
+    "files.associations": {
+        "**/src/**/templates/**/*.html": "jinja-html"
+    },
+    "prettier.documentSelectors": [
+        "**/src/**/templates/**/*.html"
+    ],
+    "[jinja-html]": {
+        "editor.defaultFormatter": "esbenp.prettier-vscode",
+        "editor.formatOnSave": true
+    }
 }

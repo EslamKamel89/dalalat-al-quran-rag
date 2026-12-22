@@ -41,15 +41,522 @@
       }
     ]
   },
-  "src/core/templates/base.html": {
+  "src/auth/commands/hash_password.py": {
+    "summary": "Prompts privately for the administrator password and prints a quoted Argon2id hash assignment.",
+    "namespace": "src.auth.commands.hash_password",
+    "functions": [
+      {
+        "name": "main",
+        "parameters": [],
+        "returns": "None"
+      }
+    ]
+  },
+  "src/auth/dependencies/access.py": {
+    "summary": "Checks the management header or a Redis session with CSRF. Dashboard access requires a session.",
+    "namespace": "src.auth.dependencies.access",
+    "classes": [
+      {
+        "name": "AuthenticationMethod",
+        "bases": [
+          "StrEnum"
+        ]
+      }
+    ],
+    "functions": [
+      {
+        "name": "require_session",
+        "async": true,
+        "parameters": [
+          {
+            "name": "request",
+            "kind": "positional_or_keyword",
+            "type": "Request"
+          },
+          {
+            "name": "response",
+            "kind": "positional_or_keyword",
+            "type": "Response"
+          },
+          {
+            "name": "settings",
+            "kind": "positional_or_keyword",
+            "type": "SettingsDep"
+          },
+          {
+            "name": "backend",
+            "kind": "positional_or_keyword",
+            "type": "LoginBackendDep"
+          }
+        ],
+        "returns": "LoginBackend"
+      },
+      {
+        "name": "require_management_access",
+        "async": true,
+        "parameters": [
+          {
+            "name": "request",
+            "kind": "positional_or_keyword",
+            "type": "Request"
+          },
+          {
+            "name": "response",
+            "kind": "positional_or_keyword",
+            "type": "Response"
+          },
+          {
+            "name": "settings",
+            "kind": "positional_or_keyword",
+            "type": "SettingsDep"
+          },
+          {
+            "name": "backend",
+            "kind": "positional_or_keyword",
+            "type": "LoginBackendDep"
+          }
+        ],
+        "returns": "AuthenticationMethod"
+      },
+      {
+        "name": "require_dashboard_access",
+        "async": true,
+        "parameters": [
+          {
+            "name": "request",
+            "kind": "positional_or_keyword",
+            "type": "Request"
+          },
+          {
+            "name": "response",
+            "kind": "positional_or_keyword",
+            "type": "Response"
+          },
+          {
+            "name": "settings",
+            "kind": "positional_or_keyword",
+            "type": "SettingsDep"
+          },
+          {
+            "name": "backend",
+            "kind": "positional_or_keyword",
+            "type": "LoginBackendDep"
+          }
+        ],
+        "returns": "None"
+      }
+    ]
+  },
+  "src/auth/dependencies/sessions.py": {
+    "summary": "Validates login configuration and injects the lifespan backend through LoginBackendDep.",
+    "namespace": "src.auth.dependencies.sessions",
+    "functions": [
+      {
+        "name": "get_login_backend",
+        "parameters": [
+          {
+            "name": "request",
+            "kind": "positional_or_keyword",
+            "type": "Request"
+          },
+          {
+            "name": "settings",
+            "kind": "positional_or_keyword",
+            "type": "SettingsDep"
+          }
+        ],
+        "returns": "LoginBackend | None"
+      }
+    ]
+  },
+  "src/auth/routes/login.py": {
+    "summary": "Handles login, session and CSRF cookies, and logout with Redis revocation.",
+    "namespace": "src.auth.routes.login",
+    "functions": [
+      {
+        "name": "return_page",
+        "parameters": [
+          {
+            "name": "value",
+            "kind": "positional_or_keyword",
+            "type": "object"
+          }
+        ],
+        "returns": "str"
+      },
+      {
+        "name": "render_login",
+        "parameters": [
+          {
+            "name": "request",
+            "kind": "positional_or_keyword",
+            "type": "Request"
+          },
+          {
+            "name": "settings",
+            "kind": "positional_or_keyword",
+            "type": "Settings"
+          },
+          {
+            "name": "destination",
+            "kind": "positional_or_keyword",
+            "type": "str"
+          },
+          {
+            "name": "code",
+            "kind": "positional_or_keyword",
+            "type": "int",
+            "default": "200"
+          },
+          {
+            "name": "error",
+            "kind": "positional_or_keyword",
+            "type": "str",
+            "default": "''"
+          }
+        ],
+        "returns": "Response"
+      },
+      {
+        "name": "login_page",
+        "async": true,
+        "decorators": [
+          "router.get('/login', response_class=HTMLResponse)"
+        ],
+        "parameters": [
+          {
+            "name": "request",
+            "kind": "positional_or_keyword",
+            "type": "Request"
+          },
+          {
+            "name": "settings",
+            "kind": "positional_or_keyword",
+            "type": "SettingsDep"
+          },
+          {
+            "name": "backend",
+            "kind": "positional_or_keyword",
+            "type": "LoginBackendDep"
+          }
+        ],
+        "returns": "Response"
+      },
+      {
+        "name": "login",
+        "async": true,
+        "decorators": [
+          "router.post('/login', response_class=HTMLResponse)"
+        ],
+        "parameters": [
+          {
+            "name": "request",
+            "kind": "positional_or_keyword",
+            "type": "Request"
+          },
+          {
+            "name": "settings",
+            "kind": "positional_or_keyword",
+            "type": "SettingsDep"
+          },
+          {
+            "name": "backend",
+            "kind": "positional_or_keyword",
+            "type": "LoginBackendDep"
+          }
+        ],
+        "returns": "Response"
+      },
+      {
+        "name": "logout",
+        "async": true,
+        "decorators": [
+          "router.post('/logout', status_code=204)"
+        ],
+        "parameters": [
+          {
+            "name": "request",
+            "kind": "positional_or_keyword",
+            "type": "Request"
+          },
+          {
+            "name": "settings",
+            "kind": "positional_or_keyword",
+            "type": "SettingsDep"
+          },
+          {
+            "name": "backend",
+            "kind": "positional_or_keyword",
+            "type": "SessionBackendDep"
+          }
+        ],
+        "returns": "Response"
+      }
+    ]
+  },
+  "src/auth/services/sessions.py": {
+    "summary": "Limits login attempts and creates, checks and revokes fixed-lifetime Redis sessions.",
+    "classes": [
+      {
+        "name": "LoginBackend",
+        "bases": []
+      }
+    ],
+    "functions": [
+      {
+        "name": "login_store",
+        "parameters": [
+          {
+            "name": "settings",
+            "kind": "positional_or_keyword",
+            "type": "Settings"
+          }
+        ],
+        "returns": "Redis"
+      },
+      {
+        "name": "csrf_token",
+        "parameters": [
+          {
+            "name": "session_id",
+            "kind": "positional_or_keyword",
+            "type": "str"
+          }
+        ],
+        "returns": "str"
+      }
+    ],
+    "namespace": "src.auth.services.sessions"
+  },
+  "src/auth/tests/test_access.py": {
+    "summary": "Checks public routes and independent header and cookie access to ingestion actions in both environments.",
+    "namespace": "src.auth.tests.test_access",
+    "functions": [
+      {
+        "name": "client",
+        "parameters": [
+          {
+            "name": "request",
+            "kind": "positional_or_keyword"
+          }
+        ],
+        "decorators": [
+          "pytest.fixture(params=['development', 'production'])"
+        ]
+      },
+      {
+        "name": "test_public_routes",
+        "parameters": [
+          {
+            "name": "client",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_management_access",
+        "parameters": [
+          {
+            "name": "client",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "method",
+            "kind": "positional_or_keyword"
+          }
+        ],
+        "decorators": [
+          "pytest.mark.parametrize('method', ['header', 'session'])"
+        ]
+      }
+    ]
+  },
+  "src/auth/tests/test_redis_login.py": {
+    "summary": "Checks throttling, expiry, logout, replay rejection and outages against disposable Redis.",
+    "functions": [
+      {
+        "name": "test_redis_login",
+        "parameters": [
+          {
+            "name": "tmp_path",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "monkeypatch",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      }
+    ],
+    "namespace": "src.auth.tests.test_redis_login"
+  },
+  "src/auth/tests/test_login.py": {
+    "summary": "Exercises login, management and dashboard access, CSRF and logout with a test backend.",
+    "namespace": "src.auth.tests.test_login",
+    "functions": [
+      {
+        "name": "browser",
+        "decorators": [
+          "pytest.fixture"
+        ],
+        "parameters": []
+      },
+      {
+        "name": "test_public_styles_and_fonts",
+        "parameters": [
+          {
+            "name": "browser",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "credentials",
+        "parameters": [
+          {
+            "name": "client",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_session",
+        "decorators": [
+          "pytest.mark.parametrize('target', [JOBS + '/42', '//outside.invalid', '/login', '/ingestion/articles'])"
+        ],
+        "parameters": [
+          {
+            "name": "browser",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "target",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_denials",
+        "parameters": [
+          {
+            "name": "browser",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_unavailable_store",
+        "parameters": [
+          {
+            "name": "browser",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_ingestion_guard",
+        "parameters": [
+          {
+            "name": "browser",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_session_actions",
+        "parameters": [
+          {
+            "name": "browser",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_dashboard_cookie_only",
+        "parameters": [
+          {
+            "name": "browser",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      }
+    ]
+  },
+  "src/auth/templates/layouts/layout.html": {
+    "summary": "Shared authentication card and project identity inside the core shell."
+  },
+  "src/auth/templates/screens/login.html": {
+    "summary": "Arabic login form with conditional errors and CSRF protection."
+  },
+  "src/ingestion/routes/dashboard.py": {
+    "summary": "Renders the protected article jobs placeholder without job queries.",
+    "namespace": "src.ingestion.routes.dashboard",
+    "functions": [
+      {
+        "name": "jobs_page",
+        "decorators": [
+          "router.get('/jobs', response_class=HTMLResponse)"
+        ],
+        "parameters": [
+          {
+            "name": "request",
+            "kind": "positional_or_keyword",
+            "type": "Request"
+          }
+        ],
+        "returns": "HTMLResponse"
+      }
+    ]
+  },
+  "src/ingestion/templates/screens/jobs.html": {
+    "summary": "Arabic jobs placeholder within the shared dashboard layout."
+  },
+  "src/dashboard/templates/layouts/layout.html": {
+    "summary": "Shared RTL dashboard with collapsible Alpine sidebar, mobile drawer, HTMX logout and footer."
+  },
+  "src/core/templates/layouts/base.html": {
     "summary": "Shared RTL document shell, accessibility landmarks and frontend assets."
   },
-  "src/core/templates/page.html": {
+  "src/core/templates/layouts/page.html": {
     "summary": "Shared responsive page layout with heading, actions, notices and content."
   },
   "src/core/__init__.py": {
     "summary": "Marks the package for shared application utilities.",
     "namespace": "src.core"
+  },
+  "src/core/config/dependencies.py": {
+    "summary": "Provides the typed FastAPI dependency for application settings.",
+    "namespace": "src.core.config.dependencies",
+    "functions": [
+      {
+        "name": "get_request_settings",
+        "parameters": [
+          {
+            "name": "request",
+            "kind": "positional_or_keyword",
+            "type": "Request"
+          }
+        ],
+        "returns": "Settings"
+      }
+    ]
+  },
+  "src/core/persistence/dependencies.py": {
+    "summary": "Provides the typed FastAPI dependency for the session factory.",
+    "namespace": "src.core.persistence.dependencies",
+    "functions": [
+      {
+        "name": "get_session_factory",
+        "parameters": [
+          {
+            "name": "request",
+            "kind": "positional_or_keyword",
+            "type": "Request"
+          }
+        ],
+        "returns": "SessionFactory"
+      }
+    ]
   },
   "src/core/config/settings.py": {
     "summary": "Loads shared runtime settings from the environment and local dotenv file.",
@@ -57,13 +564,17 @@
     "classes": [
       {
         "name": "Settings",
-        "bases": ["BaseSettings"]
+        "bases": [
+          "BaseSettings"
+        ]
       }
     ],
     "functions": [
       {
         "name": "get_settings",
-        "decorators": ["lru_cache(maxsize=1)"],
+        "decorators": [
+          "lru_cache(maxsize=1)"
+        ],
         "parameters": [],
         "returns": "Settings"
       }
@@ -98,28 +609,36 @@
     "classes": [
       {
         "name": "EmbeddingModel",
-        "bases": ["SQLModel"]
+        "bases": [
+          "SQLModel"
+        ]
       },
       {
         "name": "ChunkEmbedding",
-        "bases": ["SQLModel"]
+        "bases": [
+          "SQLModel"
+        ]
       }
     ]
   },
   "src/main.py": {
-    "summary": "Builds the FastAPI app, supplies settings during its lifespan, and registers the health endpoint.",
+    "summary": "Builds the FastAPI app, manages settings, PostgreSQL and the Redis login backend during its lifespan, serves src/static/ at /static and registers public login, the cookie-only jobs dashboard, protected ingestion routes and the health endpoint.",
     "namespace": "src.main",
     "classes": [
       {
         "name": "AppState",
-        "bases": ["TypedDict"]
+        "bases": [
+          "TypedDict"
+        ]
       }
     ],
     "functions": [
       {
         "name": "lifespan",
         "async": true,
-        "decorators": ["asynccontextmanager"],
+        "decorators": [
+          "asynccontextmanager"
+        ],
         "parameters": [
           {
             "name": "app",
@@ -160,7 +679,7 @@
     ]
   },
   "src/core/tests/runtime/test_app.py": {
-    "summary": "Tests FastAPI import, lifespan, health, and OpenAPI settings.",
+    "summary": "Tests FastAPI import, lifespan, health, unavailable login, authorization, and OpenAPI settings.",
     "namespace": "src.core.tests.runtime.test_app",
     "classes": [
       {
@@ -172,7 +691,7 @@
     ]
   },
   "src/core/tests/runtime/test_compose.py": {
-    "summary": "Checks both Compose configurations and starts a disposable runtime stack.",
+    "summary": "Checks both Compose configurations, API health and a disposable Redis broker message round trip.",
     "namespace": "src.core.tests.runtime.test_compose",
     "classes": [
       {
@@ -876,8 +1395,192 @@
       }
     ]
   },
+  "src/ingestion/schemas/articles.py": {
+    "summary": "Defines the article ingestion request and responses for admission and cancellation.",
+    "namespace": "src.ingestion.schemas.articles",
+    "classes": [
+      {
+        "name": "ArticleIngestionRequest",
+        "bases": [
+          "BaseModel"
+        ]
+      },
+      {
+        "name": "ArticleIngestionAccepted",
+        "bases": [
+          "BaseModel"
+        ]
+      },
+      {
+        "name": "ArticleCancellationAccepted",
+        "bases": [
+          "BaseModel"
+        ]
+      }
+    ]
+  },
+  "src/ingestion/routes/articles.py": {
+    "summary": "Admits new and replacement article jobs, reports publication outcomes, republishes eligible queued jobs and handles cancellation requests.",
+    "namespace": "src.ingestion.routes.articles",
+    "functions": [
+      {
+        "name": "replace_article_ingestion",
+        "async": true,
+        "decorators": [
+          "router.post('/jobs/{job_id}/replace', status_code=status.HTTP_202_ACCEPTED, responses={401: {'description': 'Authentication required'}, 403: {'description': 'Session CSRF check failed'}, 409: {'description': 'Job cannot be replaced or ingestion already active'}, 503: {'description': 'Authentication or replacement dispatch unavailable'}})"
+        ],
+        "parameters": [
+          {
+            "name": "request",
+            "kind": "positional_or_keyword",
+            "type": "Request"
+          },
+          {
+            "name": "job_id",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          },
+          {
+            "name": "settings",
+            "kind": "positional_or_keyword",
+            "type": "SettingsDep"
+          },
+          {
+            "name": "session_factory",
+            "kind": "positional_or_keyword",
+            "type": "SessionFactoryDep"
+          }
+        ],
+        "returns": "ArticleIngestionAccepted"
+      },
+      {
+        "name": "_admit_and_publish",
+        "async": true,
+        "parameters": [
+          {
+            "name": "mode",
+            "kind": "positional_or_keyword",
+            "type": "IngestionMode"
+          },
+          {
+            "name": "settings",
+            "kind": "positional_or_keyword",
+            "type": "SettingsDep"
+          },
+          {
+            "name": "session_factory",
+            "kind": "positional_or_keyword",
+            "type": "SessionFactoryDep"
+          }
+        ],
+        "returns": "ArticleIngestionAccepted"
+      },
+      {
+        "name": "enqueue_article_ingestion",
+        "async": true,
+        "decorators": [
+          "router.post('', status_code=status.HTTP_202_ACCEPTED, responses={401: {'description': 'Authentication required'}, 403: {'description': 'Session CSRF check failed'}, 409: {'description': 'Article ingestion already active'}, 503: {'description': 'Authentication or ingestion dispatch unavailable'}})"
+        ],
+        "parameters": [
+          {
+            "name": "payload",
+            "kind": "positional_or_keyword",
+            "type": "ArticleIngestionRequest"
+          },
+          {
+            "name": "settings",
+            "kind": "positional_or_keyword",
+            "type": "SettingsDep"
+          },
+          {
+            "name": "session_factory",
+            "kind": "positional_or_keyword",
+            "type": "SessionFactoryDep"
+          }
+        ],
+        "returns": "ArticleIngestionAccepted"
+      },
+      {
+        "name": "recover_article_ingestion",
+        "async": true,
+        "decorators": [
+          "router.post('/jobs/{job_id}/recover', status_code=status.HTTP_202_ACCEPTED, responses={401: {'description': 'Authentication required'}, 403: {'description': 'Session CSRF check failed'}, 409: {'description': 'Job is not eligible for recovery'}, 503: {'description': 'Authentication or recovery dispatch unavailable'}})"
+        ],
+        "parameters": [
+          {
+            "name": "request",
+            "kind": "positional_or_keyword",
+            "type": "Request"
+          },
+          {
+            "name": "job_id",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          },
+          {
+            "name": "settings",
+            "kind": "positional_or_keyword",
+            "type": "SettingsDep"
+          },
+          {
+            "name": "session_factory",
+            "kind": "positional_or_keyword",
+            "type": "SessionFactoryDep"
+          }
+        ],
+        "returns": "ArticleIngestionAccepted"
+      },
+      {
+        "name": "_publish_article_job",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session_factory",
+            "kind": "positional_or_keyword",
+            "type": "SessionFactory"
+          },
+          {
+            "name": "job_id",
+            "kind": "keyword_only",
+            "type": "int"
+          },
+          {
+            "name": "dispatch_attempt",
+            "kind": "keyword_only",
+            "type": "int"
+          }
+        ],
+        "returns": "ArticleIngestionAccepted"
+      },
+      {
+        "name": "cancel_article_ingestion",
+        "async": true,
+        "decorators": [
+          "router.post('/jobs/{job_id}/cancel', status_code=status.HTTP_202_ACCEPTED, responses={401: {'description': 'Authentication required'}, 403: {'description': 'Session CSRF check failed'}, 409: {'description': 'Job is not eligible for cancellation'}, 503: {'description': 'Authentication unavailable'}})"
+        ],
+        "parameters": [
+          {
+            "name": "request",
+            "kind": "positional_or_keyword",
+            "type": "Request"
+          },
+          {
+            "name": "job_id",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          },
+          {
+            "name": "session_factory",
+            "kind": "positional_or_keyword",
+            "type": "SessionFactoryDep"
+          }
+        ],
+        "returns": "ArticleCancellationAccepted"
+      }
+    ]
+  },
   "src/ingestion/models/jobs.py": {
-    "summary": "Defines durable ingestion jobs with an optional model reference and historical outcomes keyed by job, resource type and upstream ID.",
+    "summary": "Defines jobs with model, dispatch, recovery and cancellation metadata and historical items keyed by job, resource type and upstream ID.",
     "namespace": "src.ingestion.models.jobs",
     "classes": [
       {
@@ -913,8 +1616,16 @@
     ]
   },
   "src/ingestion/repositories/jobs.py": {
-    "summary": "Coordinates inventory publication, article report reads and failure tracking.",
+    "summary": "Locks article admission, rejects queued or running article jobs and manages report reads and failures.",
     "namespace": "src.ingestion.repositories.jobs",
+    "classes": [
+      {
+        "name": "ArticleIngestionBusyError",
+        "bases": [
+          "RuntimeError"
+        ]
+      }
+    ],
     "functions": [
       {
         "name": "lock_article_inventory",
@@ -939,6 +1650,23 @@
           }
         ],
         "returns": "None"
+      },
+      {
+        "name": "lock_article_job",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session",
+            "kind": "positional_or_keyword",
+            "type": "AsyncSession"
+          },
+          {
+            "name": "job_id",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          }
+        ],
+        "returns": "IngestionJob | None"
       },
       {
         "name": "get_article_job",
@@ -1719,9 +2447,29 @@
     ]
   },
   "src/ingestion/tests/storage/test_jobs.py": {
-    "summary": "Checks job transitions, atomic checkpoints, replay, failure tracking, resource isolation, empty inventory rejection and automatic deletion.",
+    "summary": "Checks replacement history, cancellation requests, job transitions, atomic checkpoints, replay, failure tracking, resource isolation, empty inventory rejection and automatic deletion.",
     "namespace": "src.ingestion.tests.storage.test_jobs",
     "functions": [
+      {
+        "name": "test_replacement_endpoint",
+        "decorators": [
+          "pytest.mark.parametrize('mode', list(IngestionMode))"
+        ],
+        "parameters": [
+          {
+            "name": "database",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "postgres_settings",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "mode",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
       {
         "name": "test_local_embedding_failure_and_retry",
         "parameters": [
@@ -1744,7 +2492,8 @@
       {
         "name": "test_job_start_by_mode",
         "decorators": [
-          "pytest.mark.parametrize('mode', list(IngestionMode))"
+          "pytest.mark.parametrize('mode', list(IngestionMode))",
+          "pytest.mark.parametrize('queue_only', [False, True])"
         ],
         "parameters": [
           {
@@ -1753,6 +2502,26 @@
           },
           {
             "name": "mode",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "queue_only",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_queued_job_admission",
+        "decorators": [
+          "pytest.mark.parametrize('source', list(SourceType))"
+        ],
+        "parameters": [
+          {
+            "name": "database",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "source",
             "kind": "positional_or_keyword"
           }
         ]
@@ -1908,13 +2677,226 @@
             "kind": "positional_or_keyword"
           }
         ]
+      },
+      {
+        "name": "test_article_route_dispatch",
+        "decorators": [
+          "pytest.mark.parametrize('confirmed', [True, False])"
+        ],
+        "parameters": [
+          {
+            "name": "database",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "postgres_settings",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "confirmed",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_recovery_endpoint",
+        "decorators": [
+          "pytest.mark.parametrize('outcome', ['confirmed', 'rejected', 'unconfirmed'])"
+        ],
+        "parameters": [
+          {
+            "name": "database",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "postgres_settings",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "outcome",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_recovery_reservation_boundaries",
+        "parameters": [
+          {
+            "name": "database",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "postgres_settings",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_ineligible_recovery_reservation",
+        "decorators": [
+          "pytest.mark.parametrize('reason', ['missing', 'foreign', 'running', 'failed', 'completed', 'cancelled', 'attempts', 'started_at', 'finished_at', 'cancellation_requested_at', 'cancelled_at'])"
+        ],
+        "parameters": [
+          {
+            "name": "database",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "postgres_settings",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "reason",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_dispatch_result_ordering",
+        "decorators": [
+          "pytest.mark.parametrize('outcome', ['confirmed', 'rejected', 'unconfirmed'])"
+        ],
+        "parameters": [
+          {
+            "name": "database",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "outcome",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_cancellation_endpoint",
+        "decorators": [
+          "pytest.mark.parametrize('state', ['queued', 'running', 'completed', 'failed', 'foreign'])"
+        ],
+        "parameters": [
+          {
+            "name": "database",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "postgres_settings",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "state",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      }
+    ]
+  },
+  "src/ingestion/tests/test_dispatch.py": {
+    "summary": "Checks article message routing, broker errors, recovery guards and post-publication commit failures.",
+    "namespace": "src.ingestion.tests.test_dispatch",
+    "functions": [
+      {
+        "name": "test_dispatch_failure_response",
+        "decorators": [
+          "pytest.mark.parametrize('error, outcome', [(AuthenticationError, 'rejected'), (AuthorizationError, 'rejected'), (NoPermissionError, 'rejected'), (TimeoutError, 'unconfirmed'), (RedisError, 'unconfirmed'), (BrokerError, 'unconfirmed')])"
+        ],
+        "parameters": [
+          {
+            "name": "error",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "outcome",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_recovery_request_guards",
+        "parameters": []
+      },
+      {
+        "name": "test_dispatch_commit_failure",
+        "decorators": [
+          "pytest.mark.parametrize('outcome', ['confirmed', 'rejected', 'unconfirmed'])",
+          "pytest.mark.parametrize('failure', ['database', 'network'])"
+        ],
+        "parameters": [
+          {
+            "name": "outcome",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "failure",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_article_message_contract",
+        "parameters": []
+      }
+    ]
+  },
+  "src/ingestion/services/dispatch.py": {
+    "summary": "Publishes committed article job IDs to ingest_article on the shared ingestion queue off the event loop and translates broker errors.",
+    "namespace": "src.ingestion.services.dispatch",
+    "classes": [
+      {
+        "name": "ArticleDispatchError",
+        "bases": [
+          "RuntimeError"
+        ]
+      },
+      {
+        "name": "ArticleDispatchRejectedError",
+        "bases": [
+          "ArticleDispatchError"
+        ]
+      }
+    ],
+    "functions": [
+      {
+        "name": "get_ingestion_broker",
+        "decorators": [
+          "lru_cache(maxsize=1)"
+        ],
+        "parameters": [],
+        "returns": "RedisBroker"
+      },
+      {
+        "name": "dispatch_article_ingestion",
+        "async": true,
+        "parameters": [
+          {
+            "name": "job_id",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          }
+        ],
+        "returns": "None"
       }
     ]
   },
   "src/ingestion/services/jobs.py": {
-    "summary": "Locks jobs and transitions, pins registry IDs and records incompatible local builds.",
+    "summary": "Reads failed article modes, admits queued or inline article jobs, records current publication results, handles cancellation under lock, pins registry IDs and records incompatible local builds.",
     "namespace": "src.ingestion.services.jobs",
     "functions": [
+      {
+        "name": "failed_article_mode",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session_factory",
+            "kind": "positional_or_keyword",
+            "type": "SessionFactory"
+          },
+          {
+            "name": "job_id",
+            "kind": "keyword_only",
+            "type": "int"
+          }
+        ],
+        "returns": "IngestionMode | None"
+      },
       {
         "name": "is_phase_active",
         "parameters": [
@@ -1954,9 +2936,64 @@
             "name": "page_size",
             "kind": "keyword_only",
             "type": "int"
+          },
+          {
+            "name": "queue_only",
+            "kind": "keyword_only",
+            "type": "bool",
+            "default": "False"
           }
         ],
         "returns": "int"
+      },
+      {
+        "name": "record_dispatch_outcome",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session_factory",
+            "kind": "positional_or_keyword",
+            "type": "SessionFactory"
+          },
+          {
+            "name": "job_id",
+            "kind": "keyword_only",
+            "type": "int"
+          },
+          {
+            "name": "dispatch_attempt",
+            "kind": "keyword_only",
+            "type": "int"
+          },
+          {
+            "name": "outcome",
+            "kind": "keyword_only",
+            "type": "str"
+          }
+        ],
+        "returns": "None"
+      },
+      {
+        "name": "reserve_article_recovery",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session_factory",
+            "kind": "positional_or_keyword",
+            "type": "SessionFactory"
+          },
+          {
+            "name": "settings",
+            "kind": "keyword_only",
+            "type": "Settings"
+          },
+          {
+            "name": "job_id",
+            "kind": "keyword_only",
+            "type": "int"
+          }
+        ],
+        "returns": "int | None"
       },
       {
         "name": "finish_processing_phase",
@@ -2055,6 +3092,23 @@
           }
         ],
         "returns": "None"
+      },
+      {
+        "name": "request_article_cancellation",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session_factory",
+            "kind": "positional_or_keyword",
+            "type": "SessionFactory"
+          },
+          {
+            "name": "job_id",
+            "kind": "keyword_only",
+            "type": "int"
+          }
+        ],
+        "returns": "IngestionJobStatus | None"
       }
     ]
   },
@@ -2063,7 +3117,7 @@
     "namespace": "src.ingestion.services.ingestion",
     "functions": [
       {
-        "name": "_resolve_phases",
+        "name": "resolve_phases",
         "parameters": [
           {
             "name": "mode",
@@ -3515,6 +4569,74 @@
             "kind": "positional_or_keyword"
           }
         ]
+      }
+    ]
+  },
+  "src/auth/tests/test_credentials.py": {
+    "summary": "Tests private password entry, Argon2id configuration and session-bound management access.",
+    "namespace": "src.auth.tests.test_credentials",
+    "functions": [
+      {
+        "name": "test_hash_assignment",
+        "parameters": [
+          {
+            "name": "capsys",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_aborted_password",
+        "decorators": [
+          "pytest.mark.parametrize('answers, message', [([''], 'cannot be empty'), (['private', 'different'], 'do not match'), ([EOFError()], 'Cancelled'), (['private', KeyboardInterrupt()], 'Cancelled')])"
+        ],
+        "parameters": [
+          {
+            "name": "answers",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "message",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "capsys",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_no_visible_input_fallback",
+        "parameters": [
+          {
+            "name": "capsys",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_disabled_login",
+        "decorators": [
+          "pytest.mark.parametrize('field, value', [('ADMIN_EMAIL', ' '), ('ADMIN_PASSWORD_HASH', 'malformed'), ('ADMIN_PASSWORD_HASH', None), ('SESSION_TTL_SECONDS', 0), ('login_window_seconds', 0), ('login_max_attempts', -1)])"
+        ],
+        "parameters": [
+          {
+            "name": "field",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "value",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_wrong_argon_variant",
+        "parameters": []
+      },
+      {
+        "name": "test_session_bound_management",
+        "parameters": []
       }
     ]
   }

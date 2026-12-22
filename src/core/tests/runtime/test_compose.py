@@ -16,6 +16,8 @@ class ComposeTests(unittest.TestCase):
             "API_PORT": "0",
             "APP_PR_DEBUG": "false",
             "APP_SHOW_OPENAPI": "true",
+            "APP_REDIS_CONNECT_TIMEOUT_SECONDS": "3",
+            "APP_REDIS_SOCKET_TIMEOUT_SECONDS": "5",
             "POSTGRES_DB": "runtime_test",
             "POSTGRES_USER": "runtime_test",
             "POSTGRES_PASSWORD": "disposable-runtime-test",
@@ -85,4 +87,38 @@ class ComposeTests(unittest.TestCase):
         self.assertEqual(
             self.run_docker(*stack, "exec", "-T", "redis", "redis-cli", "ping").strip(),
             "PONG",
+        )
+
+        # The API container uses Compose DNS. Verify a cached pool and round-trip
+        # a synthetic job ID on an isolated queue without starting a worker.
+        self.run_docker(
+            *stack, "exec", "-T", "api", "python", "-c",
+            """
+from dramatiq import Message
+from src.ingestion.services.dispatch import get_ingestion_broker
+
+broker = get_ingestion_broker()
+assert broker is get_ingestion_broker()
+pool = broker.client.connection_pool
+assert pool is get_ingestion_broker().client.connection_pool
+options = pool.connection_kwargs
+assert (options["host"], options["port"]) == ("redis", 6379)
+assert options["socket_connect_timeout"] == 3
+assert options["socket_timeout"] == 5
+assert broker.namespace == "dalalat" and broker.client.ping()
+
+# Job 42 crosses the broker boundary with only its identifier.
+message = Message(queue_name="test_admission", actor_name="test_article",
+                  args=(42,), kwargs={}, options={})
+broker.enqueue(message)
+consumer = broker.consume(message.queue_name, timeout=1000)
+try:
+    received = next(consumer)
+    assert received.message_id == message.message_id
+    assert received.args == (42,) and received.kwargs == {}
+    consumer.ack(received)
+finally:
+    consumer.close()
+    broker.client.close()
+""",
         )

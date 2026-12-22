@@ -1,110 +1,121 @@
 # Step 9 checkpoint plan
 
-Implement background article ingestion in the [approved walkthrough order](../master_plan.md#9-implement-background-execution-recovery-and-the-manual-trigger). Track status and evidence in [Step 9 progress](progress.md). See the [recovery contract](../spec.md#61-scheduling-jobs-and-recovery), [article scan rules](../spec.md#62-first-release-article-scan) and [lease schema](../erd.dbml).
+**Rule 1 — Simplicity comes first.** Choose the smallest implementation that supports the normal workflow and protects access and committed data. Defer rare conflicts to manual repair. Avoid speculative infrastructure, schema changes and automation. Raise only blocking decisions or serious risks.
 
-Step 8 verified the inline pipeline. [run_ingestion()](../../src/ingestion/services/ingestion.py) creates a job and coordinates four passes. [synchronize_articles()](../../src/articles/services/mirroring.py) currently rejects a partially committed scan. Extend these paths so one article job survives delivery retries and worker restarts.
+Implement background article ingestion in the [approved walkthrough order](../master_plan.md#9-implement-background-execution-recovery-and-the-manual-trigger). Track status and evidence in [Step 9 progress](progress.md). See the [recovery contract](../spec.md#61-scheduling-jobs-and-recovery), [article scan rules](../spec.md#62-first-release-article-scan) and [job schema](../erd.dbml).
+
+Step 8 verified the inline pipeline. [run_ingestion()](../../src/ingestion/services/ingestion.py) creates a job and coordinates four passes. [synchronize_articles()](../../src/articles/services/mirroring.py) currently rejects a partially committed scan. Reuse the job for pre-start delivery recovery only. Repair abandoned jobs before replacement.
+
+Run focused checkpoint tests and essential safety checks in Step 9. Reserve comprehensive integration, interruption and regression coverage for Step 10.
 
 ## 9.1 Protected FastAPI entry point
 
 - Start at route registration. Register the protected POST enqueue route in development and production. Require encrypted transport through to the production origin.
-- Require every non-GET application request, including HEAD and OPTIONS, to supply an Authorization header matching the entire secret value configured in .env. Reject missing, invalid or ambiguous credentials before side effects and fail closed when unconfigured. Keep secrets out of public pages, scripts, URLs and logs. Preserve existing GET access rules outside worker monitoring. Use a shared request guard, a placeholder in the example environment file and a constant-time comparison. Document the proposed setting `APP_AUTHORIZATION_SECRET`. Use the literal value without adding a Bearer prefix.
+- The initial global header guard was verified in 9.1. Replace it in 9.2F.4D–G under the [administrator session contract](../spec.md#administrator-sessions-and-public-access). Keep the existing guard active until the private router dependency is ready.
 - Validate the mode before creating work. Return an acceptance response with a durable job ID without waiting for ingestion. Define how the caller sees an overlapping request or failed enqueue.
 - Trace a request with numbered TODOs through job admission, dispatch and response. Follow each dependency in order.
 
 | Requested mode | Passes in order |
 | --- | --- |
-| `full` (default) | Synchronize → prepare → chunk → embed |
+| `full` | Synchronize → prepare → chunk → embed |
 | `sync_only` | Synchronize |
 | `prepare_only` | Synchronize → prepare |
 | `chunk_only` | Synchronize → prepare → chunk |
 | `embed_only` | Embed compatible local chunks |
 
-**Review** — In both environments a valid secret allows enqueueing. Missing, wrong or unconfigured credentials create no job or message. An omitted mode selects full. An invalid mode creates no job or message. The request never performs IOQS or embedding work.
+**Review** — In both environments a valid header or session with CSRF allows enqueueing. Missing, wrong or unconfigured credentials create no job or message. An omitted body or missing, null or invalid mode returns 422 without creating a job or message. Full ingestion requires an explicit `{"mode":"full"}`. The request never performs IOQS or embedding work.
 
 ## 9.2 Durable admission and Redis dispatch
 
+Read all ingestion timing from [Settings](../spec.md#background-task-timing). Intervals in the following checkpoints are defaults. Share the configured values between the API, worker and dashboard.
+
 - Reuse job admission to persist the article identity, mode, initial phase and scan settings before dispatch. Keep overlapping requests from starting parallel scans.
-- Enqueue the committed job ID through Dramatiq. Define recovery for a crash between commit and publish, an ambiguous publish result and Redis unavailability. Keep PostgreSQL authoritative.
-- Configure broker durability, acknowledgements and redelivery. Bound retries and backoff across redeliveries.
+- Place the dispatcher in `src/ingestion/services/dispatch.py`. Import the dispatcher and its error types directly in the article route. Keep broker configuration, connections and error translation in the dispatch module. Handle definite rejection separately from uncertain delivery after commit.
+- Use `get_ingestion_broker()` and the shared `INGESTION_QUEUE_NAME` (`ingestion`) for all resources. Publish the committed job ID to `ARTICLE_ACTOR_NAME` (`ingest_article`) in Step 9. Define recovery for a crash between commit and publish, an ambiguous publish result and Redis unavailability. Keep PostgreSQL authoritative.
+- **9.2F.2** Start at `POST /ingestion/articles/jobs/{job_id}/recover`. Use the private ingestion router guard and look up the requested article job ID. Check queued status, zero attempts, absent start and finish timestamps and the inclusive 60-second grace cutoff. Defer automatic candidate discovery to Steps 27–28.
+- **9.2F.3** Add the ERD job fields and reversible migration before using them. Persist publication attempts, last dispatch time and outcome, recovery count and last recovery time. Include both cancellation timestamps and CANCELLED. Preserve existing history.
+- **9.2F.4** Lock and recheck the selected job. Enforce a durable 60-second cooldown without a manual delivery cap. Republish the same ID and guard against late results. Never recover RUNNING jobs here. No automatic sweep.
+
+### Session migration
+
+9.2F.5A was applied after 9.2F.4C under the existing header guard. The completed session cutover and access checks include cancellation. Review each batch separately and run focused checks only.
+
+- **9.2F.4D — Static login page.** Deliver the complete styled `src/auth/templates/screens/login.html` in chat. Extend auth/templates/layouts/layout.html through the shared core shell with interactive assets disabled. The initial dashboard placeholder was superseded by the shared shell after 4G. Inherit the emerald theme, use daisyUI components and semantic colors, and use Tailwind for layout. Show email, password, submit and a fictional generic error. Preview the inert page at public GET /login before adding live data or interactions.
+- **9.2F.4E — Login and session creation.** Extend the public GET preview and wire POST `/login`, settings, example environment and Compose. Verify password hashing, login CSRF, throttling, generic failures, fresh Redis sessions, cookie flags and safe local return paths. The header dependency and local stylesheet are in place. Verify actual throttling, session creation, TTL and outages with disposable Redis before closing this checkpoint.
+- **9.2F.4F — Private routers.** Wire Redis sessions, logout and conditional CSRF. Keep APP_AUTHORIZATION_SECRET for shared actions and diagnostic APIs. Require cookies for pages and polling fragments. Document both clients in commands.md.
+- **9.2F.4G — Focused access checks.** Verify anonymous and expired access, logout, rotation, Redis failure, invalid CSRF, valid header access without Redis, independent configuration, rejection of header-only page access and authorized enqueue, recovery and cancellation in both environments. Assert denied requests do no job or broker work. Check page, HTMX and API responses as routes land. Verify public GET and POST behavior with test routes until the real RAG and MCP routes exist.
+
+### Cancellation and replacement
+
+- **9.2F.5A** Protect `POST /ingestion/articles/jobs/{job_id}/cancel` with the existing header guard until the router and CSRF cutover. Cancel queued jobs immediately. Record running cancellation requests for 9.4. Preserve terminal history.
+- **9.2F.5B** Use `POST /ingestion/articles/jobs/{job_id}/replace` with no body or query. Reuse the FAILED article job’s mode through normal admission and verify separate histories.
+- Redis uses append-only persistence. The producer waits for publication acknowledgement without automatic retries. Consumer acknowledgement and redelivery belong to 9.3–9.4.
 
 **Review** — Trace both a lost message and a duplicate message for job 42. Recovery can find the original job without creating another history.
 
 ## 9.3 Article worker entry point and Compose
 
-- Register only the article actor. Load the job and reject another resource before any mutation. Ignore terminal deliveries. Keep worker lifecycle and generic orchestration separate from article operations.
-- Wire Redis and the worker into Docker Compose. Scope async resources to their execution lifetime and close them on cancellation and failure. Use safe diagnostics keyed by job ID.
-- Sketch ownership acquisition, execution, retry and release in call order. Follow those calls through 9.4–9.7.
+- Disable automatic execution retries on the Dramatiq actor with `max_retries=0`. Configure acknowledgement and guard against duplicate delivery. Share worker startup, actor registration, resource-scoped claims and cleanup across articles, future tags and verse explanations. Keep processing in resource-specific handlers. Enable only the article actor in Step 9. Bind the actor to its expected resource. Reject a mismatched job before mutation and pass the claimed job to the matching handler. Keep article phase logic out of worker startup. Ignore terminal deliveries. Keep worker lifecycle and generic orchestration separate from article operations.
+- Run one Compose worker process with one thread. Use normal Dramatiq shutdown and a Compose stop grace period without custom signal handlers. After forced termination, confirm the worker has stopped before manual repair. Bound external calls, omit overall deadlines and stall detection, and leave abandoned jobs for manual repair after restart. Scope async resources to their execution lifetime and close them on cancellation and failure. Use safe diagnostics keyed by job ID.
+- Keep exclusive admission. Atomically claim the named article job with one PostgreSQL UPDATE matching QUEUED, attempts=0 and absent start, finish and cancellation timestamps. Set RUNNING, started_at and attempts=1 together. Only the worker receiving the returned row may execute after commit. A zero-row result ends delivery without work.
 
-**Review** — Identify the producer and consumer of the same queue, the worker startup command and the path that prevents a foreign job from touching any lease.
+**Review** — Race two deliveries for job 42. Exactly one claim succeeds. Missing, foreign, cancelled, running and terminal targets never start.
 
-## 9.4 Resume the coordinator
+## 9.4 Coordinator execution and interrupted scan safety
 
-- Extend `run_ingestion()` to run an admitted job under its resource lease. Preserve the existing inline contract. Read the saved mode, current phase and pinned model ID on recovery.
+Use one coordinator for phase order, cancellation checks and job outcomes. Delegate synchronization, record selection, processing and storage to the article handler. Reuse the current phase functions and preserve their transaction boundaries, including synchronization’s own phase transition. Defer generic content types and additional resource handlers until a second resource needs them.
+
+- Extract a shared execution function in 9.4. Inline `run_ingestion()` calls it after job creation. The worker calls it after atomic claim with the saved job and mode. Neither path creates a second job. Preserve the inline contract. In every processing write transaction lock and verify the job ID, resource, RUNNING status and expected phase. Reject stale writes, including deletion, activation, failure and completion.
 - Resume only requested passes. Advance after bounded work is durably accounted for. Resume unfinished articles from stored milestones, including unchanged articles and partial builds.
-- Distinguish interruption and retryable errors from terminal failures. Persist attempts, resolve item failures on success and retain individual failures when other work completes. Record systemic failure or exhausted retries with a finish time.
-
-**Review** — A full job interrupted in chunking resumes there. A separate embed-only job creates local items, leaves inventory incomplete and never contacts IOQS. Neither path repeats deletion.
-
-## 9.5 Resume article synchronization
-
-- Resume from the saved one-based next page and page size. Reconstruct committed identities from article items and validate coverage against the original total and scan bounds.
+- Mark the first job-level failure FAILED with finished_at. Preserve individual article failures and continue other articles. Never retry or resume a started job ID.
+- Check cancellation at existing safe boundaries between pages, articles, batches and phases. Finish the current atomic operation first. On cancellation set CANCELLED, cancelled_at and finished_at together. If shutdown leaves a RUNNING job, use 9.12 after confirmed termination.
+- Preserve committed work in every phase. After abandonment, repair before manual replacement.
 - Preserve atomic page commits, original actions and titles. Reject duplicate or inconsistent coverage and empty inventories. Allow missing-record deletion only after verified complete coverage.
 - Keep synchronization failure from starting later passes. Preserve completed coverage when later processing fails.
 
-**Review** — After page 1 commits, redelivery continues at page 2 with page 1 intact. After inventory completion, redelivery skips synchronization entirely.
+**Review** — Compare inline and claimed execution for the same mode. Verify identical phase order, one job per run and no duplicate transitions. Interrupt after page 1. Verify no deletion or indexing on the old job. Interrupt chunking and verify redelivery cannot resume that ID. Replacement starts the saved mode from its first phase and reuses eligible article milestones. EMBED_ONLY stays local.
 
-## 9.6 Lease operations and stale worker protection
+Continue directly to 9.8. The numbering gap is intentional.
 
-- Implement atomic acquisition, renewal, expired takeover and conditional release by resource. Validate job ownership and resource together. Use existing job attempts to distinguish successive workers for the same job where appropriate.
-- Check current ownership inside transactions that commit pages, deletions, processing results, phase changes or failure state. Stop on lease loss. Prevent a stale worker from releasing its successor’s lease.
+## 9.8 Private job list and start action
 
-**Review** — Trace two deliveries of job 42 across expiry. Only the current attempt can write or release. Another resource remains untouched.
+Supply the complete replacement for the placeholder in `src/ingestion/templates/screens/jobs.html` in chat. Preserve the protected jobs_page route, page_title and shared dashboard layout. Keep the existing sidebar and logout working. Use fictional data and inert controls for the new list content. Include active work, recent jobs, mode, resource, status, phase, attempt, timestamps, elapsed time, failure counts and links to details. Show an empty queue example and avoid inferring worker availability from queue state.
 
-## 9.7 Lease model and migration
+**Review** — Review the list content before adding data bindings or job interactions. Rebuild CSS and check desktop and mobile layouts. Show 20 jobs per page newest first and a static start dialog with explicit mode selection and no credential field. Link to job detail.
 
-- Map `ingestion_leases` to the ERD with the existing source enum as primary key, owner job foreign key and timezone-aware expiry. Register metadata and provide a reversible Alembic migration.
-- Review upgrade and downgrade scope against existing job history and shared types.
+After static review, extend `jobs_page` in `src/ingestion/routes/dashboard.py` at `/diagnostics/ingestion/jobs`. Keep the cookie dependency. Query committed PostgreSQL rows with bounded pagination. Refresh manually without polling. Wire explicit-mode start using the existing JSON route, reusable confirmation, duplicate submission protection and the logout button’s `admin_csrf` to `X-CSRF-Token` pattern. Recheck eligibility server-side. Show a sanitized result, then reload or redirect to the relevant job page. Preserve the saved job ID on unconfirmed publication.
 
-**Review** — The model and migration agree with the ERD. Downgrade preserves jobs, items and shared enums. Step 10 verifies the migration round trip and schema drift.
+**Review** — Verify session enforcement, safe rendering, pagination and start outcomes before 9.9.
 
-## 9.8 Static public job list
+## 9.9 Private job detail and actions
 
-Deliver `src/ingestion/templates/jobs.html` in chat for manual copying and review. Use the shared wrapper, Tailwind and daisyUI with fictional static examples only. Include active work, recent jobs, mode, resource, status, phase, attempt, timestamps, elapsed time, failure counts and links to details. Show an empty queue example and distinguish an idle worker from unknown worker availability.
+Deliver `src/ingestion/templates/screens/job_detail.html` inside the same dashboard layout with its own page_title. Review the copied template before integration. Show job 42 running, then illustrate success, completion with item failures, manual replacement, interrupted execution and terminal failure using clearly labeled examples.
 
-**Review** — Verify the copied layout before adding routes, live bindings, HTMX or Alpine.js. Keep the page read-only with no secret input or trigger controls.
+- Show reusable static confirmation dialogs for recovery, cancellation and starting a replacement with the previous mode. Show eligibility, pending, accepted and failed states.
+- Follow the [dashboard field list](../spec.md#background-job-monitoring). Include job identity, mode, phase, model pin, timing, attempts, dispatch and recovery details.
+- Show all four phase indicators, inventory coverage, committed pages, mirror outcomes and attributable processing counts. Distinguish current data from job history.
+- Build the timeline only from stored timestamps. Distinguish latest dispatch and recovery from full history.
+- Separate job failures from failed items. Filter by failed phase and upstream ID. Include safe evidence, unavailable detail and eligible actions.
 
-## 9.9 Static public job detail
+**Review** — A reader can tell what committed, which phase is recorded, what failed and what is unknown. No fabricated percentages or implied success from missing evidence.
 
-Deliver `src/ingestion/templates/job_detail.html` as a separate static checkpoint. Review the copied template before integration. Show job 42 running, then illustrate success, completion with item failures, retry, interrupted execution and terminal failure using clearly labeled examples.
+After static review, add cookie-protected GET routes at `/diagnostics/ingestion/jobs/{job_id}` and its `/progress` fragment. Read committed PostgreSQL data with bounded queries. Derive committed scan pages from `next_page - 1`. Mark EMBED_ONLY inventory inapplicable. Keep historical outcomes independent of later mirror changes. Show exact counts and percentages only with reliable totals. Omit an overall percentage without reliable phase weights. Paginate failures, filter by failed phase and search by upstream ID. Leave content investigation to Steps 13–14. Load detail immediately. Poll only QUEUED and RUNNING job details with HTMX every 30 seconds by default, configured through `APP_INGESTION_DASHBOARD_POLL_SECONDS`. Avoid overlapping requests. Stop on session expiry or after rendering a terminal result. Refresh the list manually or after actions.
 
-- Summarize job ID, resource, mode, status, phase, model pin, queue wait, start, finish, elapsed time, attempts, lease expiry, heartbeat and data freshness.
-- Show synchronize, prepare, chunk and embed separately. Include requested, skipped, failed and inapplicable states, supported totals, completed and remaining work, current operation and duration.
-- Show committed pages, next page, page size, expected inventory, coverage, mirror actions, active record ID, batch position, passage, chunk and vector counts when available.
-- Include a timestamped timeline of state changes, retries, recovery and final outcome. Separate job-wide failures from item failures. Show safe category, affected phase, public-safe identifier, last successful milestone, blocked work and retry outcome when known.
+Wire recovery, cancellation and replacement through existing JSON routes with the same confirmation and CSRF handling as 9.8. Keep dialogs outside polling swaps. Show a sanitized result, then reload or redirect to the relevant job page. Preserve the saved job ID on unconfirmed publication.
 
-**Review** — A reader can tell what committed, what is happening now, what failed and what is unknown. No fabricated percentages or implied success from missing evidence.
+**Review** — Compare counts with committed rows. Check session expiry, terminal polling shutdown, safe escaping and isolation between jobs. Exclude raw errors, credentials, private content and internal infrastructure identifiers.
 
-## 9.10 Public GET routes and PostgreSQL reads
+## 9.12 Manual repair of an abandoned job
 
-Wire the reviewed pages to `/diagnostics/ingestion/jobs`, `/diagnostics/ingestion/jobs/{job_id}` and the detail route’s `/progress` fragment. All three GETs are public. Keep the protected manual trigger separate. Use bounded queries and pagination for history and failures.
+Stop the worker and confirm termination before manual repair. Elapsed time alone is insufficient. Lock and recheck the named RUNNING article job. Preserve committed work and history. Honor pending cancellation as CANCELLED, otherwise set FAILED. Record terminal timestamps. Repair never publishes. Restart the worker and separately confirm replacement of a failed job using /replace. Share the protected repair action between Postman and the dashboard using existing management access rules.
 
-Read jobs, job items, leases and applicable processing records. Derive committed pages from `next_page - 1` for synchronized modes and count outcomes from that job’s items. Keep historical results independent of later mirror changes. Mark unsupported values unknown and embed-only inventory inapplicable. Add no monitoring tables.
+**Review** — Verify the single repair action through both clients. Confirm unauthorized or stale requests leave state unchanged and committed work is preserved.
 
-**Review** — Inspect every public response including fragments. Allowlist fields and escape text. Exclude raw errors, stack traces, payloads, credentials, private content and internal infrastructure identifiers.
-
-## 9.11 Live activity and refresh
-
-- Emit only missing runtime detail at worker and orchestration boundaries. Capture worker readiness and heartbeat, transitions with previous and new state, stage start and finish, page fetch and commit, inventory finalization, cleaning, classification, extraction, chunking, embedding, validation, publication, retry, takeover and terminal events. Report commits only after success.
-- Use expiring worker heartbeats and a bounded Redis event history keyed by resource, job and attempt. Include timestamps and safe counts. Ignore superseded attempts for live state. Keep reporting optional and independent of broker operations and processing helpers.
-- Load immediately. Poll visible, focused pages every 30 seconds without overlapping requests. Pause when hidden or blurred and refresh on return. Stop detail polling after rendering the terminal result. Keep the list able to discover new jobs.
-
-**Review** — PostgreSQL wins on terminal state. Missing or stale Redis data is labeled explicitly and cannot fail ingestion. Expired history is unavailable. A missed heartbeat alone never proves failure.
-
-## 9.12 Complete the entry point and hand off
+## 9.13 Complete the entry point and hand off
 
 - Revisit the route and worker from request through terminal state. Resolve outstanding TODOs and document prerequisites, Compose startup, all five mode examples, status checks and recovery in [commands.md](../../commands.md).
 - Review the final staged implementation, maps and [open issues](../current_step_issues.md). Record completion in [project progress](../progress.md) only after all blockers are resolved.
-- Hand off to [Step 10](../master_plan.md#10-test-workers-recovery-and-the-manual-trigger) for deterministic interruption, retry, isolation, migration and PostgreSQL/Redis integration tests. Real IOQS synchronization starts in Step 11. Step 10 also checks authorization across methods, public rendering and redaction, polling, transitions, stale attempts and Redis outages. Steps 25–26 extend monitoring. Scheduling remains deferred.
+- Hand off to [Step 10](../master_plan.md#10-test-workers-recovery-and-the-manual-trigger) for deterministic interruption, immediate failure, manual replacement, isolation, migration and PostgreSQL/Redis integration tests. Real IOQS synchronization starts in Step 11. Step 10 also checks private and public router boundaries, authenticated rendering and redaction, polling, job isolation and terminal polling shutdown. Scheduling remains deferred.
 
 ## Manual batch workflow
 
@@ -112,4 +123,4 @@ Each checkpoint may need several focused batches. Before each batch, read open i
 
 Provide one batch in chat with exact locations and inline examples. Wait for manual application, review against the index and record findings before continuing. Handle corrections the same way. Leave commits to the user.
 
-After each checkpoint, compare `git diff` with the previous index baseline, inspect untracked files and check `git diff --cached` for baseline changes. Summarize the actual implementation in the progress log and adapt the next checkpoint to the reviewed code. Then stage the reviewed changes with `git add -A`. Confirm `git diff --exit-code` succeeds and `git ls-files --others --exclude-standard` returns nothing. The resulting index is the baseline for the next checkpoint.
+After each checkpoint, compare `git diff` with the previous index baseline, inspect untracked files and check `git diff --cached` for baseline changes. Summarize the actual implementation in the progress log and adapt the next checkpoint to the reviewed code. Review affected files under `docs/` after every checkpoint and update them wherever the implementation, verification or decisions have changed. Then stage the reviewed changes with `git add -A`. Confirm `git diff --exit-code` succeeds and `git ls-files --others --exclude-standard` returns nothing. The resulting index is the baseline for the next checkpoint.

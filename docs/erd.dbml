@@ -40,10 +40,11 @@ Enum ingestion_phase {
 }
 
 Enum ingestion_job_status {
-  queued [note: 'Waiting for a worker, including a scheduled retry']
+  queued [note: 'Waiting for a worker']
   running
   completed [note: 'Job finished. Inventory completeness is tracked separately.']
-  failed [note: 'Job ended in failure after applicable retries']
+  failed [note: 'Terminal on the first job-level error. Manual replacement creates a new job']
+  cancelled [note: 'Terminal after cancellation takes effect']
 }
 
 Table articles {
@@ -137,11 +138,11 @@ Table chunk_embeddings {
 }
 
 Table ingestion_jobs {
-  Note: 'Tracks synchronization and optional indexing under one job ID. Derive counts and failed IDs from its items. For example, job 12 commits page 1 and saves next_page as 2. If its worker crashes before committing page 2, recovery can resume from page 2. A successful full scan can set inventory_complete while individual article failures still remain for retry or review.'
+  Note: 'Tracks synchronization and optional indexing under one job ID. Derive counts and failed IDs from its items. For example, job 12 commits page 1 and saves next_page as 2. If its worker crashes before committing page 2, repair job 12 after confirming worker termination and manually start a fresh job at page 1. A successful full scan can set inventory_complete while individual article failures still remain for retry or review.'
 
-  id bigint [pk, increment, note: 'Local ID for one durable scan job across retries']
+  id bigint [pk, increment, note: 'Local ID for one durable scan job']
   source_type source_type [not null, note: 'One resource type per job, fixed by the article, tag or verse explanation task.']
-  mode ingestion_mode [not null, default: 'full', note: 'Step 7. Persist before execution and preserve across retries. Standalone scans use sync_only.']
+  mode ingestion_mode [not null, default: 'full', note: 'Step 7. Persist before execution and preserve during recovery. Standalone scans use sync_only.']
   phase ingestion_phase [not null, note: 'Current or last attempted phase']
   embedding_model_id bigint [ref: > embedding_models.id, note: 'Null until pinned for chunking or embedding. Historical jobs retain null.']
   status ingestion_job_status [not null, note: 'Job execution state. Inventory completeness is tracked independently.']
@@ -150,9 +151,17 @@ Table ingestion_jobs {
   expected_total integer [note: 'Original total captured with the first committed page']
   started_at timestamptz [note: 'First execution start. Null while queued.']
   inventory_complete boolean [not null, default: false, note: 'Whether the full inventory was scanned successfully. Automatic deletion commits with inventory completion. False for embed_only. Read phase separately.']
-  attempts integer [not null, default: 0, note: 'Number of job execution attempts, used to enforce the retry limit.']
+  attempts integer [not null, default: 0, note: 'Zero before execution, one after claim. Redelivery never increments this value.']
+  // Step 9 revision ed15d937a583. Historical rows have no dispatch evidence.
+  dispatch_attempts integer [not null, default: 0, note: 'Recorded publication attempts including recovery.']
+  last_dispatch_at timestamptz [note: 'Latest publication attempt.']
+  last_dispatch_outcome text [note: 'confirmed, rejected or unconfirmed. Null when unknown or pending.']
+  recovery_attempts integer [not null, default: 0, note: 'Accepted manual recoveries including failed publications.']
+  last_recovery_at timestamptz [note: 'Last accepted recovery for the configured per-job cooldown (default 60 seconds).']
+  cancellation_requested_at timestamptz [note: 'First accepted cancellation request. Prevent new claims.']
+  cancelled_at timestamptz [note: 'Effective cancellation time. Matches finished_at when cancelled.']
   created_at timestamptz [not null, note: 'Local timestamp when the job was created']
-  finished_at timestamptz [note: 'Local timestamp when the job reached a terminal state. Null while work or retries remain.']
+  finished_at timestamptz [note: 'Local timestamp when the job reached a terminal state. Null while the job is nonterminal.']
 }
 
 Enum mirror_action {
@@ -188,12 +197,4 @@ Table ingestion_job_items {
   checks {
     `(local_only AND NOT is_missing AND source_id IS NOT NULL AND action IS NULL) OR (NOT local_only AND ((is_missing AND source_id IS NOT NULL AND snapshot_ingested_at IS NOT NULL AND action IS NULL AND NOT failed) OR (NOT is_missing AND ((action IS NOT NULL AND source_id IS NOT NULL) OR (action IS NULL AND failed)))))` [name: 'ck_ingestion_job_items_outcome']
   }
-}
-
-Table ingestion_leases {
-  Note: 'Planned for Step 9. Coordinates workers so only one scan per resource type can run at a time. For example, job 12 acquires the article lease before scanning. A second job cannot acquire that lease while it remains valid. If job 12 stops renewing it, recovery can claim the expired lease atomically. A worker that loses the lease must stop writing scan progress.'
-
-  source_type source_type [pk, note: 'Resource covered by this lease. The primary key limits it to one lease per resource type.']
-  owner_job_id bigint [not null, ref: > ingestion_jobs.id, note: 'Job holding this resource lease. The job and lease cover the same resource type.']
-  expires_at timestamptz [not null, note: 'Lease expiry timestamp. The owner renews it while running, and recovery can claim an expired lease atomically.']
 }

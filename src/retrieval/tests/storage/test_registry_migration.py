@@ -117,12 +117,15 @@ def test_populated_registry_migration(postgres_settings):
                 )
 
             async def blocked(reason="Downgrade would lose embedding registry history"):
+                # A blocked downgrade must leave the database at its starting revision.
+                before_revision = await db.fetchval("SELECT version_num FROM alembic_version")
+                assert before_revision is not None
                 await asyncio.to_thread(
                     migrate, "downgrade", "071b7cb014c1", blocked=reason
                 )
                 assert (
                     await db.fetchval("SELECT version_num FROM alembic_version")
-                    == "5185606d4d6d"
+                    == before_revision
                 )
 
             assert await db.fetchval("SELECT token_count IS NULL FROM document_chunks")

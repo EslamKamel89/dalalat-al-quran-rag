@@ -54,6 +54,8 @@ playground() {
 
 ## First setup
 
+Build the [frontend assets](#frontend-assets) before starting Compose if the generated files are missing or outdated.
+
 **1. Configure the environment.** Create `.env` only if absent. Set `POSTGRES_PASSWORD` in it before continuing.
 
 ```bash
@@ -226,7 +228,7 @@ python3.13 -m venv .venv
 .venv/bin/python -m pytest
 ```
 
-Pytest creates uniquely named Compose projects with disposable credentials and volumes. Runtime checks start the API, PostgreSQL and Redis without publishing ports. Storage checks bind PostgreSQL to a Docker-assigned loopback port for local Alembic and SQLModel sessions. The suite removes its projects and volumes afterward.
+Pytest creates uniquely named Compose projects with disposable credentials and volumes. Runtime checks start the API, PostgreSQL and Redis without publishing ports. The API container checks its cached broker against `redis:6379` by sending, consuming and acknowledging a synthetic message on a disposable queue. The broker uses `APP_REDIS_CONNECT_TIMEOUT_SECONDS` (default 3) and `APP_REDIS_SOCKET_TIMEOUT_SECONDS` (default 5). Storage checks bind PostgreSQL to a Docker-assigned loopback port for local Alembic and SQLModel sessions. The suite removes its projects and volumes afterward.
 
 ## New migrations
 
@@ -252,3 +254,57 @@ db_migrate revision --autogenerate -m "describe the schema change"
 ```
 
 Review both upgrade and downgrade operations before applying the new revision.
+
+## Frontend assets
+
+Run these commands from the repository root before building a release image or after changing frontend dependencies.
+
+```bash
+npm ci
+npm run build
+```
+
+| Source | Build command | Browser URL |
+| --- | --- | --- |
+| `assets/css/app.css` and classes in `src/**/*.html` | `npm run build:css` | `/static/css/app.css` |
+| HTMX | `npm run build:htmx` | `/static/js/htmx.min.js` |
+| Alpine.js and Tajawal | `npm run build:dashboard` | `/static/js/alpine.min.js` and `/static/fonts/` files |
+
+Edit the CSS source and rebuild after template class or theme changes. The development bind mount exposes `src/static/` immediately. Refresh the page after rebuilding. The current Dockerfile copies the generated files with `src/`, so build them before building the image. Node.js is only needed at build time.
+
+## Login styling and configuration
+
+From the repository root, generate an administrator password hash in an interactive terminal.
+
+```bash
+.venv/bin/python -m src.auth.commands.hash_password
+```
+
+Enter the password twice at the hidden prompts. Replace the existing `ADMIN_PASSWORD_HASH` assignment in `.env` with the printed line, including its single quotes. Keep the raw password out of environment files. The command changes no files. Recreate the API to load the updated hash.
+
+See [Frontend assets](#frontend-assets) for build commands and public URLs.
+
+Configure `ADMIN_EMAIL`, a single-quoted Argon2id `ADMIN_PASSWORD_HASH` and `SESSION_TTL_SECONDS` (default 86400) independently of `APP_AUTHORIZATION_SECRET`. Open /login after restarting the API. Missing credentials or unavailable Redis return 503. Set `APP_PUBLIC_ORIGIN` to the exact browser origin, including scheme and any non-default port, without a path or trailing slash. For local development use `http://127.0.0.1:8000` if that is the address you open. Recreate the API after changes. A supplied Origin must match and every submission needs a valid CSRF token. `APP_LOGIN_MAX_ATTEMPTS` (5) and `APP_LOGIN_WINDOW_SECONDS` (60) control the fixed window per client address. Use positive integers. Successful login opens the protected placeholder at `/diagnostics/ingestion/jobs`. Use تسجيل الخروج in the header to revoke the session and return to login. Use either client below for ingestion management.
+
+### Management requests
+
+In Postman set one `Authorization` header to the raw `APP_AUTHORIZATION_SECRET` value, without a Bearer prefix. Keep the value in a private variable. This path skips session lookup and CSRF. Broker operations still need Redis.
+
+| POST path | Body |
+| --- | --- |
+| `/ingestion/articles` | JSON such as `{"mode":"sync_only"}` |
+| `/ingestion/articles/jobs/42/recover` | None |
+| `/ingestion/articles/jobs/42/cancel` | None |
+| `/ingestion/articles/jobs/42/replace` | None |
+
+Replace 42 with the intended job ID. Recovery, cancellation and replacement take no query parameters. Replace only a FAILED article job. The server copies its mode into a new job. Use the new job_id returned by 202 or detail.job_id on dispatch failure (503) for subsequent actions. A 409 means the target is ineligible or ingestion is busy. Enqueue creates durable work even if publication fails. Worker execution and abandoned-job repair are pending. Never use /recover for RUNNING jobs. The planned 9.12 workflow requires confirmed worker termination before repair and a separate replacement request for FAILED jobs. A FAILED job requires manual replacement. The 60-second grace and cooldown settings apply only to delivery recovery. Remove the obsolete APP_INGESTION_RETRY_DELAY_SECONDS entry from older local configurations.
+
+For browser use, sign in at `/login`. The browser sends the HttpOnly session cookie automatically. Copy the readable `admin_csrf` cookie into the `X-CSRF-Token` header on same-origin mutations. For example, run this in the signed-in site's browser console to log out.
+
+```js
+const csrf = document.cookie.split("; ").find(c => c.startsWith("admin_csrf="))?.split("=")[1];
+if (!csrf) throw new Error("Sign in first");
+await fetch("/logout", { method: "POST", headers: { "X-CSRF-Token": csrf } });
+```
+
+Logout requires the cookie session even for API clients. Expect 204 after revocation. A 503 during logout means revocation is unconfirmed. Retry when Redis is available.

@@ -12,8 +12,8 @@ Track the [approved master plan](master_plan.md). Record completion dates as YYY
 | 6 | 2 | Test the IOQS client, mirroring and durable scan history | Complete | 2026-12-15 | `.venv/bin/python -m pytest` passed all 50 tests including 35 new cases. Verified migrations, pagination, lifecycle, cleanup, atomic rollback, replay, historical reports, resource isolation and deletion review. Two existing SQLModel deprecation warnings in the embedding repository. Separate [live IOQS page check](data_api_ssot.md) passed. |
 | 7 | 2 | Implement cleaning, chunking, and indexing | Complete | 2026-12-19 | All 12 checkpoints verified. Final root `.venv/bin/python -m pytest -q` passed 164 tests and 4 subtests in 153.42s. Disposable migration checks and production corpus replay passed. |
 | 8 | 2 | Test cleaning, chunking, and indexing | Complete | 2026-12-19 | Root `.venv/bin/python -m pytest` passed all 180 tests in 151.14s, including 16 added cases. Disposable Compose PostgreSQL/pgvector and mocked IOQS and embedding traffic. No application changes required. |
-| 9 | 3 | Implement background execution, leases, recovery and the manual trigger | Pending | — | — |
-| 10 | 3 | Test workers, lease recovery, checkpoint resume and the manual trigger | Pending | — | — |
+| 9 | 3 | Implement background execution, atomic claims, recovery and the manual trigger | In progress | — | [Checkpoint tracker](step_09/progress.md) |
+| 10 | 3 | Test workers, exclusive claims, manual repair and the manual trigger | Pending | — | — |
 | 11 | 3 | Run local IOQS sync-only ingestion | Pending | — | — |
 | 12 | 3 | Verify mirror integrity and repeated synchronization | Pending | — | — |
 | 13 | 3 | Implement article and chunk diagnostics in JSON and RTL pages | Pending | — | — |
@@ -28,20 +28,60 @@ Track the [approved master plan](master_plan.md). Record completion dates as YYY
 | 20B | 5 | Deploy to EC2 and verify the one-time PostgreSQL transfer | Pending | — | — |
 | 21 | 6 | Implement optional DeepInfra heading plans and deterministic HTML rendering | Pending | — | — |
 | 22 | 6 | Verify verbatim preservation and compare heading-enhanced retrieval with the baseline | Pending | — | — |
-| 25 | 7 | Implement live background job monitoring | Pending | — | — |
-| 26 | 7 | Test monitoring accuracy, polling, access and failure isolation | Pending | — | — |
-| 27 | 8 | Implement the production scan schedule | Pending | — | — |
-| 28 | 8 | Test production scheduling | Pending | — | — |
+| 27 | 7 | Implement production scheduling and periodic recovery monitoring | Pending | — | — |
+| 28 | 7 | Test production scheduling and periodic recovery monitoring | Pending | — | — |
 
 ## Notes
 
-- 2026-12-20, Steps 9–10. To test workers during implementation, deliver public read-only job monitoring now using PostgreSQL and bounded Redis activity. Steps 25–26 extend coverage for later stages and failure review. Keep manual enqueue available in development and production so operators can trigger scans independently of scheduling. Require the configured Authorization value for every non-GET application request. Review later clients, including MCP, for header compatibility before integration.
+- 2026-12-22 · Step 9 · Share worker infrastructure for future resources and use standard shutdown. Consolidate dashboard work into 9.8 and 9.9 to finish each page after static review. Poll only active details. Keep repair in both clients at 9.12.
+
+- 2026-12-22 · Decision 2C · Share worker infrastructure in 9.3 and phase coordination in 9.4. Keep the tested article handlers intact where possible. Tags and verse explanations also use HTML, so extract common processing helpers when a second resource establishes the required inputs. This keeps Step 9 article-only.
+
+- 2026-12-22 · Steps 9–10 · Use existing PostgreSQL records exclusively for detailed progress and failures. No schema additions, worker activity stream or separate advanced monitoring phase. Share execution in 9.4, reuse management dialogs, poll with HTMX and limit 9.12 to abandoned-job repair. Scheduling stays in Steps 27–28.
+
+- 2026-12-22, Steps 9–10, 20B and 27–28. To simplify single-worker execution, replace planned leases and same-ID resumption with a single atomic job claim. Remove 9.6 and 9.7 without renumbering later work. Preserve locked write checks. Only unstarted jobs can be republished. Confirm worker termination before 9.12 repair and use separate manual replacement for FAILED jobs. No schema migration is needed. This supersedes earlier ownership and resumption notes.
+
+- 2026-12-22, Step 9. Merged 9.5 into 9.4 because interrupted scans use the coordinator’s failure handling and existing manual replacement endpoint. Retain the deletion safeguards and Step 10 interruption tests. Continue from 9.4 to 9.8 without renumbering later checkpoints.
+
+- 2026-12-22, Steps 9–10, 27–28. To simplify worker execution, the owner removed automatic job retries and the three-start budget. The first job-level error ends the job. Operators use manual replacement. Delivery recovery, manual repair, transactional write checks and individual article failures remain separate. Remove the unused retry delay. Reconsider only with approval during scheduling.
+
+- 2026-12-22, Step 9.2 complete. A path-only replacement action lets the server verify the failed article job and select its previous mode. Shared admission prevents overlapping work and preserves historical results. Reuse this action in 9.9. [Focused verification](step_09/progress.md) passed. Worker consumption starts in 9.3.
+
+- 2026-12-22, Step 9 after 9.2F.4G. Added a protected jobs landing page early so login and logout work before monitoring exists. Reuse the dashboard layout and local asset build in 9.8–9.9 and later screens. Steps 13–14B must provide an editorial login destination without exposing jobs. Verify built assets before 20B. No changes to job admission, replacement, worker or scheduling scope. [Review](step_09/progress.md).
+
+- 2026-12-22, Step 9.2F.4G complete. [Focused verification](step_09/progress.md) passed for both management credentials and access denials. Repeat public and dashboard checks on the actual routes when implemented.
+
+- 2026-12-21, Step 9.2F.4F. Shared ingestion routes now accept API headers independently of Redis session checks or browser sessions with CSRF. Logout revokes the current session. Use the cookie-only dependency for dashboard pages and polling in 9.8–9.9. [Verification](step_09/progress.md).
+
+- 2026-12-21, Step 9.2F.4E complete. Public login uses Redis throttling and fixed-lifetime sessions. Replaced global middleware with an ingestion header dependency. Cookie authorization and logout remain in 4F. See [checkpoint status](step_09/progress.md).
+
+- 2026-12-21, Step 9.2F.4D. Reviewed the inert login through public GET /login so the shared layout and theme could be checked before authentication. Keep screens, layouts, components and partials separate. [Verification](step_09/progress.md).
+
+- 2026-12-21, Step 9. Centralize [background timing](spec.md#background-task-timing) in Settings so future worker, API and dashboard code share defaults. Keep recovery grace and cooldown independently configurable. Pass overrides through Compose and use typed application settings in the routes.
+
+- 2026-12-21, Step 9.2F.5A. Cancellation was applied ahead of session work using the existing header guard. Five focused PostgreSQL cases passed. Running jobs retain their phase pending worker handling. See [review evidence](step_09/progress.md).
+
+- 2026-12-21, Step 9. Simplicity comes first. Replace global middleware with [route dependencies](spec.md#administrator-sessions-and-public-access). Keep header or cookie access for shared actions and diagnostic APIs, cookie-only pages and polling, public login and retrieval. Supply full static HTML when needed and integrate within the page checkpoint to reduce manual work.
+- 2026-12-21, Steps 9–10. The three-start policy was superseded on 2026-12-22. Replace interrupted scans with fresh jobs to protect deletion safety. Local phase resumption was subsequently dropped. Handle abandoned RUNNING jobs with one manual repair action in 9.12 after dashboard integration and before the 9.13 handoff. These decisions supersede same-job scan replay and extra execution starts.
+- 2026-12-21, Steps 9–10. Use PostgreSQL job columns for durable dispatch, recovery and cancellation, including last_recovery_at for restart-safe cooldown enforcement. Manual delivery recovery is unlimited after 60 seconds with a 60-second cooldown. Add protected cancellation and a CANCELLED state. Private list and detail pages use reusable confirmation dialogs for each protected action, configurable polling and filtered failures. See [approved behavior](spec.md#manual-article-job-recovery).
+
+- 2026-12-21, Steps 9–10 and 27–28. The owner chose manual recovery first so operators control retries during worker testing. Expose `POST /ingestion/articles/jobs/{job_id}/recover` directly and from private job detail with session and CSRF checks. Replace automatic discovery in 9.2F.2 with a job-specific check. Add the lightweight periodic monitor alongside production scheduling and reuse the recovery service.
+
+- 2026-12-20, Step 9.2E. Share one `ingestion` queue across articles, tags and verse explanations. The factory `get_ingestion_broker()` reflects this shared responsibility. Future resources add actors to the same queue while keeping separate jobs, claims and recovery state.
+
+- 2026-12-20, Step 9.2D. The API and worker use the internal Compose service redis:6379 and the dalalat namespace. Only connection and socket timeouts are configurable. Keep Redis private and run connectivity checks within Compose. The shared mode resolver is now public as resolve_phases.
+
+- 2026-12-20, Step 9.2C. Use a direct dispatcher import to isolate Redis and Dramatiq configuration, connection management and broker errors from FastAPI. Test the imported function at the route boundary. Preserve the committed job ID on dispatch failure.
+
+- 2026-12-20, Steps 9–10. The owner requires an explicit manual mode to prevent accidental full ingestion. Require a JSON body even for full. Verify HTTP 422 before admission for omitted modes. Inline and scheduled defaults are unchanged.
+
+- 2026-12-20, Steps 9–10. Move monitoring into worker development. Later decisions supersede the original access and progress sources. Keep manual enqueue available in development and production.
 
 - 2026-12-20, Step 7 registry change verified. Both model defaults moved out of the two local Alembic revisions into `python -m src.core.seeders.system` so system data can evolve independently of schema history. Run it after migrations on fresh installs, upgrades and restored deployments. Step 8 fixtures now seed explicitly. Five targeted PostgreSQL tests passed, covering schema-only upgrades, repeated seeds, conflict rollback, legacy vectors and downgrade guards. No development reset required.
 
 - 2026-12-20, Steps 17–20. Require clickable article and passage links for every returned resource so readers can verify answers. Check the rendered ChatGPT response separately from MCP payload tests.
 
-- 2026-12-20, Steps 13–14 and 25–26. Require [phase-by-phase failure review](spec.md#failure-review-by-phase) to speed IOQS corrections. Prioritize blocking preparation errors in editorial diagnostics and verify all recorded failure types in job monitoring.
+- 2026-12-20, Steps 9–10 and 13–14. Require [phase-by-phase failure review](spec.md#failure-review-by-phase) to speed IOQS corrections. Prioritize blocking preparation errors in editorial diagnostics and verify all recorded failure types in job monitoring.
 - 2026-12-19, workflow after Step 8. The owner restored the [manual implementation workflow](master_plan.md#how-to-work-through-the-plan) for Step 9 onward. Start at the feature entry point, provide one focused batch in chat and review the user’s applied changes before continuing. Testing steps retain direct test and fixture edits.
 - 2026-12-19, Step 8. Expanded [cleaning and chunking tests](../src/articles/tests/ingestion/test_chunking.py) with deterministic Word-style RTL text, lists, adjacent spans, unsafe and empty input, mixed identities, repeated headings and independent citation and token checks. Added [settings tests](../src/core/tests/config/test_settings.py) for defaults, overrides, invalid limits and credential redaction.
 - 2026-12-19, Step 8. The [rebuild regression](../src/articles/tests/ingestion/test_vector_storage.py) checks committed publication state through fresh PostgreSQL sessions. Old vectors disappear before replacement chunking. Partial work and a delayed pre-deletion result stay unpublished. Restoration with the same upstream version requires a new generation with exact citations. This measures active-generation visibility at the storage boundary. Retrieval ranking and endpoint behavior remain later work.
@@ -86,9 +126,9 @@ Track the [approved master plan](master_plan.md). Record completion dates as YYY
 
 - 2026-12-20, Steps 21–22 (approved design, implementation pending). Supersedes the December 19 full HTML and passage-role proposals. To reduce output cost and protect source text, send the title and numbered sanitized blocks to DeepInfra for a [heading plan](spec.md#agent-input-and-output). Python adds a missing `h1`, replaces only an exact duplicate IOQS `h1` or preserves a distinct one. Insert supported `h2` titles or promote existing wording. Defer nested generation and body restructuring. Track editorial provenance, enforce [exact text preservation](spec.md#verbatim-preservation-and-publication), reuse validated results and fall back after at most one retry. Keep Step 7 unchanged. After Step 20B, compare the 20-article sample against deterministic retrieval before enabling by default.
 
-- 2026-12-19, Steps 13, 17, 25 and all future HTML pages. Start with a [complete static UI](spec.md#html-pages-and-feature-ownership) so the user can copy the styled markup once. Review the copied template before the user adds data bindings, HTMX and Alpine.js in later checkpoints. This changes handoff order only.
+- 2026-12-19, Steps 9, 13, 17 and all future HTML pages. Start with a [complete static UI](spec.md#html-pages-and-feature-ownership) so the user can copy the styled markup once. Review the copied template before the user adds data bindings, HTMX and Alpine.js in later checkpoints. This changes handoff order only.
 
-- 2026-12-19, post-deployment order. Preserve Steps 13–14 and early IOQS access at 14B. Remove the retrieval improvement pair without a placeholder. After Step 20B, deliver AI formatting (21–22), [job monitoring](spec.md#background-job-monitoring) (25–26) and scheduling (27–28). The numbering gap is intentional. Use read-only job checks on request, including initial scheduled runs. This order supersedes earlier numbering.
+- 2026-12-19, post-deployment order. Preserve Steps 13–14 and early IOQS access at 14B. Remove the retrieval improvement pair without a placeholder. After Step 20B, deliver AI formatting (21–22) and scheduling (27–28). The numbering gap is intentional. Use read-only job checks on request, including initial scheduled runs. This order supersedes earlier numbering.
 
 - 2026-12-19, Steps 9–10, 27–28 and later resource milestones. Adopt [three independent background tasks](spec.md#61-scheduling-jobs-and-recovery) for articles, tags and verse explanations. Each run covers one resource so progress, retries and failures remain independent. This supersedes the mixed-job plan while retaining defensive storage tests. Build articles first and reuse the workflow behind each later task.
 

@@ -8,6 +8,7 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 
 from src.core.config.settings import Settings, get_settings
 
@@ -76,16 +77,39 @@ class RuntimeTests(unittest.TestCase):
     def test_lifespan_and_health(self) -> None:
         from src.main import create_app
 
-        settings = Settings(_env_file=None, environment="production", show_openapi=False)
+        settings = Settings(
+            _env_file=None,
+            environment="production",
+            show_openapi=False,
+            authorization_secret=SecretStr("test-only"),
+        )
         with patch("src.main.get_settings", return_value=settings):
             with TestClient(create_app()) as client:
                 response = client.get("/health")
                 self.assertIs(client.app_state["settings"], settings)
                 self.assertEqual(client.get("/openapi.json").status_code, 404)
+                # Public routes follow normal method handling.
                 self.assertEqual(client.post("/health").status_code, 405)
+                headers = {"Authorization": "test-only"}
+                self.assertEqual(client.post("/health", headers=headers).status_code, 405)
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json(), {"status": "ok"})
+
+    def test_unconfigured_login(self) -> None:
+        from src.main import create_app
+
+        settings = Settings(_env_file=None, ADMIN_PASSWORD_HASH=None, ADMIN_EMAIL="")
+        with patch("src.main.get_settings", return_value=settings):
+            with TestClient(create_app()) as client:
+                response = client.get("/login", follow_redirects=False)
+
+        self.assertEqual(response.status_code, 503)
+        self.assertTrue(response.headers["content-type"].startswith("text/html"))
+        self.assertIn("تسجيل الدخول", response.text)
+        self.assertNotIn("cdn.jsdelivr.net", response.text)
+        self.assertNotIn("<form", response.text)
+        self.assertNotIn("set-cookie", response.headers)
 
     def test_openapi_can_be_enabled(self) -> None:
         from src.main import create_app
