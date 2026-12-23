@@ -1,0 +1,54 @@
+{% from "ingestion/templates/components/job_fields.html" import percentage %}
+
+{% set detail_url = url_for("job_detail", job_id=job.id).path %}
+{% set item_query = {
+    "page": page, "kind": "invalid" if filters.error else filters.kind,
+    "failed_phase": filters.failed_phase.value if filters.failed_phase else "",
+    "upstream_id": filters.upstream_id or ""
+} | urlencode %}
+{% set applied_query = item_query ~ "&item_page=" ~ items.page %}
+{% set active = job.status.value in ("queued", "running") %}
+<div id="job-detail" hx-history="false" class="space-y-6 tabular-nums">
+    <nav class="flex flex-wrap items-center justify-between gap-3" aria-label="Job navigation">
+        <a class="btn btn-outline btn-sm" href="{{ url_for('jobs_page').path }}?page={{ page }}">
+            <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M20 12H4m7-7-7 7 7 7"/>
+            </svg>
+            Back to jobs
+        </a>
+        {# Refresh only evidence and option labels. Keep the form, unsaved edits and action dialogs in place. #}
+        <span id="job-refresh" class="flex flex-wrap items-center gap-2 text-sm text-base-content/70"
+              {% if active %}
+              hx-get="{{ url_for('job_progress_fragment', job_id=job.id).path }}?{{ applied_query }}"
+              hx-trigger="every {{ poll_seconds }}s [!document.hidden &amp;&amp; document.hasFocus()]"
+              hx-sync="#job-detail:drop" hx-swap="outerHTML" hx-select="#job-refresh"
+              hx-select-oob="#job-overview, #job-inventory, #processing-data, #processing-links, #item-summary,
+                             #count-all:innerHTML, #count-failed:innerHTML, #count-missing:innerHTML, #count-local_only:innerHTML,
+                             #item-results, #job-timeline, #delivery-evidence,
+                             #recovery-reason, #cancel-reason, #replace-reason"
+              {% endif %}>
+            {% if active %}
+            <span class="badge badge-soft badge-info">
+                <span class="size-2 rounded-full bg-current motion-safe:animate-pulse"></span>
+                Auto-refresh · {{ poll_seconds }}s
+            </span>
+            {% endif %}
+            Refreshed <time datetime="{{ progress.refreshed_at.isoformat() }}">{{ progress.refreshed_at.strftime("%d %b %Y, %H:%M:%S") }} UTC</time>
+        </span>
+        <a class="btn btn-ghost btn-sm" href="{{ detail_url }}?{{ applied_query }}">
+            <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/>
+            </svg>
+            Refresh
+        </a>
+    </nav>
+
+    {% include "ingestion/templates/components/job_overview.html" %}
+    {% include "ingestion/templates/components/job_inventory.html" %}
+    {% if processing %}
+    {% include "ingestion/templates/components/job_processing.html" %}
+    {% endif %}
+    {% include "ingestion/templates/components/job_items.html" %}
+    {% include "ingestion/templates/components/job_delivery.html" %}
+    {% include "ingestion/templates/components/job_actions.html" %}
+</div>

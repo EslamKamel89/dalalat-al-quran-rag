@@ -1,36 +1,47 @@
-{% macro confirm_action(title, action, endpoint, return_url) %}
+{% macro confirm_action(title, action, endpoint, return_url, operation="start", job_id=none) %}
+  {% set ref = "confirmation" if operation == "start" else operation %}
+  {% set guard = "" if operation == "start" else " || !can" ~ (operation | capitalize) %}
   <dialog
-    x-ref="confirmation"
+    x-ref="{{ ref }}"
     class="modal"
-    aria-labelledby="confirm-title"
+    aria-labelledby="confirm-{{ operation }}-title"
     @cancel="if (pending || result) $event.preventDefault()"
   >
     <form
       class="modal-box max-w-lg space-y-4 rounded-2xl p-5 shadow-xl sm:p-6"
       hx-post="{{ endpoint }}"
       hx-swap="none"
+      {% if operation == "start" %}
       hx-ext="job-json"
+      {% else %}
+      hx-params="none"
+      {% endif %}
       hx-sync="this:drop"
-      hx-on::config-request="event.detail.headers['Content-Type'] = 'application/json'
+      hx-on::config-request="{% if operation == 'start' %}event.detail.headers['Content-Type'] = 'application/json'{% endif %}
                                  event.detail.headers['X-CSRF-Token'] = document.cookie.match(/(?:^|; *)admin_csrf=([^;]+)/)?.[1] || ''"
-      @htmx:before-request="if (pending || result) $event.preventDefault(); else pending = true"
-      @htmx:after-request="result = jobResult($event.detail.xhr); pending = false"
+      @htmx:before-request="if (pending || result{{ guard }}) $event.preventDefault(); else pending = true"
+      @htmx:after-request="result = jobResult($event.detail.xhr, '{{ operation }}', {{ job_id | tojson }}); pending = false"
     >
       <header>
         <p
           class="text-xs font-bold uppercase tracking-widest text-base-content/60"
-          x-text="result ? 'Request result' : 'Step 2 of 2'"
+          x-text="result ? 'Request result' : '{{ "Step 2 of 2" if operation == "start" else "Confirm action" }}'"
         ></p>
-        <h3 id="confirm-title" class="mt-1 text-xl font-bold">{{ title }}</h3>
+        <h3 id="confirm-{{ operation }}-title" class="mt-1 text-xl font-bold">{{ title }}</h3>
       </header>
       {{ caller() }}
+      {% if operation != "start" %}
+      <p class="alert alert-warning alert-soft" x-show="!pending && !result && !can{{ operation | capitalize }}">
+        Eligibility changed. Close this dialog and check the latest job status.
+      </p>
+      {% endif %}
       <div role="status" class="alert text-sm" x-show="pending || result">
         <span
           class="loading loading-spinner loading-sm"
           x-show="pending"
           aria-hidden="true"
         ></span>
-        <span x-text="pending ? 'Submitting…' : result"></span>
+        <span x-text="pending ? 'Submitting…' : result?.message"></span>
       </div>
       <div
         class="flex flex-wrap justify-end gap-2 border-t border-base-300 pt-4"
@@ -40,58 +51,29 @@
           class="btn btn-ghost"
           :disabled="pending"
           x-show="!result"
-          @click="$refs.confirmation.close()"
+          @click="$refs.{{ ref }}.close()"
         >
-          Cancel
+          {{ "Go back" if operation == "cancel" else "Cancel" }}
         </button>
         <button
           type="submit"
-          class="btn btn-primary"
-          :disabled="pending"
+          class="btn {{ 'btn-error' if operation == 'cancel' else 'btn-primary' }}"
+          :disabled="pending{{ guard }}"
           x-show="!result"
         >
           {{ action }}
         </button>
-        <a class="btn btn-primary" x-show="result" href="{{ return_url }}"
-          >Refresh jobs</a
-        >
+        {% if operation == "start" %}
+        <a class="btn btn-primary" x-show="result" href="{{ return_url }}">Refresh jobs</a>
+        {% elif operation == "replace" %}
+        <template x-if="result?.replacementId">
+          <a class="btn btn-primary" :href="'{{ return_url }}/' + result.replacementId">Open replacement</a>
+        </template>
+        <button type="button" class="btn btn-primary" x-show="result && !result.replacementId" @click="window.location.reload()">Refresh job</button>
+        {% else %}
+        <button type="button" class="btn btn-primary" x-show="result" @click="window.location.reload()">Refresh job</button>
+        {% endif %}
       </div>
     </form>
   </dialog>
-
-  <script>
-    document.addEventListener("DOMContentLoaded", () => {
-      htmx.defineExtension("job-json", {
-        // Only named fields travel to the API, e.g. {"mode":"embed_only"}.
-        encodeParameters(xhr, fields) {
-          return JSON.stringify(Object.fromEntries(fields.entries()));
-        },
-      });
-    });
-
-    function jobResult(xhr) {
-      if (xhr.status === 401) return "Session expired. Sign in again.";
-      if (xhr.status === 403)
-        return "Security check failed. Refresh before trying again.";
-      if (xhr.status === 409)
-        return "Another article job is already queued or running.";
-      if (xhr.status === 422) return "Choose a valid ingestion mode.";
-      // A 503 can still mean job 42 was saved. Never echo server error text.
-      let body;
-      try {
-        body = JSON.parse(xhr.responseText);
-      } catch {}
-      const saved = xhr.status === 503 ? body?.detail : body;
-      const id = saved?.job_id;
-      if (Number.isSafeInteger(id) && id > 0) {
-        if (xhr.status === 202) return `Job #${id} accepted.`;
-        if (xhr.status === 503) {
-          const outcome =
-            saved.dispatch_outcome === "rejected" ? "rejected" : "unconfirmed";
-          return `Job #${id} saved. Dispatch ${outcome}. Check the list before retrying.`;
-        }
-      }
-      return "Request outcome unknown. Check the job list before retrying.";
-    }
-  </script>
 {% endmacro %}

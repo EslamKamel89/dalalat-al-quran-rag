@@ -1,3 +1,4 @@
+{% import "dashboard/templates/components/record_list.html" as records %}
 {% from "articles/templates/components/article_status.html" import status_tones %}
 {% set list_url = url_for("articles_page").path %}
 {% set query = (filters | urlencode ~ "&") if filters else "" %}
@@ -42,126 +43,80 @@
         </div>
     </section>
 
-    <section aria-labelledby="results-heading" class="rounded-2xl border border-base-300 bg-base-100 shadow-sm">
-        <div class="space-y-4 p-4 sm:p-5">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-                <h2 id="results-heading" class="text-lg font-bold">Article records</h2>
-                <span class="text-sm text-base-content/70">Local ID descending</span>
+    {% call records.card("results-heading", "Article records", "Local ID descending") %}
+        <form method="get" action="{{ list_url }}" hx-get="{{ list_url }}"
+              hx-trigger="submit, change target:select" role="search" aria-label="Search articles" class="space-y-4 px-4 pb-4 sm:px-5 sm:pb-5">
+            <div class="flex flex-wrap items-end gap-2">
+                <div class="min-w-0 grow basis-56">
+                    <label for="article-query" class="mb-1 block text-sm font-bold">Search</label>
+                    <div class="input w-full">
+                        <svg class="size-5 shrink-0 text-base-content/60" viewBox="0 0 24 24" fill="none"
+                             stroke="currentColor" stroke-width="2" aria-hidden="true">
+                            <circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/>
+                        </svg>
+                        <input type="search" dir="auto" id="article-query" class="min-w-0 grow" name="q" value="{{ filters.get('q', '') }}"
+                               placeholder="Title, local ID or upstream ID"/>
+                    </div>
+                </div>
+                <button type="submit" class="btn btn-primary px-6">Search</button>
+                <a class="btn btn-ghost" href="{{ list_url }}" hx-get="{{ list_url }}">Clear filters</a>
             </div>
-            <form method="get" action="{{ list_url }}" hx-get="{{ list_url }}"
-                  hx-trigger="submit, change target:select" role="search" aria-label="Search articles" class="space-y-4">
-                <div class="flex flex-wrap items-end gap-2">
-                    <div class="min-w-0 grow basis-56">
-                        <label for="article-query" class="mb-1 block text-sm font-bold">Search</label>
-                        <div class="input w-full">
-                            <svg class="size-5 shrink-0 text-base-content/60" viewBox="0 0 24 24" fill="none"
-                                 stroke="currentColor" stroke-width="2" aria-hidden="true">
-                                <circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/>
-                            </svg>
-                            <input type="search" dir="auto" id="article-query" class="min-w-0 grow" name="q" value="{{ filters.get('q', '') }}"
-                                   placeholder="Title, local ID or upstream ID"/>
-                        </div>
-                    </div>
-                    <button type="submit" class="btn btn-primary px-6">Search</button>
-                    <a class="btn btn-ghost" href="{{ list_url }}" hx-get="{{ list_url }}">Clear filters</a>
+            <div class="grid gap-3 sm:grid-cols-3">
+                {% for key, label, options in [
+                    ("status", "Indexing status", status_tones),
+                    ("deleted", "Soft delete status", {"no": "Not soft deleted", "yes": "Soft deleted"}),
+                    ("active", "Active generation", {"yes": "Present", "no": "None"})
+                ] %}
+                <div>
+                    <label class="mb-1 block text-sm font-bold" for="filter-{{ key }}">{{ label }}</label>
+                    <select id="filter-{{ key }}" name="{{ key }}" class="select w-full">
+                        <option value="">All</option>
+                        {% for value, option in options.items() %}
+                        <option value="{{ value }}"{% if filters.get(key) == value %} selected{% endif %}>{{ value if key == "status" else option }}</option>
+                        {% endfor %}
+                    </select>
                 </div>
-                <div class="grid gap-3 sm:grid-cols-3">
-                    {% for key, label, options in [
-                        ("status", "Indexing status", status_tones),
-                        ("deleted", "Soft delete status", {"no": "Not soft deleted", "yes": "Soft deleted"}),
-                        ("active", "Active generation", {"yes": "Present", "no": "None"})
-                    ] %}
-                    <div>
-                        <label class="mb-1 block text-sm font-bold" for="filter-{{ key }}">{{ label }}</label>
-                        <select id="filter-{{ key }}" name="{{ key }}" class="select w-full">
-                            <option value="">All</option>
-                            {% for value, option in options.items() %}
-                            <option value="{{ value }}"{% if filters.get(key) == value %} selected{% endif %}>{{ value if key == "status" else option }}</option>
-                            {% endfor %}
-                        </select>
-                    </div>
-                    {% endfor %}
-                </div>
-            </form>
-        </div>
-
-        {% if rows %}
-        <div class="overflow-x-auto border-y border-base-300" role="region" aria-labelledby="results-heading" tabindex="0">
-            <table class="table min-w-4xl text-start tabular-nums">
-                <caption class="sr-only">Articles by descending local ID</caption>
-                <thead class="bg-base-200 text-sm whitespace-nowrap text-base-content/80">
-                    <tr>
-                        <th scope="col" aria-sort="descending">Local ID ↓</th>
-                        <th scope="col">Upstream ID</th>
-                        <th scope="col">Article title</th>
-                        <th scope="col">Indexing status</th>
-                        <th scope="col">Chunks</th>
-                        <th scope="col">Embeddings</th>
-                        <th scope="col">Last ingestion time</th>
-                        <th scope="col">Deleted At</th>
-                        <th scope="col">Details</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for row in rows %}
-                    <tr class="hover:bg-base-200/50">
-                        <td>{{ row.id }}</td>
-                        <td class="text-base-content/70">{{ row.upstream_id }}</td>
-                        <th scope="row" class="min-w-52 max-w-xs font-bold whitespace-normal wrap-anywhere">
-                            <bdi lang="ar" dir="rtl">{{ row.name }}</bdi>
-                            {% if row.deleted_at %}
-                            <span class="badge badge-sm badge-error badge-outline mt-1 flex">Soft deleted</span>
-                            {% endif %}
-                        </th>
-                        <td><span class="badge badge-soft whitespace-nowrap {{ status_tones[row.indexing_status] }}">{{ row.indexing_status.value }}</span></td>
-                        <td>{{ row.chunks }}</td>
-                        <td>{{ row.vectors }}</td>
-                        <td><time dir="ltr" datetime="{{ row.last_ingestion_time.isoformat() }}" class="inline-block whitespace-nowrap">{{ row.last_ingestion_time.date() }}<br><span class="text-xs text-base-content/70">{{ row.last_ingestion_time.strftime("%H:%M") }} UTC</span></time></td>
-                        <td>
-                            {% if row.deleted_at %}
-                            <time datetime="{{ row.deleted_at.isoformat() }}" class="inline-block whitespace-nowrap">{{ row.deleted_at.date() }}<br><span class="text-xs text-base-content/70">{{ row.deleted_at.strftime("%H:%M:%S %Z") }}</span></time>
-                            {% else %}
-                            <span class="text-base-content/60">—</span>
-                            {% endif %}
-                        </td>
-                        <td><a href="{{ url_for('article_detail', article_id=row.id).path }}?{{ query }}page={{ page }}" class="btn btn-sm btn-outline" aria-label="View details for article {{ row.id }}">View</a></td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </div>
-
-        <div class="flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
-            <p class="text-sm">Showing <bdi>{{ first }}–{{ last }}</bdi> of <strong>{{ totals.total }}</strong> articles</p>
-            <nav hx-boost="true" aria-label="Article pages" class="flex flex-wrap items-center gap-1">
-                {% if page > 1 %}
-                <a class="btn btn-sm btn-ghost" rel="prev" href="?{{ query }}page={{ page - 1 }}">Previous</a>
-                {% else %}
-                <button type="button" class="btn btn-sm btn-ghost" disabled>Previous</button>
-                {% endif %}
-                {% for number in numbers %}
-                <a href="?{{ query }}page={{ number }}" aria-label="Page {{ number }}"
-                   class="btn btn-sm btn-square {% if number == page %}btn-primary{% else %}btn-ghost{% endif %}"
-                   {% if number == page %}aria-current="page"{% endif %}>{{ number }}</a>
                 {% endfor %}
-                {% if page < pages %}
-                <a class="btn btn-sm btn-ghost" rel="next" href="?{{ query }}page={{ page + 1 }}">Next</a>
-                {% else %}
-                <button type="button" disabled class="btn btn-sm btn-ghost">Next</button>
-                {% endif %}
-            </nav>
-            <span class="text-sm text-base-content/70">Page {{ page }} of {{ pages }}</span>
-        </div>
+            </div>
+        </form>
+        {% if rows %}
+        {% call records.table("results-heading", "Articles by descending local ID", [
+            "Local ID ↓", "Upstream ID", "Article title", "Indexing status", "Chunks",
+            "Embeddings", "Last ingestion time", "Deleted At"
+        ], descending="Local ID ↓") %}
+            {% for row in rows %}
+            <tr class="hover:bg-base-200/50">
+                <td>{{ row.id }}</td>
+                <td class="text-base-content/70">{{ row.upstream_id }}</td>
+                <th scope="row" class="min-w-52 max-w-xs font-bold whitespace-normal wrap-anywhere">
+                    <bdi lang="ar" dir="rtl">{{ row.name }}</bdi>
+                    {% if row.deleted_at %}
+                    <span class="badge badge-sm badge-error badge-outline mt-1 flex">Soft deleted</span>
+                    {% endif %}
+                </th>
+                <td><span class="badge badge-soft whitespace-nowrap {{ status_tones[row.indexing_status] }}">{{ row.indexing_status.value }}</span></td>
+                <td>{{ row.chunks }}</td>
+                <td>{{ row.vectors }}</td>
+                <td><time dir="ltr" datetime="{{ row.last_ingestion_time.isoformat() }}" class="inline-block whitespace-nowrap">{{ row.last_ingestion_time.date() }}<br><span class="text-xs text-base-content/70">{{ row.last_ingestion_time.strftime("%H:%M") }} UTC</span></time></td>
+                <td>
+                    {% if row.deleted_at %}
+                    <time datetime="{{ row.deleted_at.isoformat() }}" class="inline-block whitespace-nowrap">{{ row.deleted_at.date() }}<br><span class="text-xs text-base-content/70">{{ row.deleted_at.strftime("%H:%M:%S %Z") }}</span></time>
+                    {% else %}
+                    <span class="text-base-content/60">—</span>
+                    {% endif %}
+                </td>
+                {% set detail_url = url_for("article_detail", article_id=row.id).path ~ "?" ~ query ~ "page=" ~ page %}
+                {{ records.view(detail_url, "View details for article " ~ row.id) }}
+            </tr>
+            {% endfor %}
+        {% endcall %}
+        {% call records.pagination("Article pages", "?" ~ query ~ "page=", page, pages, numbers, boost=true) %}
+            Showing <bdi>{{ first }}–{{ last }}</bdi> of <strong>{{ totals.total }}</strong> articles
+        {% endcall %}
         {% elif filters %}
-        <div id="articles-no-match" class="border-t border-base-300 px-6 py-14 text-center">
-            <h3 class="text-lg font-bold">No matching articles</h3>
-            <p class="mt-2 text-base-content/70">Try a different title or clear the filters.</p>
-        </div>
+        {{ records.empty("articles-no-match", "No matching articles", "Try a different title or clear the filters.") }}
         {% else %}
-        <div id="articles-empty" class="border-t border-base-300 px-6 py-14 text-center">
-            <h3 class="text-lg font-bold">No articles yet</h3>
-            <p class="mt-2 text-base-content/70">Articles will appear here after ingestion.</p>
-        </div>
+        {{ records.empty("articles-empty", "No articles yet", "Articles will appear here after ingestion.") }}
         {% endif %}
-    </section>
+    {% endcall %}
 </div>

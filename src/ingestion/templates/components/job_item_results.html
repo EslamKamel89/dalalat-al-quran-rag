@@ -1,0 +1,65 @@
+<div id="item-results">
+    {% if not filters.error and not items.total %}
+    <p class="m-5 rounded-xl bg-base-200 p-4 text-center text-sm">{{ "No items match these filters." if inventory.total else "No items recorded for this job." }}</p>
+    {% endif %}
+    {% if items.rows %}
+    <ul class="divide-y divide-base-300 border-y border-base-300 text-sm" aria-label="Recorded job items">
+        {% for item, article_id in items.rows %}
+        <li class="grid gap-4 p-5 wrap-anywhere hover:bg-base-200/40 md:grid-cols-3">
+            <div class="space-y-2">
+                {% if item.title %}
+                <h3 class="text-lg font-bold" lang="ar" dir="rtl">{{ item.title }}</h3>
+                {% else %}
+                <h3 class="font-bold">Title unavailable</h3>
+                {% endif %}
+                <p>Upstream #{{ item.upstream_id }} ·
+                    {% if article_id is not none %}
+                    <a id="item-{{ item.upstream_id }}" class="link font-bold" href="{{ url_for('article_detail', article_id=article_id).path }}">Article #{{ article_id }}</a>
+                    {% elif item.source_id is none %}Local ID unavailable
+                    {% else %}Local #{{ item.source_id }}{% if job.source_type.value == "article" %} · No current match{% endif %}
+                    {% endif %}
+                </p>
+            </div>
+            <div class="space-y-2">
+                <p>{{ "Missing" if item.is_missing else "Local-only" if item.local_only else "Upstream" }} ·
+                    {{ item.action.value | replace("_", " ") | capitalize if item.action else "No mirror action" }}</p>
+                {% if item.failed %}
+                <span class="badge badge-error badge-soft">Failed at {{ item.failed_phase.value if item.failed_phase else "unknown phase" }}</span>
+                {% else %}
+                <p class="text-base-content/70">No failure recorded</p>
+                {% endif %}
+                {% if item.incompatible_generation_id is not none %}
+                <p>Incompatible generation #{{ item.incompatible_generation_id }}</p>
+                {% endif %}
+            </div>
+            <dl class="space-y-2">
+                {% for label, at in [("Snapshot ingested", item.snapshot_ingested_at), ("Snapshot deleted", item.snapshot_deleted_at)] %}
+                <div class="flex flex-wrap justify-between gap-x-2">
+                    <dt class="text-base-content/70">{{ label }}</dt>
+                    <dd>{% if at %}<time datetime="{{ at.isoformat() }}">{{ at.astimezone(utc).strftime("%d %b %Y, %H:%M:%S") }} UTC</time>{% else %}Unknown{% endif %}</dd>
+                </div>
+                {% endfor %}
+            </dl>
+        </li>
+        {% endfor %}
+    </ul>
+    <div class="flex flex-wrap items-center justify-between gap-3 p-5 text-sm">
+        <p>{{ items.first }}–{{ items.last }} of {{ items.total }} · Upstream ID ascending</p>
+        {% if items.pages > 1 %}
+        {% set base = detail_url ~ "?" ~ item_query ~ "&item_page=" %}
+        <nav class="join flex-wrap" aria-label="Item pages" hx-boost="true">
+            {% if items.page > 1 %}
+            <a class="btn btn-sm join-item" id="items-prev" rel="prev" href="{{ base }}{{ items.page - 1 }}#items">Previous</a>
+            {% endif %}
+            {% for number in items.numbers %}
+            <a id="items-page-{{ number }}" class="btn btn-sm join-item{% if number == items.page %} btn-primary{% endif %}"
+               {% if number == items.page %}aria-current="page"{% endif %} href="{{ base }}{{ number }}#items">{{ number }}</a>
+            {% endfor %}
+            {% if items.page < items.pages %}
+            <a class="btn btn-sm join-item" id="items-next" rel="next" href="{{ base }}{{ items.page + 1 }}#items">Next</a>
+            {% endif %}
+        </nav>
+        {% endif %}
+    </div>
+    {% endif %}
+</div>

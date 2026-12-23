@@ -546,7 +546,7 @@
     "summary": "English login form with conditional errors and CSRF protection."
   },
   "src/ingestion/routes/dashboard.py": {
-    "summary": "Renders protected job history, active article phases and manual pagination from committed records.",
+    "summary": "Serve protected job history, detail and polling responses from committed data, with action eligibility and applied filters.",
     "namespace": "src.ingestion.routes.dashboard",
     "functions": [
       {
@@ -574,11 +574,142 @@
           }
         ],
         "returns": "HTMLResponse"
+      },
+      {
+        "name": "job_detail",
+        "async": true,
+        "decorators": [
+          "router.get('/jobs/{job_id}', response_class=HTMLResponse)"
+        ],
+        "parameters": [
+          {
+            "name": "job_id",
+            "kind": "positional_or_keyword",
+            "type": "str"
+          },
+          {
+            "name": "request",
+            "kind": "positional_or_keyword",
+            "type": "Request"
+          },
+          {
+            "name": "session_factory",
+            "kind": "positional_or_keyword",
+            "type": "SessionFactoryDep"
+          },
+          {
+            "name": "settings",
+            "kind": "positional_or_keyword",
+            "type": "SettingsDep"
+          }
+        ],
+        "returns": "HTMLResponse"
+      },
+      {
+        "name": "job_progress_fragment",
+        "async": true,
+        "decorators": [
+          "router.get('/jobs/{job_id}/progress', response_class=HTMLResponse)"
+        ],
+        "parameters": [
+          {
+            "name": "job_id",
+            "kind": "positional_or_keyword",
+            "type": "str"
+          },
+          {
+            "name": "request",
+            "kind": "positional_or_keyword",
+            "type": "Request"
+          },
+          {
+            "name": "session_factory",
+            "kind": "positional_or_keyword",
+            "type": "SessionFactoryDep"
+          },
+          {
+            "name": "settings",
+            "kind": "positional_or_keyword",
+            "type": "SettingsDep"
+          }
+        ],
+        "returns": "HTMLResponse"
+      },
+      {
+        "name": "render_job_detail",
+        "async": true,
+        "parameters": [
+          {
+            "name": "job_id",
+            "kind": "positional_or_keyword",
+            "type": "str"
+          },
+          {
+            "name": "request",
+            "kind": "positional_or_keyword",
+            "type": "Request"
+          },
+          {
+            "name": "session_factory",
+            "kind": "positional_or_keyword",
+            "type": "SessionFactory"
+          },
+          {
+            "name": "settings",
+            "kind": "positional_or_keyword",
+            "type": "Settings"
+          },
+          {
+            "name": "fragment",
+            "kind": "positional_or_keyword",
+            "type": "bool"
+          }
+        ],
+        "returns": "HTMLResponse"
+      }
+    ]
+  },
+  "src/ingestion/routes/dashboard_params.py": {
+    "summary": "Parse page numbers and bounded PostgreSQL IDs and validate job item filters.",
+    "namespace": "src.ingestion.routes.dashboard_params",
+    "functions": [
+      {
+        "name": "history_page_number",
+        "parameters": [
+          {
+            "name": "page",
+            "kind": "positional_or_keyword",
+            "type": "str"
+          }
+        ],
+        "returns": "int"
+      },
+      {
+        "name": "positive_id",
+        "parameters": [
+          {
+            "name": "raw",
+            "kind": "positional_or_keyword",
+            "type": "str"
+          }
+        ],
+        "returns": "int | None"
+      },
+      {
+        "name": "job_item_filters",
+        "parameters": [
+          {
+            "name": "request",
+            "kind": "positional_or_keyword",
+            "type": "Request"
+          }
+        ],
+        "returns": "ItemFilters"
       }
     ]
   },
   "src/ingestion/repositories/dashboard.py": {
-    "summary": "Reads active article work and a bounded job page with elapsed times and resource-scoped failure counts.",
+    "summary": "Bound job and item pagination and read active article work and job history with failure counts and elapsed time.",
     "namespace": "src.ingestion.repositories.dashboard",
     "classes": [
       {
@@ -589,6 +720,38 @@
       }
     ],
     "functions": [
+      {
+        "name": "page_bounds",
+        "parameters": [
+          {
+            "name": "page",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          },
+          {
+            "name": "total",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          }
+        ],
+        "returns": "tuple[int, int]"
+      },
+      {
+        "name": "page_numbers",
+        "parameters": [
+          {
+            "name": "page",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          },
+          {
+            "name": "pages",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          }
+        ],
+        "returns": "range"
+      },
       {
         "name": "read_job_page",
         "async": true,
@@ -605,17 +768,201 @@
           }
         ],
         "returns": "JobPage"
+      },
+      {
+        "name": "execution_duration",
+        "parameters": [
+          {
+            "name": "job",
+            "kind": "positional_or_keyword",
+            "type": "IngestionJob"
+          },
+          {
+            "name": "refreshed_at",
+            "kind": "positional_or_keyword",
+            "type": "datetime"
+          }
+        ],
+        "returns": "timedelta | None"
+      }
+    ]
+  },
+  "src/ingestion/repositories/dashboard_detail.py": {
+    "summary": "Read a named job and its safe pinned model fields, inventory, current article evidence and any blocker for replacement.",
+    "namespace": "src.ingestion.repositories.dashboard_detail",
+    "classes": [
+      {
+        "name": "PinnedModel"
+      },
+      {
+        "name": "JobDetail"
+      }
+    ],
+    "functions": [
+      {
+        "name": "read_job_detail",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session",
+            "kind": "positional_or_keyword",
+            "type": "AsyncSession"
+          },
+          {
+            "name": "job_id",
+            "kind": "positional_or_keyword",
+            "type": "int | None"
+          }
+        ],
+        "returns": "JobDetail | None"
+      },
+      {
+        "name": "pinned_model",
+        "parameters": [
+          {
+            "name": "model",
+            "kind": "positional_or_keyword",
+            "type": "EmbeddingModel | None"
+          }
+        ],
+        "returns": "PinnedModel | None"
+      }
+    ]
+  },
+  "src/ingestion/repositories/dashboard_inventory.py": {
+    "summary": "Group historical job items into resource-scoped mirror outcomes, failures by phase and reliable inventory coverage.",
+    "namespace": "src.ingestion.repositories.dashboard_inventory",
+    "classes": [
+      {
+        "name": "JobInventory"
+      }
+    ],
+    "functions": [
+      {
+        "name": "read_job_inventory",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session",
+            "kind": "positional_or_keyword",
+            "type": "AsyncSession"
+          },
+          {
+            "name": "job",
+            "kind": "positional_or_keyword",
+            "type": "IngestionJob"
+          }
+        ],
+        "returns": "JobInventory"
+      }
+    ]
+  },
+  "src/ingestion/repositories/dashboard_items.py": {
+    "summary": "Typed filters and stable 20-row pages of historical job items with current article links only for matching identities.",
+    "namespace": "src.ingestion.repositories.dashboard_items",
+    "classes": [
+      {
+        "name": "ItemFilters"
+      },
+      {
+        "name": "JobItemPage"
+      }
+    ],
+    "functions": [
+      {
+        "name": "read_job_items",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session",
+            "kind": "positional_or_keyword",
+            "type": "AsyncSession"
+          },
+          {
+            "name": "job",
+            "kind": "positional_or_keyword",
+            "type": "IngestionJob"
+          },
+          {
+            "name": "filters",
+            "kind": "positional_or_keyword",
+            "type": "ItemFilters"
+          },
+          {
+            "name": "page",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          }
+        ],
+        "returns": "JobItemPage"
+      }
+    ]
+  },
+  "src/ingestion/repositories/dashboard_processing.py": {
+    "summary": "Aggregates current article indexing states and retained generations by saved identity, with model-scoped chunk, token and vector evidence.",
+    "namespace": "src.ingestion.repositories.dashboard_processing",
+    "classes": [
+      {
+        "name": "ArticleProcessing"
+      }
+    ],
+    "functions": [
+      {
+        "name": "read_article_processing",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session",
+            "kind": "positional_or_keyword",
+            "type": "AsyncSession"
+          },
+          {
+            "name": "job_id",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          },
+          {
+            "name": "model_id",
+            "kind": "positional_or_keyword",
+            "type": "int | None"
+          }
+        ],
+        "returns": "ArticleProcessing"
       }
     ]
   },
   "src/ingestion/templates/components/active_job.html": {
-    "summary": "Active article job, phase progress and cancellation notice."
+    "summary": "Active article job link, phase progress and cancellation notice."
+  },
+  "src/ingestion/templates/components/job_overview.html": {
+    "summary": "Show job status, execution timing, phases and the saved embedding model configuration."
+  },
+  "src/ingestion/templates/components/job_phases.html": {
+    "summary": "Shows all four phases with requested, skipped and recorded states on job detail."
+  },
+  "src/ingestion/templates/components/job_inventory.html": {
+    "summary": "Shows saved scan checkpoints, upstream coverage, mirror actions and independent item flags. Embed skips inventory."
+  },
+  "src/ingestion/templates/components/job_processing.html": {
+    "summary": "Responsive status distributions, model-scoped chunk counts, measured tokens, vector coverage and expandable article inspection links."
+  },
+  "src/ingestion/templates/components/job_item_results.html": {
+    "summary": "Render paginated historical items with saved titles, outcomes, snapshot dates and verified article links."
+  },
+  "src/ingestion/templates/components/job_items.html": {
+    "summary": "Show job and item failure summaries, filters and the item results component."
+  },
+  "src/ingestion/templates/components/job_actions.html": {
+    "summary": "Renders recovery, cancellation and replacement cards. Refreshes eligibility without replacing focused buttons."
+  },
+  "src/ingestion/templates/components/job_delivery.html": {
+    "summary": "Shows the UTC timeline, dispatch, recovery counts and saved cancellation state."
   },
   "src/ingestion/templates/components/job_fields.html": {
-    "summary": "Shared job status badges, UTC timestamps, durations and mode labels."
+    "summary": "Shared job badges, UTC timestamps, durations, percentages and mode labels."
   },
   "src/ingestion/templates/components/job_history.html": {
-    "summary": "Recent jobs table, empty history and page navigation."
+    "summary": "Recent jobs table with job ID links and View buttons preserving the list page, empty history and pagination."
   },
   "src/ingestion/templates/components/start_ingestion.html": {
     "summary": "Single-mode picker with labels highlighted by the execution plan."
@@ -623,11 +970,23 @@
   "src/ingestion/templates/components/confirm_ingestion.html": {
     "summary": "Article mode summary, planned phases and expected outcomes for the confirmation dialog."
   },
+  "src/ingestion/templates/components/confirm_job_actions.html": {
+    "summary": "Confirms recovery, cancellation and replacement by job ID and saved mode outside progress and filter swaps."
+  },
+  "src/ingestion/templates/components/job_submission.html": {
+    "summary": "Encode explicit starts as JSON and interpret sanitized results and validated job IDs for all dashboard actions."
+  },
   "src/ingestion/templates/components/confirmation.html": {
-    "summary": "Reusable job confirmation dialog with session CSRF, JSON submission, duplicate protection and safe dispatch results."
+    "summary": "Render shared confirmation dialogs with session CSRF, duplicate protection, pending state and result navigation."
   },
   "src/ingestion/templates/screens/jobs.html": {
     "summary": "Live job history with active article work, manual refresh, pagination and explicit-mode article ingestion."
+  },
+  "src/ingestion/templates/partials/job_detail.html": {
+    "summary": "Compose detail sections and refresh active evidence, counts and action availability without replacing controls."
+  },
+  "src/ingestion/templates/screens/job_detail.html": {
+    "summary": "Full protected job detail screen. Keeps confirmation and submission state outside refresh and filter swaps."
   },
   "src/dashboard/templates/layouts/layout.html": {
     "summary": "Shared English LTR dashboard with active Jobs and Articles navigation, Command+B sidebar toggle, browser-local compact preference, mobile drawer, HTMX logout and footer."
@@ -2968,98 +3327,10 @@
       }
     ]
   },
-  "src/ingestion/repositories/jobs.py": {
-    "summary": "Atomically claims queued jobs by resource, locks article admission and manages report reads and failures.",
-    "namespace": "src.ingestion.repositories.jobs",
-    "classes": [
-      {
-        "name": "ArticleIngestionBusyError",
-        "bases": [
-          "RuntimeError"
-        ]
-      }
-    ],
+  "src/ingestion/repositories/job_items.py": {
+    "summary": "Read saved article report items and record or clear processing failures with identity and phase checks.",
+    "namespace": "src.ingestion.repositories.job_items",
     "functions": [
-      {
-        "name": "lock_article_inventory",
-        "async": true,
-        "parameters": [
-          {
-            "name": "session",
-            "kind": "positional_or_keyword",
-            "type": "AsyncSession"
-          }
-        ],
-        "returns": "None"
-      },
-      {
-        "name": "require_idle_inventory",
-        "async": true,
-        "parameters": [
-          {
-            "name": "session",
-            "kind": "positional_or_keyword",
-            "type": "AsyncSession"
-          }
-        ],
-        "returns": "None"
-      },
-      {
-        "name": "claim_ingestion_job",
-        "async": true,
-        "parameters": [
-          {
-            "name": "session",
-            "kind": "positional_or_keyword",
-            "type": "AsyncSession"
-          },
-          {
-            "name": "job_id",
-            "kind": "keyword_only",
-            "type": "int"
-          },
-          {
-            "name": "source_type",
-            "kind": "keyword_only",
-            "type": "SourceType"
-          }
-        ],
-        "returns": "IngestionJob | None"
-      },
-      {
-        "name": "lock_article_job",
-        "async": true,
-        "parameters": [
-          {
-            "name": "session",
-            "kind": "positional_or_keyword",
-            "type": "AsyncSession"
-          },
-          {
-            "name": "job_id",
-            "kind": "positional_or_keyword",
-            "type": "int"
-          }
-        ],
-        "returns": "IngestionJob | None"
-      },
-      {
-        "name": "get_article_job",
-        "async": true,
-        "parameters": [
-          {
-            "name": "session",
-            "kind": "positional_or_keyword",
-            "type": "AsyncSession"
-          },
-          {
-            "name": "job_id",
-            "kind": "positional_or_keyword",
-            "type": "int"
-          }
-        ],
-        "returns": "IngestionJob"
-      },
       {
         "name": "get_article_items",
         "async": true,
@@ -3118,6 +3389,112 @@
           }
         ],
         "returns": "None"
+      }
+    ]
+  },
+  "src/ingestion/repositories/jobs.py": {
+    "summary": "Lock article admission, find active work, claim queued deliveries and lock individual jobs.",
+    "namespace": "src.ingestion.repositories.jobs",
+    "classes": [
+      {
+        "name": "ArticleIngestionBusyError",
+        "bases": [
+          "RuntimeError"
+        ]
+      }
+    ],
+    "functions": [
+      {
+        "name": "lock_article_inventory",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session",
+            "kind": "positional_or_keyword",
+            "type": "AsyncSession"
+          }
+        ],
+        "returns": "None"
+      },
+      {
+        "name": "require_idle_inventory",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session",
+            "kind": "positional_or_keyword",
+            "type": "AsyncSession"
+          }
+        ],
+        "returns": "None"
+      },
+      {
+        "name": "active_article_job_id",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session",
+            "kind": "positional_or_keyword",
+            "type": "AsyncSession"
+          }
+        ],
+        "returns": "int | None"
+      },
+      {
+        "name": "claim_ingestion_job",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session",
+            "kind": "positional_or_keyword",
+            "type": "AsyncSession"
+          },
+          {
+            "name": "job_id",
+            "kind": "keyword_only",
+            "type": "int"
+          },
+          {
+            "name": "source_type",
+            "kind": "keyword_only",
+            "type": "SourceType"
+          }
+        ],
+        "returns": "IngestionJob | None"
+      },
+      {
+        "name": "lock_article_job",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session",
+            "kind": "positional_or_keyword",
+            "type": "AsyncSession"
+          },
+          {
+            "name": "job_id",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          }
+        ],
+        "returns": "IngestionJob | None"
+      },
+      {
+        "name": "get_article_job",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session",
+            "kind": "positional_or_keyword",
+            "type": "AsyncSession"
+          },
+          {
+            "name": "job_id",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          }
+        ],
+        "returns": "IngestionJob"
       }
     ]
   },
@@ -3860,6 +4237,282 @@
             "kind": "positional_or_keyword"
           }
         ]
+      }
+    ]
+  },
+  "src/ingestion/tests/test_job_progress.py": {
+    "summary": "Verify mode and phase reporting, timing, ID bounds, eligibility transitions and safe model configuration.",
+    "namespace": "src.ingestion.tests.test_job_progress",
+    "functions": [
+      {
+        "name": "test_dashboard_ids_fit_postgresql_bigint",
+        "parameters": [],
+        "returns": "None"
+      },
+      {
+        "name": "test_phase_plan",
+        "decorators": [
+          "pytest.mark.parametrize('mode', list(IngestionMode))",
+          "pytest.mark.parametrize('status', list(Status))"
+        ],
+        "parameters": [
+          {
+            "name": "mode",
+            "kind": "positional_or_keyword",
+            "type": "IngestionMode"
+          },
+          {
+            "name": "status",
+            "kind": "positional_or_keyword",
+            "type": "Status"
+          }
+        ],
+        "returns": "None"
+      },
+      {
+        "name": "test_interrupted_plan_and_event_times",
+        "parameters": [],
+        "returns": "None"
+      },
+      {
+        "name": "test_cancelled_before_start",
+        "parameters": [],
+        "returns": "None"
+      },
+      {
+        "name": "test_action_boundaries",
+        "parameters": [],
+        "returns": "None"
+      },
+      {
+        "name": "test_legacy_pin_exposes_only_known_scalar_settings",
+        "parameters": [],
+        "returns": "None"
+      }
+    ]
+  },
+  "src/ingestion/tests/storage/dashboard_examples.py": {
+    "summary": "Provide typed job examples and HTML helpers for the authenticated dashboard fixture.",
+    "namespace": "src.ingestion.tests.storage.dashboard_examples",
+    "functions": [
+      {
+        "name": "article_job",
+        "parameters": [
+          {
+            "name": "status",
+            "kind": "positional_or_keyword",
+            "type": "Status"
+          },
+          {
+            "name": "job_id",
+            "kind": "positional_or_keyword",
+            "type": "int | None",
+            "default": "42"
+          }
+        ],
+        "returns": "IngestionJob"
+      },
+      {
+        "name": "read_page",
+        "async": true,
+        "parameters": [
+          {
+            "name": "client",
+            "kind": "positional_or_keyword",
+            "type": "AsyncClient"
+          },
+          {
+            "name": "url",
+            "kind": "positional_or_keyword",
+            "type": "str"
+          },
+          {
+            "name": "fragment",
+            "kind": "keyword_only",
+            "type": "bool",
+            "default": "False"
+          }
+        ],
+        "returns": "BeautifulSoup"
+      },
+      {
+        "name": "element",
+        "parameters": [
+          {
+            "name": "parent",
+            "kind": "positional_or_keyword",
+            "type": "Tag"
+          },
+          {
+            "name": "selector",
+            "kind": "positional_or_keyword",
+            "type": "str"
+          }
+        ],
+        "returns": "Tag"
+      },
+      {
+        "name": "attribute",
+        "parameters": [
+          {
+            "name": "node",
+            "kind": "positional_or_keyword",
+            "type": "Tag"
+          },
+          {
+            "name": "name",
+            "kind": "positional_or_keyword",
+            "type": "str"
+          }
+        ],
+        "returns": "str"
+      }
+    ]
+  },
+  "src/ingestion/tests/storage/test_job_detail.py": {
+    "summary": "Exercise protected job navigation, repeatable read snapshots, polling, item pagination, filters and safe rendering.",
+    "namespace": "src.ingestion.tests.storage.test_job_detail",
+    "functions": [
+      {
+        "name": "test_history_links_and_cookie_guard",
+        "parameters": [
+          {
+            "name": "dashboard",
+            "kind": "positional_or_keyword",
+            "type": "Dashboard"
+          }
+        ],
+        "returns": "None"
+      },
+      {
+        "name": "test_committed_page_and_items_share_one_snapshot",
+        "parameters": [
+          {
+            "name": "dashboard",
+            "kind": "positional_or_keyword",
+            "type": "Dashboard"
+          },
+          {
+            "name": "monkeypatch",
+            "kind": "positional_or_keyword",
+            "type": "pytest.MonkeyPatch"
+          }
+        ],
+        "returns": "None"
+      },
+      {
+        "name": "test_filtered_items_preserve_job_totals_and_pagination",
+        "parameters": [
+          {
+            "name": "dashboard",
+            "kind": "positional_or_keyword",
+            "type": "Dashboard"
+          }
+        ],
+        "returns": "None"
+      }
+    ]
+  },
+  "src/ingestion/tests/storage/test_job_processing.py": {
+    "summary": "Check historical coverage and current article, generation, chunk and vector identity against disposable PostgreSQL.",
+    "namespace": "src.ingestion.tests.storage.test_job_processing",
+    "functions": [
+      {
+        "name": "test_model_scope_and_article_identity",
+        "parameters": [
+          {
+            "name": "indexed",
+            "kind": "positional_or_keyword",
+            "type": "Dashboard"
+          }
+        ],
+        "returns": "None"
+      },
+      {
+        "name": "test_unreliable_totals_and_local_embedding",
+        "parameters": [
+          {
+            "name": "dashboard",
+            "kind": "positional_or_keyword",
+            "type": "Dashboard"
+          }
+        ],
+        "returns": "None"
+      }
+    ]
+  },
+  "src/ingestion/tests/storage/test_job_actions.py": {
+    "summary": "Verify session-protected cancellation, replacement and recovery through rendered forms with simulated dispatch.",
+    "namespace": "src.ingestion.tests.storage.test_job_actions",
+    "functions": [
+      {
+        "name": "action_path",
+        "parameters": [
+          {
+            "name": "html",
+            "kind": "positional_or_keyword",
+            "type": "Tag"
+          },
+          {
+            "name": "action",
+            "kind": "positional_or_keyword",
+            "type": "Literal['recover', 'cancel', 'replace']"
+          },
+          {
+            "name": "job_id",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          }
+        ],
+        "returns": "str"
+      },
+      {
+        "name": "test_cancellation_and_polling",
+        "decorators": [
+          "pytest.mark.parametrize('status', [Status.QUEUED, Status.RUNNING])"
+        ],
+        "parameters": [
+          {
+            "name": "dashboard",
+            "kind": "positional_or_keyword",
+            "type": "Dashboard"
+          },
+          {
+            "name": "status",
+            "kind": "positional_or_keyword",
+            "type": "Status"
+          },
+          {
+            "name": "monkeypatch",
+            "kind": "positional_or_keyword",
+            "type": "pytest.MonkeyPatch"
+          }
+        ],
+        "returns": "None"
+      },
+      {
+        "name": "test_replacement_and_delivery_recovery",
+        "decorators": [
+          "pytest.mark.parametrize('outcome', ['confirmed', 'unconfirmed', 'rejected'])"
+        ],
+        "parameters": [
+          {
+            "name": "dashboard",
+            "kind": "positional_or_keyword",
+            "type": "Dashboard"
+          },
+          {
+            "name": "outcome",
+            "kind": "positional_or_keyword",
+            "type": "Literal['confirmed', 'unconfirmed', 'rejected']"
+          },
+          {
+            "name": "monkeypatch",
+            "kind": "positional_or_keyword",
+            "type": "pytest.MonkeyPatch"
+          }
+        ],
+        "returns": "None"
       }
     ]
   },
@@ -4660,7 +5313,7 @@
     ]
   },
   "src/ingestion/services/delivery.py": {
-    "summary": "Records publication outcomes and reserves manual recovery attempts under PostgreSQL row locks.",
+    "summary": "Record dispatch results and reserve manual recoveries under a PostgreSQL job lock.",
     "namespace": "src.ingestion.services.delivery",
     "functions": [
       {
@@ -4711,6 +5364,104 @@
           }
         ],
         "returns": "int | None"
+      }
+    ]
+  },
+  "src/ingestion/services/job_actions.py": {
+    "summary": "Calculate recovery timing for the dashboard and locked reservation and explain cancellation and replacement eligibility.",
+    "namespace": "src.ingestion.services.job_actions",
+    "classes": [
+      {
+        "name": "RecoveryEligibility"
+      },
+      {
+        "name": "JobActions"
+      }
+    ],
+    "functions": [
+      {
+        "name": "recovery_eligibility",
+        "parameters": [
+          {
+            "name": "job",
+            "kind": "positional_or_keyword",
+            "type": "IngestionJob"
+          },
+          {
+            "name": "settings",
+            "kind": "positional_or_keyword",
+            "type": "Settings"
+          },
+          {
+            "name": "now",
+            "kind": "positional_or_keyword",
+            "type": "datetime"
+          }
+        ],
+        "returns": "RecoveryEligibility"
+      },
+      {
+        "name": "job_actions",
+        "parameters": [
+          {
+            "name": "job",
+            "kind": "positional_or_keyword",
+            "type": "IngestionJob"
+          },
+          {
+            "name": "blocking_job_id",
+            "kind": "positional_or_keyword",
+            "type": "int | None"
+          }
+        ],
+        "returns": "JobActions"
+      }
+    ]
+  },
+  "src/ingestion/services/job_progress.py": {
+    "summary": "Derive phase indicators, queue and execution durations, safe dispatch outcome and the UTC timeline from saved job milestones.",
+    "namespace": "src.ingestion.services.job_progress",
+    "classes": [
+      {
+        "name": "PhaseIndicator"
+      },
+      {
+        "name": "JobProgress"
+      }
+    ],
+    "functions": [
+      {
+        "name": "cancelled_before_start",
+        "parameters": [
+          {
+            "name": "job",
+            "kind": "positional_or_keyword",
+            "type": "IngestionJob"
+          }
+        ],
+        "returns": "bool"
+      },
+      {
+        "name": "phase_indicators",
+        "parameters": [
+          {
+            "name": "job",
+            "kind": "positional_or_keyword",
+            "type": "IngestionJob"
+          }
+        ],
+        "returns": "list[PhaseIndicator]"
+      },
+      {
+        "name": "job_progress",
+        "parameters": [
+          {
+            "name": "job",
+            "kind": "positional_or_keyword",
+            "type": "IngestionJob"
+          }
+        ],
+        "returns": "JobProgress"
       }
     ]
   },
@@ -6791,5 +7542,8 @@
         ]
       }
     ]
+  },
+  "src/dashboard/templates/components/record_list.html": {
+    "summary": "Shared article and job list card, scrollable table, sticky View link, empty state and pagination with optional HTMX navigation."
   }
 }

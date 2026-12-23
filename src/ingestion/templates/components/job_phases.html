@@ -1,0 +1,25 @@
+<ol class="grid grid-cols-2 gap-2 md:grid-cols-4" aria-label="Recorded phases for job {{ job.id }}">
+    {% for indicator in progress.phases %}
+    {% set state = indicator.state %}
+    {% set tone = {
+        "Current": "bg-primary text-primary-content",
+        "Complete": "bg-primary/10",
+        "Failed": "bg-error/10",
+        "Cancelled": "bg-warning/15"
+    }.get(state, "bg-base-200") %}
+    <li class="rounded-xl p-4 {{ tone }}" {% if state == "Current" %}aria-current="step"{% endif %}>
+        <div class="flex flex-wrap items-center justify-between gap-1 text-xs">
+            <span>{{ "%02d" | format(loop.index) }} · {{ state }}</span>
+            {% if state == "Complete" %}
+            <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="m4 12 5 5L20 6"/>
+            </svg>
+            {% endif %}
+        </div>
+        <p class="font-bold">{{ "Sync" if indicator.phase.value == "synchronize" else indicator.phase.value | capitalize }}</p>
+    </li>
+    {% endfor %}
+</ol>
+{% if job.status.value == "running" %}
+<p class="text-sm text-base-content/70">The recorded phase cannot confirm the current operation or worker availability. Individual phase durations are unknown.</p>
+{% endif %}

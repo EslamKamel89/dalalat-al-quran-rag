@@ -14,7 +14,8 @@ from src.articles.models.storage import (
 )
 from src.core.persistence.dependencies import SessionFactory
 from src.ingestion.models.jobs import IngestionJobItem, IngestionMode, IngestionPhase
-from src.ingestion.repositories.jobs import get_article_job, set_processing_item_failure
+from src.ingestion.repositories.job_items import set_processing_item_failure
+from src.ingestion.repositories.jobs import get_article_job
 from src.ingestion.services.job_lifecycle import check_cancellation, is_phase_active
 from src.retrieval.models.embeddings import ChunkEmbedding
 from src.retrieval.repositories.embeddings import (

@@ -10,7 +10,9 @@
         {% if active %}
         <div class="flex flex-wrap items-center justify-between gap-3">
             <div>
-                <h3 class="text-xl font-bold">Job #{{ job.id }} · {{ job.source_type.value }}</h3>
+                <h3 class="text-xl font-bold">
+                    <a class="link" href="{{ url_for('job_detail', job_id=job.id).path }}?page={{ history.page }}">Job #{{ job.id }}</a> · {{ job.source_type.value }}
+                </h3>
                 <p class="text-sm text-base-content/70">{{ mode_label(job.mode.value) }} · Attempts: {{ job.attempts }} · Failed items: {{ active.failed_items }}</p>
             </div>
             <div>
@@ -23,19 +25,12 @@
             </div>
         </div>
         <ol class="grid gap-2 sm:grid-cols-2 lg:grid-cols-4" aria-label="Recorded phases for job {{ job.id }}">
-            {% for phase in phases %}
-            {% set current = job.status.value == "running" and phase == job.phase %}
+            {% for indicator in phases %}
+            {% set current = indicator.state == "Current" %}
             <li class="rounded-xl p-4 {{ 'bg-primary text-primary-content' if current else 'bg-base-200' }}"
                 {% if current %}aria-current="step"{% endif %}>
-                <span class="text-xs">
-                    {% if phase not in requested %}Not applicable
-                    {% elif current %}Current
-                    {% elif job.status.value == "queued" %}Pending
-                    {% elif job.phase not in requested %}Unknown
-                    {% elif requested.index(phase) < requested.index(job.phase) %}Complete
-                    {% else %}Pending{% endif %}
-                </span>
-                <p class="font-bold">{{ phase.value }}</p>
+                <span class="text-xs">{{ indicator.state }}</span>
+                <p class="font-bold">{{ indicator.phase.value }}</p>
             </li>
             {% endfor %}
         </ol>

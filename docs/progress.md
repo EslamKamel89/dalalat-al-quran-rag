@@ -33,6 +33,8 @@ Track the [approved master plan](master_plan.md). Record completion dates as YYY
 
 ## Notes
 
+- 2026-12-23 · [Checkpoint 9.9 accepted](step_09/progress.md#checkpoint-99-change-list). Read-only PostgreSQL snapshots separate saved job evidence from current article data without new monitoring schema. Only visible, focused active details poll. Lists share sticky View links and retain manual job refresh. Typed progress and eligibility rules support confirmed actions through existing session-protected endpoints. Step 9 remains open with manual repair next.
+
 - 2026-12-23 · [Checkpoint 9.8 accepted](step_09/progress.md#checkpoint-98-batch-plan). Manual refresh keeps the job list free of polling. One radio selection drives the highlighted phases and confirmation through the production plan, so short labels do not change API modes. Focused Jinja components share the confirmation form and existing authenticated JSON endpoint. Preserve saved IDs on uncertain publication and require explicit refresh. Step 9 remains in progress with 9.9 next.
 
 - 2026-12-23 · Additional [article dashboard](spec.md#read-only-article-dashboard) delivered outside the numbered plan. The protected list and six-tab inspection view use generation-first navigation, on-demand vectors and reconstructed input with historical limitations. The [development demo](../commands.md#one-time-article-demo) is manual and disposable. The latest UI review retained enabled only in details and two plain-text modes for chunks and inputs. IP throttling requires explicit configuration or equivalent proxy limits before external exposure. Step 9 remains in progress with 9.8 next.

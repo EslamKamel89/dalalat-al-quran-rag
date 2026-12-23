@@ -1,0 +1,56 @@
+<div id="job-delivery" class="grid gap-6 xl:grid-cols-2">
+    <section id="job-timeline" class="space-y-4 rounded-2xl border border-base-300 bg-base-100 p-5 shadow-sm" aria-labelledby="timeline">
+        <div class="flex items-center justify-between gap-2">
+            <h2 id="timeline" class="text-lg font-bold">Timeline</h2>
+            <span class="badge badge-outline">UTC</span>
+        </div>
+        <ol class="ms-2 border-s-2 border-base-300 text-sm">
+            {% for at, label in progress.timeline %}
+            <li class="relative flex flex-wrap items-baseline justify-between gap-x-3 ps-5 pb-4 last:pb-0">
+                <span class="absolute -start-2 top-1 size-3.5 rounded-full bg-primary ring-4 ring-base-100" aria-hidden="true"></span>
+                <strong>{{ label }}</strong>
+                <time datetime="{{ at.isoformat() }}" class="text-base-content/70">{{ at.strftime("%d %b %Y, %H:%M:%S") }}</time>
+            </li>
+            {% endfor %}
+        </ol>
+        <p class="text-sm text-base-content/70">Only the latest dispatch and recovery times are stored.</p>
+    </section>
+
+    <section class="space-y-4 rounded-2xl border border-base-300 bg-base-100 p-5 shadow-sm" aria-labelledby="delivery">
+        <h2 id="delivery" class="text-lg font-bold">Delivery and cancellation</h2>
+        <div id="delivery-evidence" class="space-y-4">
+            <dl class="grid grid-cols-2 gap-3 text-sm">
+                <div class="rounded-xl bg-base-200 p-3">
+                    <dt>Dispatch attempts</dt><dd class="text-xl font-bold">{{ job.dispatch_attempts }}</dd>
+                </div>
+                <div class="rounded-xl bg-base-200 p-3">
+                    <dt>Recoveries</dt><dd class="text-xl font-bold">{{ job.recovery_attempts }}</dd>
+                </div>
+                <div class="col-span-2 flex flex-wrap items-center justify-between gap-2">
+                    <dt>Latest dispatch outcome</dt>
+                    <dd class="badge badge-soft {{ {'confirmed': 'badge-success', 'rejected': 'badge-error', 'unconfirmed': 'badge-warning'}.get(progress.dispatch, 'badge-neutral') }}">
+                        {{ (progress.dispatch or "unknown") | capitalize if job.dispatch_attempts else "No dispatch recorded" }}
+                    </dd>
+                </div>
+            </dl>
+            {% if progress.dispatch == "unconfirmed" %}
+            <p class="alert alert-warning alert-soft">Delivery is uncertain. Check the saved job status before retrying.</p>
+            {% elif progress.dispatch == "rejected" %}
+            <p class="alert alert-error alert-soft">The broker rejected the latest dispatch.</p>
+            {% elif progress.dispatch == "confirmed" %}
+            <p class="text-sm text-base-content/70">The broker acknowledged the message. Execution is tracked separately.</p>
+            {% endif %}
+            <div class="border-t border-base-300 pt-4 text-sm">
+                {% if job.status.value == "cancelled" %}
+                <p><strong>Cancelled.</strong> Previously committed work is preserved.</p>
+                {% elif job.cancellation_requested_at and job.status.value in ("queued", "running") %}
+                <p class="alert alert-warning alert-soft">Cancellation requested. Waiting for a safe stopping point.</p>
+                {% elif job.cancellation_requested_at %}
+                <p>Cancellation was requested. Final status: {{ job.status.value }}.</p>
+                {% else %}
+                <p>No cancellation request recorded.</p>
+                {% endif %}
+            </div>
+        </div>
+    </section>
+</div>

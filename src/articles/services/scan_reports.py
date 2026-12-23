@@ -12,7 +12,8 @@ from src.ingestion.models.jobs import (
     IngestionMode,
     IngestionPhase,
 )
-from src.ingestion.repositories.jobs import get_article_items, get_article_job
+from src.ingestion.repositories.job_items import get_article_items
+from src.ingestion.repositories.jobs import get_article_job
 
 
 @dataclass(frozen=True, slots=True)

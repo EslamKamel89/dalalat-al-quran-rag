@@ -22,11 +22,8 @@ from src.ingestion.models.jobs import (
     IngestionMode,
     IngestionPhase,
 )
-from src.ingestion.repositories.jobs import (
-    get_article_items,
-    get_article_job,
-    lock_article_inventory,
-)
+from src.ingestion.repositories.job_items import get_article_items
+from src.ingestion.repositories.jobs import get_article_job, lock_article_inventory
 from src.ingestion.services.job_lifecycle import check_cancellation, is_phase_active
 
 

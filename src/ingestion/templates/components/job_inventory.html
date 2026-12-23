@@ -1,0 +1,75 @@
+<div id="job-inventory" class="grid gap-6 xl:grid-cols-2">
+    <section class="space-y-4 rounded-2xl border border-base-300 bg-base-100 p-5 shadow-sm" aria-labelledby="inventory">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 id="inventory" class="text-lg font-bold">Upstream inventory</h2>
+            {% if job.mode.value == "embed_only" %}
+            <span class="badge badge-soft">Not applicable</span>
+            {% elif job.inventory_complete %}
+            <span class="badge badge-success badge-soft">Complete</span>
+            {% else %}
+            <span class="badge badge-warning badge-soft">Incomplete</span>
+            {% endif %}
+        </div>
+        {% if job.mode.value == "embed_only" %}
+        <p class="rounded-xl bg-base-200 p-4 text-sm">Embed uses stored chunks. This mode skips the IOQS scan and mirror updates.</p>
+        {% else %}
+        <div>
+            <div class="flex flex-wrap items-baseline justify-between gap-2">
+                <strong class="text-2xl">
+                    {% if job.expected_total is none %}
+                    {{ inventory.observed }} observed · Total unknown
+                    {% else %}
+                    {{ inventory.observed }} of {{ job.expected_total }} observed
+                    {% endif %}
+                </strong>
+                {% if inventory.coverage is none %}
+                <span class="text-sm text-base-content/70">Coverage unknown</span>
+                {% else %}
+                <span>{{ percentage(inventory.coverage) }} coverage</span>
+                {% endif %}
+            </div>
+            {% if inventory.coverage is not none %}
+            <progress class="progress progress-primary" value="{{ inventory.observed }}" max="{{ job.expected_total }}"
+                      aria-label="Upstream records observed"></progress>
+            {% endif %}
+        </div>
+        <dl class="grid grid-cols-2 gap-4 text-sm">
+            <div><dt class="text-base-content/70">Committed pages</dt><dd class="font-bold">{{ job.next_page - 1 }}</dd></div>
+            <div><dt class="text-base-content/70">Page size</dt><dd class="font-bold">{{ job.page_size }}</dd></div>
+            <div><dt class="text-base-content/70">Next page checkpoint</dt><dd class="font-bold">{{ job.next_page }}</dd></div>
+            <div><dt class="text-base-content/70">Remaining upstream</dt><dd class="font-bold">{{ inventory.remaining if inventory.remaining is not none else "Unknown" }}</dd></div>
+        </dl>
+        <p class="text-sm text-base-content/70">Coverage counts upstream observations only. Inventory completion is recorded separately.</p>
+        {% endif %}
+    </section>
+
+    <section class="space-y-4 rounded-2xl border border-base-300 bg-base-100 p-5 shadow-sm" aria-labelledby="mirror">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 id="mirror" class="text-lg font-bold">Mirror outcomes</h2>
+            <span class="badge badge-outline">{{ inventory.total }} job item{{ "s" if inventory.total != 1 }}</span>
+        </div>
+        {% if job.mode.value != "embed_only" %}
+        <dl class="grid grid-cols-2 gap-2 text-sm sm:grid-cols-3">
+            {% for action, count in inventory.actions.items() %}
+            <div class="rounded-xl bg-base-200 p-3">
+                <dt>{{ action.value | replace("_", " ") | capitalize }}</dt>
+                <dd class="text-xl font-bold">{{ count }}</dd>
+            </div>
+            {% endfor %}
+        </dl>
+        {% endif %}
+        <dl class="flex flex-wrap gap-x-5 gap-y-2 text-sm">
+            <div class="flex gap-1"><dt>Missing</dt><dd class="font-bold">{{ inventory.missing }}</dd></div>
+            <div class="flex gap-1"><dt>Local-only</dt><dd class="font-bold">{{ inventory.local_only }}</dd></div>
+            <div class="flex gap-1"><dt>No mirror action</dt><dd class="font-bold">{{ inventory.no_action }}</dd></div>
+            <div class="badge badge-soft {{ 'badge-error' if inventory.failed else 'badge-neutral' }}">
+                <dt>Failed items</dt><dd class="font-bold">{{ inventory.failed }}</dd>
+            </div>
+        </dl>
+        <details id="inventory-help" hx-preserve class="border-t border-base-300 pt-3 text-sm">
+            <summary id="inventory-toggle" class="cursor-pointer font-bold">How are items counted?</summary>
+            <p class="mt-2 text-base-content/70">Missing and local-only items have no mirror action and are excluded from coverage.
+                A failed write can still record an upstream observation. A later processing failure keeps the original action, so these counts can overlap.</p>
+        </details>
+    </section>
+</div>

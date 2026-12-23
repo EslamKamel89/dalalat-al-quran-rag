@@ -313,6 +313,16 @@ Configure `ADMIN_EMAIL`, a single-quoted Argon2id `ADMIN_PASSWORD_HASH` and `SES
 
 Open **Ingestion jobs**. The active article job remains visible while you browse older pages. **Refresh** keeps the page. The sidebar or mobile menu returns to the newest jobs. The list never polls. A saved RUNNING status cannot confirm worker availability.
 
+Open a job ID to see its saved progress immediately. Queued and running details refresh every 30 seconds while the tab is visible and the window has focus. Set `APP_INGESTION_DASHBOARD_POLL_SECONDS` to a positive integer to change the interval. **Apply** updates the item filters. Automatic refresh keeps the applied filters and item page. It stops when the job finishes or the session expires. Use **Refresh** for a manual read and **Back to jobs** to return to the same history page.
+
+Use **Job items** to filter by group, failed phase or exact upstream ID. Failure counts always cover the entire job. **Current article data** describes records that still match both saved IDs. Generations, chunks and vectors can change after the run, so their counts cannot establish how much this job produced.
+
+For an unstarted queued article job, check **Recover delivery** for the earliest eligible UTC time. Queue age alone cannot establish that a message was lost. Choose **Recover delivery**, verify the job ID and saved mode, then confirm to republish that same ID. The cooldown starts when PostgreSQL accepts the request, even if publication fails. Choose **Refresh job** to review the saved state before considering another attempt.
+
+Choose **Cancel job** to stop queued work immediately or request that running work stop at the next safe checkpoint. Committed work stays saved. Use **Refresh job** to check the original job until its status is final.
+
+On a failed article job, **Start replacement** creates a new job in the same mode when no other article job is active. Verify the original ID and saved mode before confirming. **Open replacement** opens the new ID even if dispatch was rejected or uncertain. Check delivery on that new job before another action. The failed job keeps its history.
+
 Choose **Start ingestion**, select one card and press **Continue**. Review the highlighted phases and provider use. **Change mode** keeps the selection. **Cancel** sends nothing. Only the final **Start ingestion** submits the request.
 
 | Card | JSON mode | Planned phases |

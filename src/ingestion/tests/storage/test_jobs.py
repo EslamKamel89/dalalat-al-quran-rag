@@ -36,10 +36,8 @@ from src.ingestion.models.jobs import (
     IngestionMode,
     IngestionPhase,
 )
-from src.ingestion.repositories.jobs import (
-    ArticleIngestionBusyError,
-    set_processing_item_failure,
-)
+from src.ingestion.repositories.job_items import set_processing_item_failure
+from src.ingestion.repositories.jobs import ArticleIngestionBusyError
 from src.ingestion.services.delivery import record_dispatch_outcome, reserve_article_recovery
 from src.ingestion.services.dispatch import ArticleDispatchError
 from src.ingestion.services.ingestion import resolve_phases

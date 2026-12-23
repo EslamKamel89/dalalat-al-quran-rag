@@ -1,12 +1,12 @@
 """Record publication outcomes and reserve manual recovery attempts in PostgreSQL."""
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
 from src.core.config.settings import Settings
 from src.core.diagnostics.debug import pr
 from src.core.persistence.dependencies import SessionFactory
-from src.ingestion.models.jobs import IngestionJobStatus
 from src.ingestion.repositories.jobs import get_article_job, lock_article_job
+from src.ingestion.services.job_actions import recovery_eligibility
 
 
 async def record_dispatch_outcome(
@@ -82,40 +82,10 @@ async def reserve_article_recovery(
         # Another recovery request may have committed while we waited.
         now = datetime.now(UTC)
 
-        # 3. Job 42 must still be waiting for its first execution.
-        # If a worker has claimed it, queued recovery is no longer allowed.
-        if (
-            job.status != IngestionJobStatus.QUEUED
-            or job.attempts != 0
-            or job.started_at is not None
-            or job.finished_at is not None
-        ):
+        if not recovery_eligibility(job, settings, now).allowed:
             return None
 
-        # 4. Cancellation requested at 10:01 prevents a recovery
-        # request arriving at 10:02 from reviving job 42.
-        if job.cancellation_requested_at is not None or job.cancelled_at is not None:
-            return None
-
-        # 5. With a 60-second grace period, job 42 created at
-        # 10:00 becomes eligible at exactly 10:01.
-        eligible_at = job.created_at + timedelta(
-            seconds=settings.ingestion_recovery_grace_seconds,
-        )
-
-        if now < eligible_at:
-            return None
-
-        # 6. A recovery accepted at 10:01 starts its own cooldown.
-        # With a 60-second interval, another is eligible at 10:02.
-        if job.last_recovery_at is not None:
-            next_recovery_at = job.last_recovery_at + timedelta(
-                seconds=settings.ingestion_recovery_cooldown_seconds,
-            )
-
-            if now < next_recovery_at:
-                return None
-        # 7. Job 42 originally had dispatch_attempts=1.
+        # 3. Job 42 originally had dispatch_attempts=1.
         # Its first accepted recovery reserves publication attempt 2.
         job.dispatch_attempts += 1
         job.last_dispatch_at = now
@@ -126,7 +96,7 @@ async def reserve_article_recovery(
 
         dispatch_attempt = job.dispatch_attempts
         recovery_attempt = job.recovery_attempts
-    # 8. The transaction committed and released the row lock.
+    # 4. The transaction committed and released the row lock.
     # Redis publication can now proceed without holding the lock.
     pr(
         {

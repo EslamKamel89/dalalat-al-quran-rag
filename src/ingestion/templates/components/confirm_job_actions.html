@@ -1,0 +1,45 @@
+{% from "ingestion/templates/components/confirmation.html" import confirm_action %}
+{% from "ingestion/templates/components/job_submission.html" import submission_script %}
+{% from "ingestion/templates/components/job_fields.html" import mode_label %}
+
+{% macro saved_mode() %}
+    <div class="rounded-xl bg-primary/10 px-4 py-3">
+        <p class="text-xs font-semibold uppercase tracking-wider text-base-content/70">Article · Saved mode</p>
+        <p class="text-lg font-bold">{{ mode_label(job.mode.value) }}</p>
+    </div>
+{% endmacro %}
+
+{% if job.status.value == "queued" %}
+{% set endpoint = url_for("recover_article_ingestion", job_id=job.id).path %}
+{% call confirm_action("Recover delivery for job #" ~ job.id ~ "?", "Recover delivery", endpoint, none, "recover", job.id) %}
+    {{ saved_mode() }}
+    <div x-show="!pending && !result" class="space-y-3 text-sm">
+        <p>Republish job #{{ job.id }} with its existing checkpoints. This keeps the same job ID and does not create another job.</p>
+        <p>Once accepted, another recovery must wait {{ cooldown_seconds }} seconds, even if dispatch fails.</p>
+    </div>
+{% endcall %}
+{% endif %}
+
+{% if job.status.value in ("queued", "running") %}
+{% set endpoint = url_for("cancel_article_ingestion", job_id=job.id).path %}
+{% call confirm_action("Cancel job #" ~ job.id ~ "?", "Cancel job", endpoint, none, "cancel", job.id) %}
+    {{ saved_mode() }}
+    <div x-show="!pending && !result" class="space-y-3 text-sm">
+        <p>A queued job stops immediately. A running job finishes its current operation and stops at a safe checkpoint.</p>
+        <p>Committed work stays saved. This job cannot be resumed after cancellation.</p>
+    </div>
+{% endcall %}
+{% endif %}
+
+{# An active job can fail during a poll. Its replacement dialog must already be available. #}
+{% set endpoint = url_for("replace_article_ingestion", job_id=job.id).path %}
+{% call confirm_action("Replace failed job #" ~ job.id ~ "?", "Start replacement", endpoint, url_for("jobs_page").path, "replace", job.id) %}
+    {{ saved_mode() }}
+    <div x-show="!pending && !result" class="space-y-3 text-sm">
+        <p>Start a new job from the first phase of this mode with fresh checkpoints. Job #{{ job.id }} and its history stay unchanged.</p>
+        {% if job.mode.value in ("full", "embed_only") %}
+        <p class="alert alert-warning alert-soft">This mode can send embedding requests to the configured provider.</p>
+        {% endif %}
+    </div>
+{% endcall %}
+{{ submission_script() }}

@@ -24,3 +24,9 @@
 {%- endmacro %}
 
 {% macro mode_label(value) %}{{ value.removesuffix("_only") | capitalize }}{% endmacro %}
+
+{% macro percentage(value) -%}
+    {% if 0 < value < 0.1 %}&lt;0.1%
+    {%- elif 99.9 < value < 100 %}&gt;99.9%
+    {%- else %}{{ "%.4g" | format(value) }}%{% endif %}
+{%- endmacro %}

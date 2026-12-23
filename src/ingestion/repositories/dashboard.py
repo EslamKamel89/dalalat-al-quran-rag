@@ -1,4 +1,4 @@
-"""Read the active article job and a bounded page of committed job history."""
+"""Read active article work and paginated job history."""
 
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -13,14 +13,14 @@ from src.ingestion.models.jobs import IngestionJob, IngestionJobItem, IngestionJ
 PAGE_SIZE = 20
 
 
-@dataclass
+@dataclass(frozen=True, slots=True)
 class JobSummary:
     job: IngestionJob
     failed_items: int
     elapsed: timedelta | None
 
 
-@dataclass
+@dataclass(frozen=True, slots=True)
 class JobPage:
     page: int
     pages: int
@@ -30,11 +30,19 @@ class JobPage:
     rows: list[JobSummary]
 
 
+def page_bounds(page: int, total: int) -> tuple[int, int]:
+    # With 21 jobs or items, page 3 becomes page 2. Empty results open at page 1.
+    pages = (total + PAGE_SIZE - 1) // PAGE_SIZE
+    return max(1, min(page, pages)), pages
+
+
+def page_numbers(page: int, pages: int) -> range:
+    return range(max(1, page - 2), min(pages, page + 2) + 1)
+
+
 async def read_job_page(session: AsyncSession, page: int) -> JobPage:
     total = (await session.exec(select(func.count()).select_from(IngestionJob))).one()
-    # With 21 jobs, page 3 becomes page 2. Empty history still opens at page 1.
-    pages = (total + PAGE_SIZE - 1) // PAGE_SIZE
-    page = max(1, min(page, pages))
+    page, pages = page_bounds(page, total)
 
     # Job 42 can complete with two failed article items. A foreign item or a
     # job-level failure alone must not increase failed_items.
@@ -63,16 +71,19 @@ async def read_job_page(session: AsyncSession, page: int) -> JobPage:
     refreshed_at = datetime.now(UTC)
 
     def summarize(job: IngestionJob, failures: int) -> JobSummary:
-        # Started 09:14:07, refreshed 09:22:30 → 8m 23s. A queued job has no
-        # elapsed execution time. Never extend a terminal job with a missing end.
-        end = refreshed_at if job.status == IngestionJobStatus.RUNNING else job.finished_at
-        elapsed = None
-        if job.started_at is not None and end is not None and end >= job.started_at:
-            elapsed = end - job.started_at
-        return JobSummary(job, failures, elapsed)
+        return JobSummary(job, failures, execution_duration(job, refreshed_at))
 
     return JobPage(
         page, pages, total, refreshed_at,
         summarize(*active) if active is not None else None,
         [summarize(*row) for row in history],
     )
+
+
+def execution_duration(job: IngestionJob, refreshed_at: datetime) -> timedelta | None:
+    # Started 09:14:07, refreshed 09:22:30 → 8m 23s. Never extend a terminal
+    # job to the refresh time when its finish timestamp is missing.
+    end = refreshed_at if job.status == IngestionJobStatus.RUNNING else job.finished_at
+    if job.started_at is None or end is None or end < job.started_at:
+        return None
+    return end - job.started_at

@@ -89,7 +89,7 @@ After static review, extend `jobs_page` in `src/ingestion/routes/dashboard.py` a
 
 **Review** — Verify session enforcement, safe rendering, pagination and start outcomes before 9.9.
 
-**9.8 implementation reference** — The [jobs screen](../../src/ingestion/templates/screens/jobs.html) owns Alpine state and composes active work, history and shared field helpers. The picker and mode summary use the production phase plans. The [confirmation form](../../src/ingestion/templates/components/confirmation.html) owns the HTMX POST, JSON encoding, CSRF header, duplicate guard and sanitized result. Only the hidden mode field is submitted. Keep job links inert until the detail route exists.
+**9.8 implementation reference** — The [jobs screen](../../src/ingestion/templates/screens/jobs.html) owns Alpine state and composes active work, history and shared field helpers. The picker and mode summary use the production phase plans. The [confirmation form](../../src/ingestion/templates/components/confirmation.html) owns the HTMX POST, CSRF header and duplicate guard. The [submission script](../../src/ingestion/templates/components/job_submission.html) encodes the mode as JSON and handles sanitized results. Starting ingestion submits only the hidden mode field. Active work and history now link to the selected job with the list page preserved.
 
 ## 9.9 Private job detail and actions
 
@@ -108,6 +108,8 @@ After static review, add cookie-protected GET routes at `/diagnostics/ingestion/
 Wire recovery, cancellation and replacement through existing JSON routes with the same confirmation and CSRF handling as 9.8. Keep dialogs outside polling swaps. Show a sanitized result, then reload or redirect to the relevant job page. Preserve the saved job ID on unconfirmed publication.
 
 **Review** — Compare counts with committed rows. Check session expiry, terminal polling shutdown, safe escaping and isolation between jobs. Exclude raw errors, credentials, private content and internal infrastructure identifiers.
+
+**9.9 implementation reference** — [Detail and progress](../../src/ingestion/routes/dashboard.py) render the same read-only PostgreSQL snapshot. [Job detail](../../src/ingestion/repositories/dashboard_detail.py), [inventory counts](../../src/ingestion/repositories/dashboard_inventory.py), [current article data](../../src/ingestion/repositories/dashboard_processing.py) and [filtered items](../../src/ingestion/repositories/dashboard_items.py) have separate scopes. The [detail body](../../src/ingestion/templates/partials/job_detail.html) refreshes active evidence and [action cards](../../src/ingestion/templates/components/job_actions.html) using [eligibility rules](../../src/ingestion/services/job_actions.py). The [confirmation dialogs](../../src/ingestion/templates/components/confirm_job_actions.html) stay outside refresh and filter swaps. Only start sends JSON. Recovery, cancellation and replacement send the ID in the path with session CSRF and an empty body.
 
 ## 9.12 Manual repair of an abandoned job
 

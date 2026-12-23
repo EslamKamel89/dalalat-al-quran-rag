@@ -1,0 +1,67 @@
+<section id="items" class="scroll-mt-5 overflow-hidden rounded-2xl border border-base-300 bg-base-100 shadow-sm"
+         aria-labelledby="items-heading" hx-target="#job-detail" hx-swap="outerHTML show:#items:top"
+         hx-sync="#job-detail:replace" hx-push-url="true">
+    <div class="space-y-4 p-5">
+        <div id="item-summary" class="space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <h2 id="items-heading" class="text-lg font-bold">Job items</h2>
+                <div class="flex flex-wrap items-center gap-2 text-sm">
+                    <span class="badge badge-soft {{ 'badge-error' if inventory.failed else 'badge-neutral' }}">{{ inventory.failed }} failed</span>
+                    {% for phase in phases %}
+                    {% if inventory.failures_by_phase.get(phase) %}
+                    <span>{{ "Sync" if phase.value == "synchronize" else phase.value | capitalize }} {{ inventory.failures_by_phase[phase] }}</span>
+                    {% endif %}
+                    {% endfor %}
+                    {% if inventory.failures_by_phase.get(none) %}
+                    <span>Unknown phase {{ inventory.failures_by_phase[none] }}</span>
+                    {% endif %}
+                </div>
+            </div>
+            {% if job.status.value == "failed" %}
+            <p class="alert alert-error alert-soft">Job #{{ job.id }} failed. Last recorded phase: {{ job.phase.value }}. The cause is unknown.</p>
+            {% elif job.status.value == "completed" and inventory.failed %}
+            <p class="alert alert-warning alert-soft">Job #{{ job.id }} completed with item failures.</p>
+            {% else %}
+            <p class="text-sm">No job-level failure recorded.</p>
+            {% endif %}
+            <p class="text-sm text-base-content/70">Titles and outcomes were saved for job #{{ job.id }}. Failure counts cover the whole job. Detailed error messages are unavailable.</p>
+        </div>
+
+        <form action="{{ detail_url }}#items" method="get" hx-get="{{ detail_url }}" role="search" aria-label="Filter job items"
+              class="grid items-end gap-3 text-sm sm:grid-cols-2 xl:grid-cols-4">
+            <input type="hidden" name="page" value="{{ page }}">
+            <label class="grid min-w-0 gap-1">Items
+                <select class="select w-full" name="kind">
+                    {% for value, label, count in [
+                        ("all", "All", inventory.total), ("failed", "Failed", inventory.failed),
+                        ("missing", "Missing", inventory.missing), ("local_only", "Local-only", inventory.local_only)
+                    ] %}
+                    <option id="count-{{ value }}" value="{{ value }}" {% if filters.kind == value %}selected{% endif %}>{{ label }} ({{ count }})</option>
+                    {% endfor %}
+                </select>
+            </label>
+            <label class="grid min-w-0 gap-1">Failed phase
+                <select class="select w-full" name="failed_phase">
+                    <option value="">Any phase</option>
+                    {% for phase in phases %}
+                    <option value="{{ phase.value }}" {% if filters.failed_phase == phase %}selected{% endif %}>
+                        {{ "Sync" if phase.value == "synchronize" else phase.value | capitalize }}
+                    </option>
+                    {% endfor %}
+                </select>
+            </label>
+            <label class="grid min-w-0 gap-1">Upstream ID
+                <input class="input w-full" name="upstream_id" inputmode="numeric" maxlength="19"
+                       placeholder="Exact ID" value="{{ filters.upstream_id or '' }}">
+            </label>
+            <div class="flex gap-2">
+                <button class="btn btn-primary flex-1" type="submit">Apply</button>
+                <a class="btn btn-ghost" href="{{ detail_url }}?page={{ page }}#items" hx-get="{{ detail_url }}?page={{ page }}">Reset</a>
+            </div>
+        </form>
+        {% if filters.error %}
+        <p role="alert" class="alert alert-warning alert-soft">{{ filters.error }}</p>
+        {% endif %}
+    </div>
+    {% include "ingestion/templates/components/job_item_results.html" %}
+</section>

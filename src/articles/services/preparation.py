@@ -22,7 +22,8 @@ from src.core.config.settings import Settings
 from src.core.diagnostics.debug import pr
 from src.core.persistence.dependencies import SessionFactory
 from src.ingestion.models.jobs import IngestionPhase
-from src.ingestion.repositories.jobs import get_article_job, set_processing_item_failure
+from src.ingestion.repositories.job_items import set_processing_item_failure
+from src.ingestion.repositories.jobs import get_article_job
 from src.ingestion.services.job_lifecycle import check_phase_entry, is_phase_active
 
 

@@ -71,12 +71,20 @@ def test_article_pages(dashboard, count):
             assert not panel.select("table, nav")
             return
         table = panel.select_one('[role="region"].overflow-x-auto[tabindex="0"] table')
+        assert table is not None and table.caption is not None
         assert table.caption.get_text(strip=True)
         assert [cell.text for cell in table.select('thead th[scope="col"]')] == [
             "Local ID ↓", "Upstream ID", "Article title", "Indexing status",
             "Chunks", "Embeddings", "Last ingestion time", "Deleted At", "Details",
         ]
         rows = table.select("tbody tr")
+        for row in rows:
+            view = row.select_one("td.sticky a.btn")
+            identity = row.select_one("td")
+            assert identity is not None and view is not None
+            assert view.get_text(strip=True) == "View"
+            assert view["href"] == f"{URL}/{identity.text}?page=1"
+            assert view["aria-label"] == f"View details for article {identity.text}"
         assert [int(row.td.text) for row in rows] == list(range(count, max(0, count - 20), -1))
         assert all(row.select_one('th bdi[lang="ar"][dir="rtl"]') for row in rows)
         assert all(len(row.select("td, th")) == 9 for row in rows)

@@ -56,13 +56,18 @@ def test_history_bounds(dashboard, count):
             assert all(row.elapsed == timedelta(hours=25, seconds=9) for row in result.rows)
         for invalid in ("bad", "-1", "0", "9" * 50):
             first = await page(client, invalid)
-            assert [a.text for a in first.select("tbody a")] == [
+            assert [a.text for a in first.select("tbody th a")] == [
                 f"#{key}" for key in range(count, max(count - 20, 0), -1)
             ]
         assert ("No ingestion history yet." in first.text) == (count == 0)
         assert "No article jobs are queued or running." in first.text
         assert bool(first.select_one('a[rel="next"]')) == (count > 20)
         if count:
+            table = first.select_one('[role="region"][aria-labelledby="history-heading"][tabindex="0"] table')
+            assert table is not None and table.caption is not None
+            assert table.caption.get_text(strip=True)
+            assert len(table.select("tbody td.sticky a.btn")) == min(count, 20)
+            assert not first.select_one('nav[aria-label="Job history pages"][hx-boost]')
             assert "25:00:09" in first.text
             assert first.select_one("tbody time")["datetime"] == STAMP.isoformat()
         if count > 20:
@@ -224,7 +229,7 @@ def test_deep_history_and_running_plan(dashboard):
         assert [li.span.get_text(strip=True) for li in html.select("ol li")] == [
             "Complete", "Complete", "Current", "Pending",
         ]
-        assert [link.text for link in html.select("tbody a")] == ["#2", "#1", "#63"]
+        assert [link.text for link in html.select("tbody th a")] == ["#2", "#1", "#63"]
         assert html.select_one('#sidebar a[aria-current="page"]')["href"] == URL
         assert html.select_one('#drawer a[aria-current="page"]')["href"] == URL
         assert html.select_one('[rel="prev"]')["href"] == URL + "?page=3"

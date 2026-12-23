@@ -1,0 +1,46 @@
+{% from "ingestion/templates/components/job_fields.html" import mode_label %}
+
+{# Poll just the reason and eligibility. The button keeps its focus. #}
+{% macro action_card(operation, label, allowed, icon, tone, reason_id) %}
+    <div class="flex flex-col gap-4 rounded-2xl border border-base-300 bg-base-100 p-5 shadow-sm">
+        <div id="{{ reason_id }}" class="grow space-y-2 text-sm" x-init="can{{ operation | capitalize }} = {{ allowed | tojson }}">
+            <div class="flex items-center gap-2">
+                <span class="rounded-xl bg-base-200 p-2">
+                    <svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="{{ icon }}"/>
+                    </svg>
+                </span>
+                <h3 class="font-bold">{{ label }}</h3>
+            </div>
+            {{ caller() }}
+        </div>
+        <button type="button" class="btn btn-outline {{ tone }}" aria-describedby="{{ reason_id }}"
+                {% if not allowed %}disabled{% endif %} :disabled="!can{{ operation | capitalize }} || pending || !!result"
+                @click="$refs.{{ operation }}.showModal()">{{ label }}</button>
+    </div>
+{% endmacro %}
+
+<section aria-labelledby="actions" class="space-y-3">
+    <h2 id="actions" class="text-lg font-bold">Job actions</h2>
+    <div class="grid gap-4 lg:grid-cols-3">
+        {% call action_card("recover", "Recover delivery", recovery.allowed, "M20 11a8 8 0 1 0-2 6M20 4v7h-7", "", "recovery-reason") %}
+            <p>{{ recovery.reason }}</p>
+            {% if recovery.eligible_at %}
+            {% set boundary = recovery.eligible_at.astimezone(utc) %}
+            <p class="text-base-content/70">Eligible from
+                <time datetime="{{ boundary.isoformat() }}">{{ boundary.strftime("%d %b %Y, %H:%M:%S") }} UTC</time>
+            </p>
+            {% endif %}
+        {% endcall %}
+        {% call action_card("cancel", "Cancel job", actions.cancel_blocked is none, "M9 9l6 6m0-6-6 6M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0", "btn-error", "cancel-reason") %}
+            <p>{{ actions.cancel_blocked or ("Stop this queued job before execution." if job.status.value == "queued" else "Request a stop at the next safe checkpoint.") }}</p>
+        {% endcall %}
+        {% call action_card("replace", "Start replacement", actions.replace_blocked is none, "M3 7h17l-4-4m5 14H4l4 4", "btn-primary", "replace-reason") %}
+            {% if actions.replace_blocked %}
+            <p>{{ actions.replace_blocked }}</p>
+            {% else %}
+            <p>Start a separate <strong>{{ mode_label(job.mode.value) }}</strong> job. Keep this job’s history intact.</p>
+            {% endif %}
+        {% endcall %}
+    </div>
+</section>

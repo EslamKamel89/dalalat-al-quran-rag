@@ -1,0 +1,13 @@
+{% extends "dashboard/templates/layouts/layout.html" %}
+{% set page_title = "Job #" ~ job.id %}
+
+{% block content %}
+<div x-data="{ canRecover: false, canCancel: false, canReplace: false, pending: false, result: null }">
+    {% include "ingestion/templates/partials/job_detail.html" %}
+
+    {# Keep dialogs and request state outside both polling and filter swaps. #}
+    {% if job.source_type.value == "article" and job.status.value in ("queued", "running", "failed") %}
+    {% include "ingestion/templates/components/confirm_job_actions.html" %}
+    {% endif %}
+</div>
+{% endblock %}

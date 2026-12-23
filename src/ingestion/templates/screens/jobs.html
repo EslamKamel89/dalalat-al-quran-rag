@@ -10,7 +10,7 @@
     x-data='{
     mode: "",
     pending: false,
-    result: "",
+    result: null,
     plans: {{ plans | tojson }},
     get selectedPhases() { return this.plans[this.mode] || [] }
 }'

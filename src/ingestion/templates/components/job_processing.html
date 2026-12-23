@@ -1,0 +1,123 @@
+{% macro distribution(title, counts, total) %}
+<div class="flex flex-col gap-4 rounded-xl border border-base-300 p-4">
+    <div class="flex items-center justify-between gap-2">
+        <h3 class="font-bold">{{ title }}</h3>
+        <span class="text-xl font-bold">{{ total }}</span>
+    </div>
+    <dl class="grid grow content-start gap-3 text-sm">
+        {% for state, count in counts.items() %}
+        {% set tone = {
+            "pending": "fill-warning", "building": "fill-warning", "cleaned": "fill-info",
+            "chunked": "fill-secondary", "indexed": "fill-primary", "complete": "fill-primary",
+            "failed": "fill-error"
+        }.get(state.value, "fill-neutral") %}
+        <div class="grid grid-cols-[5rem_minmax(0,1fr)_auto] items-center gap-3">
+            <dt>{{ state.value | capitalize }}</dt>
+            <dd class="col-span-2 grid grid-cols-subgrid items-center">
+                <svg class="h-2 w-full min-w-0 rounded-full bg-base-200" aria-hidden="true">
+                    <rect width="{{ 100 * count / total if total else 0 }}%" height="100%" rx="4" class="{{ tone }}"/>
+                </svg>
+                <span class="text-end font-semibold">{{ count }}</span>
+            </dd>
+        </div>
+        {% endfor %}
+    </dl>
+    <div class="flex flex-wrap items-center justify-between gap-2 border-t border-base-300 pt-3 text-sm">
+        {{ caller() }}
+    </div>
+</div>
+{% endmacro %}
+
+<section class="overflow-hidden rounded-2xl border border-base-300 bg-base-100 shadow-sm" aria-labelledby="processing">
+    <div id="processing-data" class="space-y-5 p-4 sm:p-6">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <span class="rounded-xl bg-primary/10 p-2.5 text-primary">
+                    <svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M12 3 2 8l10 5 10-5-10-5ZM2 12l10 5 10-5M2 16l10 5 10-5"/>
+                    </svg>
+                </span>
+                <h2 id="processing" class="text-lg font-bold">Current article data</h2>
+            </div>
+            <span class="badge badge-soft badge-info">{{ processing.matched }} of {{ inventory.total }} items still match</span>
+        </div>
+        {% if not processing.matched %}
+        <p class="rounded-xl border border-dashed border-base-300 bg-base-200/40 px-4 py-6 text-center text-sm">
+            No current article matches both the local and upstream IDs recorded for this job.
+        </p>
+        {% else %}
+        <p class="max-w-4xl text-sm leading-relaxed text-base-content/75">
+            These articles still match both saved IDs. Their data can change after the job.
+            Generations have no job ID, so the chunk and vector totals created by job #{{ job.id }} are unknown.
+        </p>
+        <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {% call distribution("Indexing status", processing.indexing, processing.matched) %}
+                <span>Cleaned HTML available</span><strong>{{ processing.cleaned }}</strong>
+            {% endcall %}
+            {% call distribution("Retained generations", processing.generations, processing.active + processing.inactive) %}
+                <span class="badge badge-soft badge-success">Active {{ processing.active }}</span>
+                <span class="badge badge-outline">Inactive {{ processing.inactive }}</span>
+            {% endcall %}
+            <div class="space-y-4 rounded-xl border border-primary/25 bg-primary/5 p-4 text-sm md:col-span-2 xl:col-span-1">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <h3 class="text-base font-bold">Chunks</h3>
+                    <span class="badge badge-sm badge-outline bg-base-100">
+                        {% if job.embedding_model_id is not none %}Model #{{ job.embedding_model_id }} builds{% else %}All retained builds{% endif %}
+                    </span>
+                </div>
+                <dl class="grid grid-cols-3 divide-x divide-base-300 rounded-lg bg-base-100 py-3 text-center">
+                    {% for label, count in [("Expected", processing.expected), ("Persisted", processing.persisted), ("Actual", processing.chunks)] %}
+                    <div class="px-1">
+                        <dt class="text-xs text-base-content/70">{{ label }}</dt>
+                        <dd class="mt-1 text-lg font-bold wrap-anywhere">{{ count }}</dd>
+                    </div>
+                    {% endfor %}
+                </dl>
+                {% if processing.measured %}
+                <p>{{ "{:,}".format(processing.tokens) }} stored tokens across {{ processing.measured }} of {{ processing.chunks }} rows</p>
+                {% elif processing.chunks %}
+                <p>Stored token total unknown</p>
+                {% endif %}
+                <div class="space-y-2 border-t border-primary/20 pt-3">
+                    <h4 class="font-semibold">Vector coverage</h4>
+                    {% if processing.vectors is none %}
+                    <p>No pinned model for vector coverage.</p>
+                    {% elif processing.chunks %}
+                    <div class="flex flex-wrap items-baseline justify-between gap-2">
+                        <span>{{ processing.vectors }} of {{ processing.chunks }} with vectors</span>
+                        <strong class="text-xl">{{ percentage(100 * processing.vectors / processing.chunks) }}</strong>
+                    </div>
+                    <progress class="progress progress-primary block w-full" value="{{ processing.vectors }}" max="{{ processing.chunks }}"
+                              aria-label="Chunks with a vector for model {{ job.embedding_model_id }}"></progress>
+                    <p class="text-xs text-base-content/75">{{ processing.chunks - processing.vectors }} without a model #{{ job.embedding_model_id }} vector</p>
+                    {% else %}
+                    <p>No stored chunks for this model.</p>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+    {# Keep the disclosure open across polls. Only its list of matching IDs changes. #}
+    <details class="group border-t border-base-300 text-sm not-has-[a]:hidden">
+        <summary class="flex cursor-pointer list-none items-center justify-between gap-3 bg-base-200/40 px-4 py-4 font-semibold transition-colors hover:bg-base-200 sm:px-6">
+            Inspect a matching article by indexing status
+            <svg class="size-5 shrink-0 group-open:rotate-180 motion-safe:transition-transform" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="m6 9 6 6 6-6"/>
+            </svg>
+        </summary>
+        <p class="px-4 pt-4 text-base-content/75 sm:px-6">The first matching local ID is shown for each status. Passages are recalculated from current cleaned HTML. Historical passage counts are unavailable.</p>
+        <ul id="processing-links" class="divide-y divide-base-300 px-4 pb-2 sm:px-6">
+            {% for state, article_id in processing.examples.items() | sort %}
+            {% set path = url_for("article_detail", article_id=article_id).path %}
+            <li class="flex flex-wrap items-center justify-between gap-3 py-3">
+                <a class="link font-bold" id="inspect-{{ article_id }}" href="{{ path }}">Article #{{ article_id }} · {{ state.value | capitalize }}</a>
+                <div class="flex flex-wrap gap-2">
+                    <a class="btn btn-soft btn-sm" id="passages-{{ article_id }}" href="{{ path }}?tab=passages" aria-label="Passages for article {{ article_id }}">Passages</a>
+                    <a class="btn btn-primary btn-soft btn-sm" id="generations-{{ article_id }}" href="{{ path }}?tab=generations" aria-label="Generations for article {{ article_id }}">Generations</a>
+                </div>
+            </li>
+            {% endfor %}
+        </ul>
+    </details>
+</section>

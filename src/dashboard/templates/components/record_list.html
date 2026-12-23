@@ -1,0 +1,63 @@
+{% macro card(heading, title, note) %}
+<section aria-labelledby="{{ heading }}" class="overflow-hidden rounded-2xl border border-base-300 bg-base-100 shadow-sm">
+    <div class="flex flex-wrap items-center justify-between gap-2 p-4 sm:p-5">
+        <h2 id="{{ heading }}" class="text-lg font-bold">{{ title }}</h2>
+        <span class="text-sm text-base-content/70">{{ note }}</span>
+    </div>
+    {{ caller() }}
+</section>
+{% endmacro %}
+
+{% macro table(heading, caption, columns, descending=false) %}
+<div class="overflow-x-auto border-y border-base-300" role="region" aria-labelledby="{{ heading }}" tabindex="0">
+    <table class="table w-full text-start whitespace-nowrap tabular-nums">
+        <caption class="sr-only">{{ caption }}</caption>
+        <thead class="bg-base-200 text-sm text-base-content/80">
+            <tr>
+                {% for column in columns %}
+                <th scope="col"{% if column == descending %} aria-sort="descending"{% endif %}>{{ column }}</th>
+                {% endfor %}
+                <th scope="col" class="sticky right-0 bg-base-200 text-end">Details</th>
+            </tr>
+        </thead>
+        <tbody>{{ caller() }}</tbody>
+    </table>
+</div>
+{% endmacro %}
+
+{% macro view(url, label) %}
+<td class="sticky right-0 bg-base-100 text-end">
+    <a class="btn btn-primary btn-soft btn-sm" href="{{ url }}" aria-label="{{ label }}">View</a>
+</td>
+{% endmacro %}
+
+{% macro empty(id, title, hint) %}
+<div id="{{ id }}" class="border-t border-base-300 px-6 py-14 text-center">
+    <h3 class="text-lg font-bold">{{ title }}</h3>
+    <p class="mt-2 text-base-content/70">{{ hint }}</p>
+</div>
+{% endmacro %}
+
+{% macro pagination(label, prefix, page, pages, numbers, boost=false) %}
+<div class="flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
+    <p class="text-sm">{{ caller() }}</p>
+    <nav aria-label="{{ label }}"{% if boost %} hx-boost="true"{% endif %} class="flex flex-wrap items-center gap-1">
+        {% if page > 1 %}
+        <a class="btn btn-sm btn-ghost" rel="prev" href="{{ prefix }}{{ page - 1 }}">Previous</a>
+        {% else %}
+        <button type="button" class="btn btn-sm btn-ghost" disabled>Previous</button>
+        {% endif %}
+        {% for number in numbers %}
+        <a href="{{ prefix }}{{ number }}" aria-label="Page {{ number }}"
+           class="btn btn-sm btn-square {{ 'btn-primary' if number == page else 'btn-ghost' }}"
+           {% if number == page %}aria-current="page"{% endif %}>{{ number }}</a>
+        {% endfor %}
+        {% if page < pages %}
+        <a class="btn btn-sm btn-ghost" rel="next" href="{{ prefix }}{{ page + 1 }}">Next</a>
+        {% else %}
+        <button type="button" disabled class="btn btn-sm btn-ghost">Next</button>
+        {% endif %}
+    </nav>
+    <span class="text-sm text-base-content/70">Page {{ page }} of {{ pages }}</span>
+</div>
+{% endmacro %}

@@ -31,7 +31,7 @@ from src.articles.services.vector_storage import (
 from src.core.diagnostics.debug import pr
 from src.core.persistence.dependencies import SessionFactory
 from src.ingestion.models.jobs import IngestionJobItem, IngestionPhase
-from src.ingestion.repositories.jobs import set_processing_item_failure
+from src.ingestion.repositories.job_items import set_processing_item_failure
 from src.retrieval.repositories.embeddings import EmbeddingConfiguration
 
 

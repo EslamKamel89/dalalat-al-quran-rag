@@ -1,0 +1,64 @@
+{% macro submission_script(start=false) %}
+  <script>
+    {% if start %}
+    document.addEventListener("DOMContentLoaded", () => {
+      htmx.defineExtension("job-json", {
+        // Only named fields travel to the API, e.g. {"mode":"embed_only"}.
+        encodeParameters(xhr, fields) {
+          return JSON.stringify(Object.fromEntries(fields.entries()));
+        },
+      });
+    });
+
+    {% endif %}
+
+    function jobResult(xhr, operation, target) {
+      if (xhr.status === 401) return { message: "Session expired. Sign in again." };
+      if (xhr.status === 403)
+        return { message: "Security check failed. Refresh before trying again." };
+      if (xhr.status === 409) {
+        const conflict = {
+          start: "Another article job is already queued or running.",
+          recover: "This job is no longer eligible for recovery. Refresh to check its status.",
+          cancel: "This job can no longer be cancelled. Refresh to check its status.",
+          replace: "Replacement unavailable. Check the failed job and any active article job.",
+        };
+        return { message: conflict[operation] };
+      }
+      if (xhr.status === 422)
+        return { message: operation === "start" ? "Choose a valid ingestion mode." : "Invalid job request. Refresh the job." };
+
+      const unknown = { message: "Request outcome unknown. Check the job list before retrying." };
+      let body;
+      try {
+        body = JSON.parse(xhr.responseText);
+      } catch {
+        return unknown;
+      }
+      // Job 42 must come back as 42 for recovery or cancellation. A
+      // replacement for 42 must have a different saved ID, even on 503.
+      const saved = xhr.status === 503 ? body?.detail : body;
+      const id = saved?.job_id;
+      if (!Number.isSafeInteger(id) || id <= 0) return unknown;
+      if (operation === "cancel") {
+        if (xhr.status !== 202 || id !== target) return unknown;
+        if (saved.status === "cancelled") return { message: `Job #${id} cancelled.` };
+        if (saved.status === "running")
+          return { message: `Cancellation requested for job #${id}. Waiting for a safe stopping point.` };
+        return unknown;
+      }
+      if (operation === "recover" && id !== target) return unknown;
+      if (operation === "replace" && id === target) return unknown;
+      const replacementId = operation === "replace" ? id : null;
+      if (xhr.status === 202) {
+        const message = operation === "recover" ? `Delivery accepted for job #${id}.` : `Job #${id} accepted.`;
+        return { message, replacementId };
+      }
+      if (xhr.status === 503) {
+        const outcome = saved.dispatch_outcome === "rejected" ? "rejected" : "unconfirmed";
+        return { message: `Job #${id} saved. Dispatch ${outcome}. Check its status before retrying.`, replacementId };
+      }
+      return unknown;
+    }
+  </script>
+{% endmacro %}
