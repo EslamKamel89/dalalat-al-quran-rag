@@ -44,6 +44,8 @@ def test_public_styles_and_fonts(browser):
 def credentials(client):
     page = client.get("/login")
     assert page.status_code == 200 and page.headers["cache-control"] == "no-store"
+    assert 'lang="en"' in page.text and 'dir="ltr"' in page.text
+    assert all(label in page.text for label in ("Log in", "Email", "Password", "Skip to content"))
     assert "/static/css/app.css" in page.text
     token = re.search('name="csrf_token" value="([^"]+)"', page.text)[1]
     return dict(csrf_token=token, email="admin@example.com", password="example")
@@ -64,10 +66,36 @@ def test_session(browser, target):
     assert "Domain=" not in cookie and "login_csrf" not in client.cookies
 
 
+@pytest.mark.parametrize("field, status", [("csrf_token", 403), ("email", 401), ("password", 401)])
+def test_missing_login_field(browser, field, status):
+    client, backend = browser
+    data = credentials(client)
+    del data[field]
+    response = client.post("/login", data=data)
+    assert response.status_code == status
+    assert response.headers["content-type"].startswith("text/html")
+    if field == "csrf_token":
+        backend.allow_attempt.assert_not_awaited()
+    backend.create_session.assert_not_awaited()
+
+
+def test_login_form_limits(browser):
+    client, backend = browser
+    # Adding a fifth field to the four login fields must fail in either encoding.
+    data = {**credentials(client), "next": JOBS, "extra": "unexpected"}
+    assert client.post("/login", data=data).status_code == 400
+    fields = {key: (None, value) for key, value in data.items()}
+    assert client.post("/login", files=fields).status_code == 400
+    assert client.post("/login", files={"file": ("example.txt", b"x")}).status_code == 400
+    backend.allow_attempt.assert_not_awaited()
+    backend.create_session.assert_not_awaited()
+
+
 def test_denials(browser):
     client, backend = browser
     data = credentials(client)
-    assert client.post("/login", data={**data, "csrf_token": "wrong"}).status_code == 403
+    denied = client.post("/login", data={**data, "csrf_token": "wrong"})
+    assert denied.status_code == 403 and "Could not verify the request." in denied.text
     assert client.post("/login", data=data, headers={"Origin": "https://outside.invalid"}).status_code == 403
     # Matching the incoming Host alone must never authorize an origin.
     assert client.post("/login", data=credentials(client),
@@ -77,9 +105,10 @@ def test_denials(browser):
     backend.allow_attempt.assert_not_awaited()
     for field in ("password", "email"):
         response = client.post("/login", data={**credentials(client), field: "wrong"})
-        assert response.status_code == 401 and "غير صحيحة" in response.text
+        assert response.status_code == 401 and "Invalid email or password" in response.text
     backend.allow_attempt.return_value = False
-    assert client.post("/login", data=credentials(client)).status_code == 429
+    limited = client.post("/login", data=credentials(client))
+    assert limited.status_code == 429 and "Try again later." in limited.text
     backend.create_session.assert_not_awaited()
     assert "admin_session" not in client.cookies
 
@@ -90,7 +119,8 @@ def test_unavailable_store(browser):
     assert client.post("/login", data=credentials(client)).status_code == 503
     assert "admin_session" not in client.cookies
     client.app.dependency_overrides[get_login_backend] = lambda: None
-    assert client.post("/login").status_code == 503
+    unavailable = client.post("/login")
+    assert unavailable.status_code == 503 and "Login is currently unavailable." in unavailable.text
     assert client.get("/health").status_code == 200
 
 
@@ -137,9 +167,15 @@ def test_dashboard_cookie_only(browser):
     backend.session_exists.return_value = True
     page = client.get(JOBS)
     assert page.status_code == 200 and page.headers["cache-control"] == "no-store"
-    assert "مهام الاستيراد" in page.text and 'hx-post="/logout"' in page.text
+    assert 'lang="en"' in page.text and 'dir="ltr"' in page.text
+    assert all(label in page.text for label in ("Main navigation", "Articles", "Log out", "Open menu"))
+    assert "Ingestion jobs" in page.text and 'hx-post="/logout"' in page.text
     assert "test-session" not in page.text and "X-CSRF-Token" in page.text
     assert 'aria-controls="drawer"' in page.text and 'aria-controls="sidebar"' in page.text
+    assert '@keydown.meta.b.window="sidebarShortcut($event)"' in page.text
+    assert 'aria-keyshortcuts="Meta+B"' in page.text and '@click="toggleSidebar()"' in page.text
+    assert "localStorage.getItem('dashboard.sidebar.compact')" in page.text
+    assert "localStorage.setItem('dashboard.sidebar.compact', String(this.compact))" in page.text
     for asset in ("htmx.min.js", "alpine.min.js"):
         assert f"/static/js/{asset}" in page.text
         assert client.get(f"/static/js/{asset}").status_code == 200

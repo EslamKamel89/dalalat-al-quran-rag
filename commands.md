@@ -6,6 +6,7 @@ Run from the repository root in Bash with Docker running. Define the [shell help
 | --- | --- |
 | Start from a new checkout or empty database | [First setup](#first-setup) |
 | Start, inspect or stop the app | [Daily development](#daily-development) |
+| Insert one article for UI review | [One-time article demo](#one-time-article-demo) |
 | Apply migrations and seed defaults without losing data | [Upgrade an existing database](#upgrade-an-existing-database) |
 | Fix a failed database connection or check the schema | [Database checks](#database-checks) |
 | Delete development data and start over | [Reset development data](#reset-development-data) |
@@ -71,6 +72,24 @@ dev_init
 This builds the API and worker, waits for PostgreSQL, applies migrations, seeds system data, checks the revision and schema, then starts the full stack. Each step runs only if the previous one succeeded. The [system seeder](src/core/seeders/system.py) installs model defaults. It does not ingest articles.
 
 **3. Verify startup.** Expect healthy API, PostgreSQL and Redis containers and a running worker. The worker can consume previously queued jobs immediately. Open [the health endpoint](http://127.0.0.1:8000/health) or use the port shown by `dev ps` if you changed `API_PORT`.
+
+## One-time article demo
+
+Use only on the local development database you intend to reset after UI review. The synthetic vectors are searchable but have no semantic meaning. Both jobs represent one example article. The earlier build fails during embedding and lacks its last vector. The later build is complete and active.
+
+Define the shell helpers above. Use a migrated, running PostgreSQL instance with system models seeded and no queued or running article jobs. The development API image needs network access to IOQS. Run once from the repository root.
+
+```bash
+dev run --rm --no-deps api python -m src.articles.seeders.demo
+```
+
+The command checks at most three upstream pages, preferring 3–5 natural chunks and otherwise choosing the closest available count to four. It prints the article IDs, active generation ID and chunk count per build. It creates no model, calls no embedding provider and publishes no job. A duplicate upstream ID or a failed write leaves existing records intact.
+
+With the development API and Redis running, sign in at [the local login page](http://127.0.0.1:8000/login) and choose **Articles** or open [the article list](http://127.0.0.1:8000/diagnostics/articles). Use the configured public origin if different. Search for the printed local ID, check both IDs in the result and choose **View**. Review the original and cleaned text, passage boundaries, generation, chunks, vectors and job history.
+
+Select **Generations**, choose **View chunks** and compare the failed and active builds. Expand one vector or inspect the reconstructed input. Use **Command+B** on macOS to toggle navigation outside editable fields. The desktop sidebar remembers its state independently of the mobile drawer. See the [dashboard reference](docs/spec.md#read-only-article-dashboard).
+
+After UI review, manually reinitialize the local database before real ingestion. Do not run this demo again after the reset.
 
 ## Daily development
 
@@ -288,7 +307,7 @@ Enter the password twice at the hidden prompts. Replace the existing `ADMIN_PASS
 
 See [Frontend assets](#frontend-assets) for build commands and public URLs.
 
-Configure `ADMIN_EMAIL`, a single-quoted Argon2id `ADMIN_PASSWORD_HASH` and `SESSION_TTL_SECONDS` (default 86400) independently of `APP_AUTHORIZATION_SECRET`. Open /login after restarting the API. Missing credentials or unavailable Redis return 503. Set `APP_PUBLIC_ORIGIN` to the exact browser origin, including scheme and any non-default port, without a path or trailing slash. For local development use `http://127.0.0.1:8000` if that is the address you open. Recreate the API after changes. A supplied Origin must match and every submission needs a valid CSRF token. `APP_LOGIN_MAX_ATTEMPTS` (5) and `APP_LOGIN_WINDOW_SECONDS` (60) control the fixed window per client address. Use positive integers. Successful login opens the protected placeholder at `/diagnostics/ingestion/jobs`. Use تسجيل الخروج in the header to revoke the session and return to login. Use either client below for ingestion management.
+Configure `ADMIN_EMAIL`, a single-quoted Argon2id `ADMIN_PASSWORD_HASH` and `SESSION_TTL_SECONDS` (default 86400) independently of `APP_AUTHORIZATION_SECRET`. Open /login after restarting the API. Missing credentials or unavailable Redis return 503. Set `APP_PUBLIC_ORIGIN` to the exact browser origin, including scheme and any non-default port, without a path or trailing slash. For local development use `http://127.0.0.1:8000` if that is the address you open. Recreate the API after changes. A supplied Origin must match and every submission needs a valid CSRF token. IP throttling defaults to off. Before external exposure, configure trusted client addresses and set `APP_IP_RATE_LIMIT_ENABLED=true` or enforce equivalent proxy limits. When enabled, `APP_LOGIN_MAX_ATTEMPTS` (5) and `APP_LOGIN_WINDOW_SECONDS` (60) control the fixed window per client address. Use positive integers. Successful login opens the protected placeholder at `/diagnostics/ingestion/jobs`. Use **Log out** in the header to revoke the session and return to login. Use either client below for ingestion management.
 
 ### Management requests
 

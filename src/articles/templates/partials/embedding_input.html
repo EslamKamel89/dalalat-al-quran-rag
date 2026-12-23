@@ -1,0 +1,29 @@
+{% from "articles/templates/components/chunk_preview.html" import chunk_preview %}
+{% if not config %}
+<p class="alert alert-warning">Cannot reconstruct the input. The pinned model configuration is missing or unsupported.</p>
+{% else %}
+<div class="space-y-3" x-data="{ message: '' }">
+    <p class="text-sm text-base-content/70">Reconstructed from the current title and generation settings. The original request text is not stored.</p>
+    {% if not same_snapshot %}
+    <p class="alert alert-warning">The current article snapshot cannot be verified against this generation. The historical title may differ.</p>
+    {% endif %}
+    {% call chunk_preview("Embedding input", text) %}<div class="rounded-xl bg-base-200 p-4 whitespace-pre-wrap leading-8 wrap-anywhere" lang="ar" dir="rtl" data-input><mark class="bg-primary/15 font-bold text-base-content">{{ prefix }}</mark>{{ content }}</div>{% endcall %}
+    <div class="flex flex-wrap items-center gap-3">
+        <button type="button" class="btn btn-sm btn-outline" data-source='{{ text|tojson }}'
+                @click="(async () => { try { await navigator.clipboard.writeText(JSON.parse($el.dataset.source)); message = 'Copied' } catch { message = 'Copy failed' } })()">Copy full input</button>
+        <span role="status" class="text-sm" x-text="message"></span>
+    </div>
+    <dl class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        {% for label, value in [
+            ("Embedding model", config.model_name), ("Input format version", config.input_format_version),
+            ("Encoding", config.encoding), ("Content tokens", content_tokens),
+            ("Total input tokens", total), ("Max input tokens", config.max_input_tokens),
+            ("Stored token count", stored if stored is not none else "Not recorded"),
+            ("Token count match", "Unavailable" if stored is none else ("Match" if stored == total else "Mismatch"))
+        ] %}
+        <div><dt class="text-sm text-base-content/70">{{ label }}</dt><dd class="font-bold wrap-anywhere"><bdi>{{ value }}</bdi></dd></div>
+        {% endfor %}
+    </dl>
+    {% if total > config.max_input_tokens %}<p class="alert alert-warning">Input exceeds the model token limit.</p>{% endif %}
+</div>
+{% endif %}

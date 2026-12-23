@@ -79,6 +79,8 @@ Continue directly to 9.8. The numbering gap is intentional.
 
 ## 9.8 Private job list and start action
 
+Reuse the English LTR dashboard and preserve the Articles navigation entry. Isolate Arabic data with RTL direction. The [article dashboard](../spec.md#read-only-article-dashboard) is separate from job monitoring.
+
 Replace the placeholder directly in `src/ingestion/templates/screens/jobs.html` with the complete static page. Preserve the protected jobs_page route, page_title and shared dashboard layout. Keep the existing sidebar and logout working. Use fictional data and inert controls for the new list content. Include active work, recent jobs, mode, resource, status, phase, attempt, timestamps, elapsed time, failure counts and links to details. Show an empty queue example and avoid inferring worker availability from queue state.
 
 **Review** — Review the list content before adding data bindings or job interactions. Rebuild CSS and check desktop and mobile layouts. Show 20 jobs per page newest first and a static start dialog with explicit mode selection and no credential field. Link to job detail.

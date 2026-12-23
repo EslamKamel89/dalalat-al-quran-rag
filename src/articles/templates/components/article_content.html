@@ -1,0 +1,48 @@
+<div class="flex flex-wrap items-center justify-between gap-3">
+    <h3 class="text-lg font-bold">{{ "Compare HTML" if tab == "comparison" else versions[0].label }}</h3>
+    <a class="btn btn-sm btn-outline" hx-boost="true" hx-target="#article-panel" hx-swap="outerHTML show:none"
+       href="{{ detail_url }}&amp;tab={{ 'original' if tab == 'comparison' else 'comparison' }}">{{ "Close comparison" if tab == "comparison" else "Compare HTML" }}</a>
+</div>
+{{ facts([("Original characters", article.original_length), ("Cleaned characters", article.cleaned_length),
+          ("Difference (cleaned − original)", "%+d"|format(change) if change is not none else "Unavailable"),
+          ("Reduction", "%.2f%%"|format(reduction) if reduction is not none else "Unavailable")]) }}
+<div class="grid grid-cols-1 gap-4 {% if tab == 'comparison' %}lg:grid-cols-2{% endif %}">
+    {% for version in versions %}
+    <section id="view-{{ version.key }}" aria-label="{{ version.label }}"
+             class="min-w-0 overflow-hidden rounded-xl border border-base-300"
+             x-data="{ raw: false, wrap: false, message: '' }">
+        <div class="flex flex-wrap items-center justify-between gap-2 bg-base-200/60 p-3">
+            <h4 class="font-bold">{{ version.label }}</h4>
+            {% if version.source %}
+            <div class="join" role="group" aria-label="Display mode for {{ version.label }}">
+                <button type="button" class="btn btn-sm join-item" :class="{ 'btn-primary': !raw }"
+                        aria-controls="preview-{{ version.key }}" :aria-pressed="!raw" @click="raw = false">Preview</button>
+                <button type="button" class="btn btn-sm join-item" :class="{ 'btn-primary': raw }"
+                        aria-controls="source-{{ version.key }}" :aria-pressed="raw" @click="raw = true">Raw HTML</button>
+            </div>
+            {% endif %}
+        </div>
+        {% if version.source is none %}
+        <p class="p-4">No HTML available</p>
+        {% elif not version.source %}
+        <p class="p-4">Empty HTML</p>
+        {% else %}
+        <div id="source-{{ version.key }}" x-show="raw" x-cloak>
+            <div class="flex flex-wrap items-center gap-2 border-y border-base-300 p-2">
+                <button type="button" class="btn btn-ghost btn-sm" data-source='{{ version.source|tojson }}'
+                        @click="(async () => { try { await navigator.clipboard.writeText(JSON.parse($el.dataset.source)); message = 'Copied' } catch { message = 'Copy failed' } })()">Copy source</button>
+                <button type="button" class="btn btn-ghost btn-sm" :aria-pressed="wrap"
+                        @click="wrap = !wrap">Wrap lines</button>
+                <span role="status" class="text-sm" x-text="message"></span>
+            </div>
+            <pre dir="ltr" class="article-source overflow-x-auto p-4" :class="{ 'source-wrap': wrap }" tabindex="0" aria-label="Source for {{ version.label }}"><code>
+{%- for line in version.lines -%}
+<span class="source-line">{% for kind, text in line %}{% if kind %}<span class="syntax-{{ kind }}">{{ text }}</span>{% else %}{{ text }}{% endif %}{% endfor %}</span>
+{%- endfor -%}
+</code></pre>
+        </div>
+        <div id="preview-{{ version.key }}" x-show="!raw" lang="ar" dir="rtl" class="article-reading overflow-x-auto p-5">{{ version.preview }}</div>
+        {% endif %}
+    </section>
+    {% endfor %}
+</div>

@@ -1,10 +1,10 @@
 {% extends "auth/templates/layouts/layout.html" %}
 
-{% block title %}تسجيل الدخول · {{ super() }}{% endblock %}
-{% block heading %}تسجيل الدخول{% endblock %}
+{% block title %}Log in · {{ super() }}{% endblock %}
+{% block heading %}Log in{% endblock %}
 
 {% block content %}
-<p class="mt-1 mb-6 text-sm leading-relaxed text-base-content opacity-80">أدخل بيانات حسابك للوصول إلى لوحة الإدارة.</p>
+<p class="mt-1 mb-6 text-sm leading-relaxed text-base-content opacity-80">Enter your credentials to access the admin dashboard.</p>
 
 {% if error %}
 <div class="alert alert-error alert-soft mb-6 leading-relaxed" id="login-error" role="alert">
@@ -22,18 +22,18 @@
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <input type="hidden" name="next" value="{{ destination }}">
     <div>
-        <label class="label mb-2 font-semibold text-base-content" for="email">البريد الإلكتروني</label>
+        <label class="label mb-2 font-semibold text-base-content" for="email">Email</label>
         <input class="input input-lg w-full" id="email" name="email" type="email" dir="ltr"
                placeholder="admin@example.com" autocomplete="username" spellcheck="false" required>
     </div>
     <div>
-        <label class="label mb-2 font-semibold text-base-content" for="password">كلمة المرور</label>
+        <label class="label mb-2 font-semibold text-base-content" for="password">Password</label>
         <input class="input input-lg w-full" id="password" name="password" type="password" dir="ltr"
                placeholder="••••••••" autocomplete="current-password" required>
     </div>
     <button class="btn btn-primary btn-lg w-full" type="submit">
-        تسجيل الدخول
-        <span aria-hidden="true">←</span>
+        Log in
+        <span aria-hidden="true">→</span>
     </button>
 </form>
 {% endif %}

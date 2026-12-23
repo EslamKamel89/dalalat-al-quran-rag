@@ -16,8 +16,8 @@ Track the [approved master plan](master_plan.md). Record completion dates as YYY
 | 10 | 3 | Test workers, exclusive claims, manual repair and the manual trigger | Pending | — | — |
 | 11 | 3 | Run local IOQS sync-only ingestion | Pending | — | — |
 | 12 | 3 | Verify mirror integrity and repeated synchronization | Pending | — | — |
-| 13 | 3 | Implement article and chunk diagnostics in JSON and RTL pages | Pending | — | — |
-| 14 | 3 | Verify chunk fields, text, offsets and token budgets across JSON, RTL pages and the real corpus | Pending | — | — |
+| 13 | 3 | Implement article and chunk diagnostics in JSON and English dashboard pages with RTL article content | Pending | — | — |
+| 14 | 3 | Verify chunk fields, text, offsets and token budgets across JSON, English dashboard pages with RTL article content and the real corpus | Pending | — | — |
 | 14B | 3 | Open authenticated Cloudflare Tunnel access for IOQS diagnostics | Pending | — | — |
 | 15 | 4 | Implement the stateless article retrieval service | Pending | — | — |
 | 16 | 4 | Test article retrieval and traceability | Pending | — | — |
@@ -32,6 +32,8 @@ Track the [approved master plan](master_plan.md). Record completion dates as YYY
 | 28 | 7 | Test production scheduling and periodic recovery monitoring | Pending | — | — |
 
 ## Notes
+
+- 2026-12-23 · Additional [article dashboard](spec.md#read-only-article-dashboard) delivered outside the numbered plan. The protected list and six-tab inspection view use generation-first navigation, on-demand vectors and reconstructed input with historical limitations. The [development demo](../commands.md#one-time-article-demo) is manual and disposable. The latest UI review retained enabled only in details and two plain-text modes for chunks and inputs. IP throttling requires explicit configuration or equivalent proxy limits before external exposure. Step 9 remains in progress with 9.8 next.
 
 - 2026-12-22 · Checkpoint 9.4 accepted · Default Compose startup now includes the worker. A committed claim enters the shared coordinator once. Cancellation lets the current article or page finish and preserves submitted vectors for reuse while preventing new activation. The recovery test reads committed metadata without competing for the row lock. Production recovery locking is unchanged. The [review](step_09/progress.md#checkpoint-94-batch-plan) recorded 298 tests and 19 subtests passing in 79.42s. Step 9 continues with 9.8.
 
@@ -176,6 +178,7 @@ Track the [approved master plan](master_plan.md). Record completion dates as YYY
 
 - 2026-12-18, Steps 8A–10. Move inline orchestration and mode selection ahead of diagnostics so Step 8B can inspect real mirrored articles without embedding costs. Verify direct full runs and repeated sync-only runs followed by a full run. Step 8A requires evidence of a populated local mirror. Steps 9–10 reuse both modes for queueing and recovery.
 
+- 2026-12-23, Step 9 dashboard. At the user's request, login and the entire admin dashboard now use English and left-to-right navigation. Labels follow database terminology for easier inspection. Arabic article data remains right-to-left. This supersedes the earlier RTL shell decision and applies to future dashboard diagnostics without changing ingestion or public citations.
 - 2026-12-18, Steps 8B and 13–14. Use shared Jinja2 document and page wrappers for consistent RTL layouts while each feature owns its pages and fragments. Use Tailwind CSS, daisyUI, Alpine.js and HTMX. Wrappers created in advance. Step 8B wires assets and rendering for the first feature pages.
 
 - 2026-12-18, Step 8B. Add repeatable local and production validation after Step 8 and before worker integration in Step 9. Check real mirrored HTML for extraction errors and silent text or citation defects. IOQS editors continue updating articles after deployment. Support corpus validation, lookup by upstream ID and private paste-and-preview of unpublished HTML using one read-only flow. Show editors the complete processing flow, technical diagnostics and suggested fixes so they can investigate both pasted drafts and existing articles by upstream ID directly. Verify protected production access in Step 16B. Record corpus coverage separately from deterministic test results.

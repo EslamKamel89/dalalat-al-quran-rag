@@ -250,7 +250,7 @@
         "name": "login",
         "async": true,
         "decorators": [
-          "router.post('/login', response_class=HTMLResponse)"
+          "router.post('/login', response_class=HTMLResponse, form_limits={'max_files': 0, 'max_fields': 4})"
         ],
         "parameters": [
           {
@@ -267,6 +267,30 @@
             "name": "backend",
             "kind": "positional_or_keyword",
             "type": "LoginBackendDep"
+          },
+          {
+            "name": "email",
+            "kind": "positional_or_keyword",
+            "type": "Annotated[str, Form()]",
+            "default": "''"
+          },
+          {
+            "name": "password",
+            "kind": "positional_or_keyword",
+            "type": "Annotated[str, Form()]",
+            "default": "''"
+          },
+          {
+            "name": "login_csrf",
+            "kind": "positional_or_keyword",
+            "type": "Annotated[str, Form(alias='csrf_token')]",
+            "default": "''"
+          },
+          {
+            "name": "next_page",
+            "kind": "positional_or_keyword",
+            "type": "Annotated[str, Form(alias='next')]",
+            "default": "''"
           }
         ],
         "returns": "Response"
@@ -440,6 +464,35 @@
         ]
       },
       {
+        "name": "test_missing_login_field",
+        "decorators": [
+          "pytest.mark.parametrize('field, status', [('csrf_token', 403), ('email', 401), ('password', 401)])"
+        ],
+        "parameters": [
+          {
+            "name": "browser",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "field",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "status",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_login_form_limits",
+        "parameters": [
+          {
+            "name": "browser",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
         "name": "test_denials",
         "parameters": [
           {
@@ -490,7 +543,7 @@
     "summary": "Shared authentication card and project identity inside the core shell."
   },
   "src/auth/templates/screens/login.html": {
-    "summary": "Arabic login form with conditional errors and CSRF protection."
+    "summary": "English login form with conditional errors and CSRF protection."
   },
   "src/ingestion/routes/dashboard.py": {
     "summary": "Renders the protected article jobs placeholder without job queries.",
@@ -513,13 +566,13 @@
     ]
   },
   "src/ingestion/templates/screens/jobs.html": {
-    "summary": "Arabic jobs placeholder within the shared dashboard layout."
+    "summary": "English ingestion jobs placeholder within the shared dashboard layout."
   },
   "src/dashboard/templates/layouts/layout.html": {
-    "summary": "Shared RTL dashboard with collapsible Alpine sidebar, mobile drawer, HTMX logout and footer."
+    "summary": "Shared English LTR dashboard with active Jobs and Articles navigation, Command+B sidebar toggle, browser-local compact preference, mobile drawer, HTMX logout and footer."
   },
   "src/core/templates/layouts/base.html": {
-    "summary": "Shared RTL document shell, accessibility landmarks and frontend assets."
+    "summary": "Shared document shell with English LTR defaults, accessibility landmarks and frontend assets."
   },
   "src/core/templates/layouts/page.html": {
     "summary": "Shared responsive page layout with heading, actions, notices and content."
@@ -626,7 +679,7 @@
     ]
   },
   "src/main.py": {
-    "summary": "Builds the FastAPI app, manages settings, PostgreSQL and the Redis login backend during its lifespan, serves src/static/ at /static and registers public login, the cookie-only jobs dashboard, protected ingestion routes and the health endpoint.",
+    "summary": "Builds the FastAPI app, manages settings, PostgreSQL and the Redis login backend during its lifespan, serves src/static/ at /static and registers public login, the cookie-only jobs and article dashboards, protected ingestion routes and the health endpoint.",
     "namespace": "src.main",
     "classes": [
       {
@@ -654,7 +707,8 @@
       },
       {
         "name": "create_app",
-        "parameters": []
+        "parameters": [],
+        "returns": "FastAPI"
       }
     ]
   },
@@ -1358,6 +1412,1099 @@
         "name": "IOQSArticlePage",
         "bases": [
           "BaseModel"
+        ]
+      }
+    ]
+  },
+  "src/articles/seeders/demo.py": {
+    "summary": "Selects a real IOQS example for development and atomically stores failed and complete generations with natural chunks, synthetic vectors and matching job histories.",
+    "namespace": "src.articles.seeders.demo",
+    "functions": [
+      {
+        "name": "seed_demo",
+        "async": true,
+        "parameters": [
+          {
+            "name": "settings",
+            "kind": "positional_or_keyword",
+            "type": "Settings"
+          }
+        ],
+        "returns": "None"
+      },
+      {
+        "name": "choose_article",
+        "async": true,
+        "parameters": [
+          {
+            "name": "settings",
+            "kind": "positional_or_keyword",
+            "type": "Settings"
+          },
+          {
+            "name": "model",
+            "kind": "positional_or_keyword",
+            "type": "EmbeddingConfiguration"
+          }
+        ],
+        "returns": "tuple[IOQSArticle, str, list[ArticleChunk]]"
+      }
+    ]
+  },
+  "src/articles/templates/components/article_status.html": {
+    "summary": "Shared badge styles keyed by indexing status."
+  },
+  "src/articles/templates/partials/article_panel.html": {
+    "summary": "Six article tabs including Versions with nested chunks and embeddings."
+  },
+  "src/articles/tests/dashboard/conftest.py": {
+    "summary": "Authenticated dashboard client with disposable database and mock session backend.",
+    "namespace": "src.articles.tests.dashboard.conftest",
+    "functions": [
+      {
+        "name": "dashboard",
+        "decorators": [
+          "pytest.fixture"
+        ],
+        "parameters": [
+          {
+            "name": "database",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "postgres_settings",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      }
+    ]
+  },
+  "src/articles/tests/dashboard/examples.py": {
+    "summary": "Shared deterministic article examples for dashboard queries.",
+    "namespace": "src.articles.tests.dashboard.examples",
+    "functions": [
+      {
+        "name": "seed_articles",
+        "async": true,
+        "parameters": [
+          {
+            "name": "sessions",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "count",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      }
+    ]
+  },
+  "src/articles/services/inspection.py": {
+    "summary": "Builds sanitized HTML, local syntax tokens, character changes, passages and reconstructed embedding input with token counts.",
+    "namespace": "src.articles.services.inspection",
+    "functions": [
+      {
+        "name": "inspect_content",
+        "parameters": [
+          {
+            "name": "article",
+            "kind": "positional_or_keyword",
+            "type": "ArticleDetail"
+          },
+          {
+            "name": "tab",
+            "kind": "positional_or_keyword",
+            "type": "str"
+          }
+        ],
+        "returns": "ContentPanel"
+      },
+      {
+        "name": "source_lines",
+        "parameters": [
+          {
+            "name": "source",
+            "kind": "positional_or_keyword",
+            "type": "str"
+          }
+        ],
+        "returns": "list[list[tuple[str, str]]]"
+      },
+      {
+        "name": "inspect_embedding_input",
+        "parameters": [
+          {
+            "name": "source",
+            "kind": "positional_or_keyword",
+            "type": "InputSource"
+          },
+          {
+            "name": "config",
+            "kind": "positional_or_keyword",
+            "type": "EmbeddingConfiguration"
+          }
+        ],
+        "returns": "EmbeddingPreview"
+      }
+    ]
+  },
+  "src/articles/templates/components/article_content.html": {
+    "summary": "Independent HTML preview and source controls, responsive comparison, character metrics and exact copy data."
+  },
+  "src/articles/templates/components/article_passages.html": {
+    "summary": "Full recalculated passages with indices, sections, element types and end-exclusive offsets."
+  },
+  "src/articles/tests/dashboard/test_article_content.py": {
+    "summary": "Checks preview sanitization, source fidelity, comparison, missing data and production passage agreement.",
+    "namespace": "src.articles.tests.dashboard.test_article_content",
+    "functions": [
+      {
+        "name": "inspect_panel",
+        "async": true,
+        "parameters": [
+          {
+            "name": "sessions",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "client",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "original",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "cleaned",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "tab",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_untrusted_html",
+        "decorators": [
+          "pytest.mark.parametrize('tab', ['original', 'cleaned'])",
+          "pytest.mark.parametrize('url', ['jav&#x61;script:alert(1)', 'data:text/html,attack', '//example.org', '/logout'])"
+        ],
+        "parameters": [
+          {
+            "name": "dashboard",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "tab",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "url",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_independent_comparison",
+        "parameters": [
+          {
+            "name": "dashboard",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_character_counts",
+        "decorators": [
+          "pytest.mark.parametrize('original, cleaned, expected', [('أبجد', 'أ', ['4', '1', '-3', '75.00%']), ('أب', 'أبج', ['2', '3', '+1', '-50.00%']), ('', 'أ', ['0', '1', '+1', 'Unavailable']), ('أ', '', ['1', '0', '-1', '100.00%']), (None, '', ['Not set', '0', 'Unavailable', 'Unavailable']), ('أ', None, ['1', 'Not set', 'Unavailable', 'Unavailable'])])"
+        ],
+        "parameters": [
+          {
+            "name": "dashboard",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "original",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "cleaned",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "expected",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_passage_evidence",
+        "decorators": [
+          "pytest.mark.parametrize('cleaned', [None, '', '<p> </p>', '<p>قبل</p><h2>قسم</h2><p>نص <b>full</b><br>سطر</p><ul><li>فقرة</li></ul>'])"
+        ],
+        "parameters": [
+          {
+            "name": "dashboard",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "cleaned",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      }
+    ]
+  },
+  "src/articles/repositories/dashboard_indexing.py": {
+    "summary": "Pages versions and chunks, groups model metadata and checks ownership for embedding input and vector reads.",
+    "namespace": "src.articles.repositories.dashboard_indexing",
+    "functions": [
+      {
+        "name": "article_build",
+        "parameters": [
+          {
+            "name": "article_id",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          }
+        ],
+        "returns": "tuple[ColumnElement[bool], ...]"
+      },
+      {
+        "name": "owned_chunks",
+        "parameters": [
+          {
+            "name": "article_id",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          }
+        ],
+        "returns": "tuple[ColumnElement[bool], ...]"
+      },
+      {
+        "name": "read_index_page",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session",
+            "kind": "positional_or_keyword",
+            "type": "AsyncSession"
+          },
+          {
+            "name": "article_id",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          },
+          {
+            "name": "generation",
+            "kind": "positional_or_keyword",
+            "type": "int | None"
+          },
+          {
+            "name": "part",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          }
+        ],
+        "returns": "GenerationPage | ChunkPage | None"
+      },
+      {
+        "name": "read_input_source",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session",
+            "kind": "positional_or_keyword",
+            "type": "AsyncSession"
+          },
+          {
+            "name": "article_id",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          },
+          {
+            "name": "generation_id",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          },
+          {
+            "name": "chunk_id",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          }
+        ],
+        "returns": "InputSource | None"
+      },
+      {
+        "name": "read_vector",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session",
+            "kind": "positional_or_keyword",
+            "type": "AsyncSession"
+          },
+          {
+            "name": "article_id",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          },
+          {
+            "name": "generation_id",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          },
+          {
+            "name": "chunk_id",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          },
+          {
+            "name": "model_id",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          }
+        ],
+        "returns": "str | None"
+      }
+    ]
+  },
+  "src/articles/templates/components/article_history.html": {
+    "summary": "Paginated English ingestion history with RTL Arabic historical titles, mirror evidence, independent item failures and timestamps."
+  },
+  "src/articles/tests/dashboard/test_article_history.py": {
+    "summary": "Checks historical evidence, identity boundaries, stable order, pagination and filtered list return.",
+    "namespace": "src.articles.tests.dashboard.test_article_history",
+    "functions": [
+      {
+        "name": "record",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "number",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "created",
+            "kind": "keyword_only",
+            "default": "START"
+          },
+          {
+            "name": "resource",
+            "kind": "keyword_only",
+            "default": "SourceType.ARTICLE"
+          },
+          {
+            "name": "status",
+            "kind": "keyword_only",
+            "default": "IngestionJobStatus.COMPLETED"
+          },
+          {
+            "name": "values",
+            "kind": "var_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_history_evidence",
+        "parameters": [
+          {
+            "name": "dashboard",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_history_requires_both_identities_and_resources",
+        "parameters": [
+          {
+            "name": "dashboard",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_history_pagination_and_return",
+        "parameters": [
+          {
+            "name": "dashboard",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      }
+    ]
+  },
+  "src/articles/templates/components/article_indexing.html": {
+    "summary": "Version selection, paginated chunk cards, input toggles and collapsible embeddings with lazy vector values."
+  },
+  "src/articles/templates/partials/embedding_input.html": {
+    "summary": "Escaped embedding input, highlighted title and section, full copy data, token counts and historical snapshot warning."
+  },
+  "src/articles/templates/partials/article_vector.html": {
+    "summary": "Single requested vector in a bounded scrollable panel."
+  },
+  "src/articles/tests/dashboard/test_article_indexing.py": {
+    "summary": "Tests version selection, chunk ownership, protected input reconstruction, token counts, source fidelity and lazy vector reads.",
+    "namespace": "src.articles.tests.dashboard.test_article_indexing",
+    "functions": [
+      {
+        "name": "indexed",
+        "decorators": [
+          "pytest.fixture"
+        ],
+        "parameters": [
+          {
+            "name": "dashboard",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "monkeypatch",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_dashboard_projections",
+        "parameters": [
+          {
+            "name": "indexed",
+            "kind": "positional_or_keyword"
+          }
+        ],
+        "returns": "None"
+      },
+      {
+        "name": "assert_preview_modes",
+        "parameters": [
+          {
+            "name": "panel",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "text",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "tag",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_index_navigation",
+        "parameters": [
+          {
+            "name": "indexed",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_owned_vector_and_access",
+        "parameters": [
+          {
+            "name": "indexed",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_bounded_pages",
+        "parameters": [
+          {
+            "name": "indexed",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_embedding_input",
+        "decorators": [
+          "pytest.mark.parametrize('section', [None, 'باب <b>الصيام</b>'])"
+        ],
+        "parameters": [
+          {
+            "name": "indexed",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "section",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_unavailable_pin_and_missing_vector",
+        "parameters": [
+          {
+            "name": "indexed",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_unknown_source_version",
+        "parameters": [
+          {
+            "name": "indexed",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_session_store_failure_blocks_inspection",
+        "parameters": [
+          {
+            "name": "indexed",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      }
+    ]
+  },
+  "src/articles/templates/screens/article_detail.html": {
+    "summary": "Private article header, local and upstream identity, status and filtered return link."
+  },
+  "src/articles/tests/dashboard/test_article_detail.py": {
+    "summary": "Checks private navigation and a read-only round trip through six tabs, input preview and vector expansion.",
+    "namespace": "src.articles.tests.dashboard.test_article_detail",
+    "functions": [
+      {
+        "name": "test_detail_header_and_tabs",
+        "parameters": [
+          {
+            "name": "dashboard",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_detail_navigation",
+        "parameters": [
+          {
+            "name": "dashboard",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_missing_and_protected_details",
+        "parameters": [
+          {
+            "name": "dashboard",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "seed_linked_article",
+        "async": true,
+        "parameters": [
+          {
+            "name": "sessions",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "stored_records",
+        "async": true,
+        "parameters": [
+          {
+            "name": "sessions",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_read_only_dashboard_round_trip",
+        "parameters": [
+          {
+            "name": "dashboard",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "monkeypatch",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      }
+    ]
+  },
+  "src/articles/templates/screens/articles.html": {
+    "summary": "Protected English LTR articles screen including the shared list fragment."
+  },
+  "src/articles/templates/partials/article_list.html": {
+    "summary": "Article search, indexing status, soft delete and active generation filters, deleted_at timestamps, totals and paginated links."
+  },
+  "src/articles/routes/dashboard.py": {
+    "summary": "Protected article list, detail panels, version selection and on-demand input and vector fragments.",
+    "namespace": "src.articles.routes.dashboard",
+    "functions": [
+      {
+        "name": "list_parameters",
+        "parameters": [
+          {
+            "name": "page",
+            "kind": "positional_or_keyword",
+            "type": "str",
+            "default": "'1'"
+          },
+          {
+            "name": "q",
+            "kind": "positional_or_keyword",
+            "type": "str",
+            "default": "''"
+          },
+          {
+            "name": "status",
+            "kind": "positional_or_keyword",
+            "type": "str",
+            "default": "''"
+          },
+          {
+            "name": "deleted",
+            "kind": "positional_or_keyword",
+            "type": "str",
+            "default": "''"
+          },
+          {
+            "name": "active",
+            "kind": "positional_or_keyword",
+            "type": "str",
+            "default": "''"
+          }
+        ],
+        "returns": "tuple[int, ArticleFilters]"
+      },
+      {
+        "name": "articles_page",
+        "async": true,
+        "decorators": [
+          "router.get('', response_class=HTMLResponse)"
+        ],
+        "parameters": [
+          {
+            "name": "request",
+            "kind": "positional_or_keyword",
+            "type": "Request"
+          },
+          {
+            "name": "session_factory",
+            "kind": "positional_or_keyword",
+            "type": "SessionFactoryDep"
+          },
+          {
+            "name": "parameters",
+            "kind": "positional_or_keyword",
+            "type": "ListParametersDep"
+          }
+        ],
+        "returns": "HTMLResponse"
+      },
+      {
+        "name": "article_detail",
+        "async": true,
+        "decorators": [
+          "router.get('/{article_id:int}', response_class=HTMLResponse)"
+        ],
+        "parameters": [
+          {
+            "name": "article_id",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          },
+          {
+            "name": "request",
+            "kind": "positional_or_keyword",
+            "type": "Request"
+          },
+          {
+            "name": "session_factory",
+            "kind": "positional_or_keyword",
+            "type": "SessionFactoryDep"
+          },
+          {
+            "name": "parameters",
+            "kind": "positional_or_keyword",
+            "type": "ListParametersDep"
+          }
+        ],
+        "returns": "HTMLResponse"
+      },
+      {
+        "name": "index_parameter",
+        "parameters": [
+          {
+            "name": "request",
+            "kind": "positional_or_keyword",
+            "type": "Request"
+          },
+          {
+            "name": "key",
+            "kind": "positional_or_keyword",
+            "type": "str"
+          }
+        ],
+        "returns": "int | None"
+      },
+      {
+        "name": "article_embedding_input",
+        "async": true,
+        "decorators": [
+          "router.get('/{article_id:int}/generations/{generation_id:int}/chunks/{chunk_id:int}/input', response_class=HTMLResponse)"
+        ],
+        "parameters": [
+          {
+            "name": "article_id",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          },
+          {
+            "name": "generation_id",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          },
+          {
+            "name": "chunk_id",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          },
+          {
+            "name": "request",
+            "kind": "positional_or_keyword",
+            "type": "Request"
+          },
+          {
+            "name": "session_factory",
+            "kind": "positional_or_keyword",
+            "type": "SessionFactoryDep"
+          }
+        ],
+        "returns": "HTMLResponse"
+      },
+      {
+        "name": "article_vector",
+        "async": true,
+        "decorators": [
+          "router.get('/{article_id:int}/generations/{generation_id:int}/chunks/{chunk_id:int}/vectors/{model_id:int}', response_class=HTMLResponse)"
+        ],
+        "parameters": [
+          {
+            "name": "article_id",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          },
+          {
+            "name": "generation_id",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          },
+          {
+            "name": "chunk_id",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          },
+          {
+            "name": "model_id",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          },
+          {
+            "name": "request",
+            "kind": "positional_or_keyword",
+            "type": "Request"
+          },
+          {
+            "name": "session_factory",
+            "kind": "positional_or_keyword",
+            "type": "SessionFactoryDep"
+          }
+        ],
+        "returns": "HTMLResponse"
+      },
+      {
+        "name": "is_fragment",
+        "parameters": [
+          {
+            "name": "request",
+            "kind": "positional_or_keyword",
+            "type": "Request"
+          }
+        ],
+        "returns": "bool"
+      }
+    ]
+  },
+  "src/articles/repositories/dashboard.py": {
+    "summary": "Filtered list counts, local-ID article metadata, optional HTML and newest-first job history matched by resource and both article IDs.",
+    "namespace": "src.articles.repositories.dashboard",
+    "functions": [
+      {
+        "name": "read_mappings",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session",
+            "kind": "positional_or_keyword",
+            "type": "AsyncSession"
+          },
+          {
+            "name": "statement",
+            "kind": "positional_or_keyword",
+            "type": "Projection"
+          }
+        ],
+        "returns": "sa.engine.MappingResult"
+      },
+      {
+        "name": "read_article_page",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session",
+            "kind": "positional_or_keyword",
+            "type": "AsyncSession"
+          },
+          {
+            "name": "page",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          },
+          {
+            "name": "filters",
+            "kind": "positional_or_keyword",
+            "type": "ArticleFilters"
+          }
+        ],
+        "returns": "ArticlePage"
+      },
+      {
+        "name": "read_article_detail",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session",
+            "kind": "positional_or_keyword",
+            "type": "AsyncSession"
+          },
+          {
+            "name": "article_id",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          },
+          {
+            "name": "tab",
+            "kind": "positional_or_keyword",
+            "type": "str"
+          }
+        ],
+        "returns": "ArticleDetail | None"
+      },
+      {
+        "name": "read_article_history",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session",
+            "kind": "positional_or_keyword",
+            "type": "AsyncSession"
+          },
+          {
+            "name": "article_id",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          },
+          {
+            "name": "upstream_id",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          },
+          {
+            "name": "part",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          }
+        ],
+        "returns": "HistoryPage | None"
+      }
+    ]
+  },
+  "src/articles/tests/dashboard/test_article_list.py": {
+    "summary": "Checks search, history, pagination, scoped counts and exclusion of stored vectors from details.",
+    "namespace": "src.articles.tests.dashboard.test_article_list",
+    "functions": [
+      {
+        "name": "test_session_and_navigation",
+        "parameters": [
+          {
+            "name": "dashboard",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_article_pages",
+        "decorators": [
+          "pytest.mark.parametrize('count', [0, 1, 20, 21])"
+        ],
+        "parameters": [
+          {
+            "name": "dashboard",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "count",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_counts_across_generations",
+        "parameters": [
+          {
+            "name": "dashboard",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_filtered_results",
+        "decorators": [
+          "pytest.mark.parametrize('params, expected', [({'q': '  مقال 2  '}, [3]), ({'q': '١٠٣'}, [4]), ({'q': '1'}, [2, 1]), ({'q': '10'}, []), ({'q': '%_'}, []), ({'q': '9' * 30}, []), ({'enabled': 'unknown'}, [6, 5, 4, 3, 2, 1]), ({'enabled': 'no'}, [6, 5, 4, 3, 2, 1]), ({'enabled': 'yes', 'deleted': 'no'}, [6, 5, 4, 3, 1]), ({'q': 'عنوان', 'status': 'cleaned', 'deleted': 'yes', 'active': 'no'}, [2]), ({'status': 'skipped'}, [5]), ({'active': 'yes'}, [])])"
+        ],
+        "parameters": [
+          {
+            "name": "dashboard",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "params",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "expected",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_filtered_navigation",
+        "parameters": [
+          {
+            "name": "dashboard",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      }
+    ]
+  },
+  "src/articles/tests/dashboard/test_demo_seed.py": {
+    "summary": "Verifies development gating, bounded article selection, linked demo data, busy inventory and conflict protection and rollback using disposable PostgreSQL.",
+    "namespace": "src.articles.tests.dashboard.test_demo_seed",
+    "functions": [
+      {
+        "name": "test_production_refused",
+        "parameters": [
+          {
+            "name": "monkeypatch",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "demo_settings",
+        "decorators": [
+          "pytest.fixture"
+        ],
+        "parameters": [
+          {
+            "name": "postgres_settings",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "monkeypatch",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_connected_seed_and_conflict",
+        "parameters": [
+          {
+            "name": "database",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "demo_settings",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_seed_rollback",
+        "parameters": [
+          {
+            "name": "database",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "demo_settings",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "monkeypatch",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_bounded_selection",
+        "decorators": [
+          "pytest.mark.parametrize('available', [True, False])"
+        ],
+        "parameters": [
+          {
+            "name": "database",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "demo_settings",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "monkeypatch",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "available",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_demo_refuses_active_ingestion",
+        "decorators": [
+          "pytest.mark.parametrize('queued', [True, False])"
+        ],
+        "parameters": [
+          {
+            "name": "database",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "demo_settings",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "queued",
+            "kind": "positional_or_keyword"
+          }
         ]
       }
     ]
@@ -5391,6 +6538,105 @@
       {
         "name": "test_session_bound_management",
         "parameters": []
+      }
+    ]
+  },
+  "src/articles/templates/components/chunk_preview.html": {
+    "summary": "Independent RTL Preview and Raw text modes for chunks and reconstructed embedding inputs."
+  },
+  "src/articles/schemas/dashboard.py": {
+    "summary": "Typed article filters, database projections, paginated panels and inspection results.",
+    "namespace": "src.articles.schemas.dashboard",
+    "classes": [
+      {
+        "name": "ArticleFilters",
+        "bases": [
+          "TypedDict"
+        ]
+      },
+      {
+        "name": "ArticleTotals",
+        "bases": [
+          "TypedDict"
+        ]
+      },
+      {
+        "name": "ArticleMetadata",
+        "bases": [
+          "TypedDict"
+        ]
+      },
+      {
+        "name": "ArticleRow",
+        "bases": [
+          "ArticleMetadata"
+        ]
+      },
+      {
+        "name": "ArticlePage",
+        "bases": [
+          "TypedDict"
+        ]
+      },
+      {
+        "name": "ArticleDetail",
+        "bases": [
+          "ArticleMetadata"
+        ]
+      },
+      {
+        "name": "PanelPage",
+        "bases": [
+          "TypedDict"
+        ]
+      },
+      {
+        "name": "HistoryPage",
+        "bases": [
+          "PanelPage"
+        ]
+      },
+      {
+        "name": "IndexPage",
+        "bases": [
+          "PanelPage"
+        ]
+      },
+      {
+        "name": "GenerationPage",
+        "bases": [
+          "IndexPage"
+        ]
+      },
+      {
+        "name": "ChunkPage",
+        "bases": [
+          "IndexPage"
+        ]
+      },
+      {
+        "name": "InputSource",
+        "bases": [
+          "TypedDict"
+        ]
+      },
+      {
+        "name": "EmbeddingPreview",
+        "bases": [
+          "TypedDict"
+        ]
+      },
+      {
+        "name": "HtmlVersion",
+        "bases": [
+          "TypedDict"
+        ]
+      },
+      {
+        "name": "ContentPanel",
+        "bases": [
+          "TypedDict"
+        ]
       }
     ]
   }

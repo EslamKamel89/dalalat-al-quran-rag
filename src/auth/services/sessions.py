@@ -22,6 +22,7 @@ def login_store(settings: Settings) -> Redis:
 class LoginBackend:
     def __init__(self, store: Redis, settings: Settings) -> None:
         self.store = store
+        self.ip_rate_limit_enabled = settings.ip_rate_limit_enabled
         self.window_seconds = settings.login_window_seconds
         self.max_attempts = settings.login_max_attempts
         secret = settings.admin_password_hash
@@ -36,13 +37,18 @@ class LoginBackend:
         return await self.store.ping()
 
     async def allow_attempt(self, request: Request) -> bool:
-        """Prevent excessive login attempts."""
+        """Apply the per-IP login limit only when enabled."""
+        # Behind a shared proxy, skip the counter until client IPs are reliable.
+        if not self.ip_rate_limit_enabled:
+            return True
+
         host = request.client.host if request.client else "unknown"
         key = f"dalalat:auth:attempts:{host}"
         # 1. With max_attempts=5, count=6 is denied without extending the window.
         async with self.store.pipeline(transaction=True) as transaction:
             transaction.incr(key)
             transaction.expire(key, self.window_seconds, nx=True)
+            count: int  # INCR returns the updated counter before EXPIRE runs.
             count, _ = await transaction.execute()
         return count <= self.max_attempts
 

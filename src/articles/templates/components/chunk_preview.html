@@ -1,0 +1,13 @@
+{% macro chunk_preview(label, text) %}
+<div class="space-y-3" x-data="{ mode: 'preview' }" data-chunk-preview>
+    <div role="group" aria-label="{{ label }} display mode" class="flex flex-wrap gap-1">
+        {% for key, name in [("preview", "Preview"), ("text", "Raw text")] %}
+        <button type="button" class="btn btn-xs btn-ghost" :class="{ 'btn-active': mode === '{{ key }}' }"
+                :aria-pressed="mode === '{{ key }}'" @click="mode = '{{ key }}'">{{ name }}</button>
+        {% endfor %}
+    </div>
+    <div x-show="mode === 'preview'">{{ caller() }}</div>
+    <pre x-show="mode === 'text'" x-cloak lang="ar" dir="rtl" tabindex="0" aria-label="{{ label }} raw text"
+         class="article-source overflow-x-auto rounded-xl bg-base-200 p-4"><code>{{ text }}</code></pre>
+</div>
+{% endmacro %}

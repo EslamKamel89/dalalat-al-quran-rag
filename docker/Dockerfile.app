@@ -9,6 +9,9 @@ COPY requirements.txt .
 
 RUN python -m pip install --no-cache-dir -r requirements.txt
 
+# Cache the production tokenizer so previewing a chunk needs no vocabulary download.
+RUN python -c "import tiktoken; tiktoken.get_encoding('cl100k_base')"
+
 COPY src/ ./src/
 COPY alembic.ini .
 COPY migrations/ ./migrations/

@@ -18,3 +18,51 @@
 @theme {
   --font-dashboard: Tajawal, sans-serif;
 }
+
+@layer components {
+  .article-reading {
+    @apply text-lg leading-9 wrap-anywhere;
+  }
+  .article-reading :where(h1, h2, h3, h4, h5, h6) {
+    @apply mt-6 mb-3 text-xl font-bold leading-relaxed;
+  }
+  .article-reading :where(h1, h2) {
+    @apply text-2xl;
+  }
+  .article-reading > :first-child {
+    @apply mt-0;
+  }
+  .article-reading :where(p, ul, ol, blockquote, table, img) {
+    @apply my-3;
+  }
+  .article-reading ul { @apply list-disc ps-6; }
+  .article-reading ol { @apply list-decimal ps-6; }
+  .article-reading blockquote { @apply border-s-4 border-primary bg-base-200 p-4; }
+  .article-reading a { @apply underline underline-offset-4; }
+  .article-reading img { @apply h-auto max-w-full; }
+  .article-reading table { @apply block max-w-full overflow-x-auto border-collapse text-base; }
+  .article-reading :where(td, th) { @apply border border-base-300 p-2 text-start; }
+  .article-reading th { @apply bg-base-200; }
+  .article-source {
+    @apply max-w-full text-start font-mono text-sm leading-7;
+    counter-reset: source-line;
+  }
+  .article-source .source-line {
+    display: block;
+    unicode-bidi: isolate;
+    counter-increment: source-line;
+  }
+  .article-source .source-line::before {
+    @apply me-4 inline-block w-6 text-end text-base-content/60 select-none;
+    content: counter(source-line);
+  }
+}
+
+@layer components {
+  #article-panel [x-cloak] { display: none !important; }
+  .article-source.source-wrap { @apply whitespace-pre-wrap wrap-anywhere; }
+  .article-source .syntax-tag { @apply font-bold text-primary; }
+  .article-source .syntax-attribute { @apply font-bold text-secondary; }
+  .article-source .syntax-value { @apply text-base-content underline decoration-primary; }
+  .article-source .syntax-comment { @apply italic text-base-content/70; }
+}

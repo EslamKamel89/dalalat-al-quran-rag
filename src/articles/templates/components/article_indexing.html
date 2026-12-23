@@ -1,0 +1,103 @@
+{% from "articles/templates/components/chunk_preview.html" import chunk_preview %}
+{% macro link(label, number, generation=none, rel="") %}
+<a class="btn btn-sm btn-outline" hx-boost="true" hx-target="#article-panel" hx-swap="outerHTML"
+   {% if rel %}rel="{{ rel }}"{% endif %}
+   href="{{ detail_url }}&amp;tab=generations&amp;part={{ number }}{% if generation %}&amp;generation={{ generation }}&amp;versions_page={{ versions_page }}{% endif %}">{{ label }}</a>
+{% endmacro %}
+
+{% macro model_info(model) %}
+<details class="min-w-0 rounded-xl bg-base-200 p-3">
+    <summary class="cursor-pointer font-bold wrap-anywhere">Embedding model #{{ model.id }} · <bdi>{{ model.model_name }}</bdi> · {{ model.dimensions }} dimensions</summary>
+    {{ facts([("Provider", model.provider), ("Version", model.version), ("Configuration key", model.configuration_key)]) }}
+    <pre dir="ltr" class="overflow-x-auto p-3 text-start text-sm" tabindex="0">{{ model.configuration|tojson(indent=2) }}</pre>
+</details>
+{% endmacro %}
+
+<div class="flex flex-wrap items-center justify-between gap-2">
+    {% if build %}
+    <h3 class="text-lg font-bold">Chunks for generation #{{ build.id }} · {{ build.status.value }}
+        {% if build.id == article.active_generation_id %}<span class="badge badge-success">Active</span>{% endif %}
+    </h3>
+    {{ link("Back to generations", versions_page) }}
+    {% else %}
+    <h3 class="text-lg font-bold">Stored generations</h3>
+    <p class="text-sm text-base-content/70">Select a generation to view its chunks and embeddings.</p>
+    {% endif %}
+</div>
+{% if not rows %}
+<p>{{ "No chunks stored for this generation." if build else "No generations stored for this article." }}</p>
+{% elif not build %}
+    {% for build, model in rows %}
+    <section id="generation-{{ build.id }}" class="space-y-3 rounded-xl border border-base-300 p-4">
+        <h4 class="flex flex-wrap items-center gap-2 font-bold">Generation #{{ build.id }}
+            <span class="badge badge-outline">{{ build.status.value }}</span>
+            {% if build.id == article.active_generation_id %}<span class="badge badge-success">Active</span>{% endif %}
+            {% if build.status != "complete" and build.status != "retired" or build.persisted_chunk_count != build.expected_chunk_count %}
+            <span class="badge badge-warning">Incomplete</span>
+            {% endif %}
+        </h4>
+        {{ facts([("Source version at", build.source_version_at), ("Source ingested at", build.source_ingested_at),
+                  ("Pinned model ID", build.embedding_model_id), ("Expected chunk count", build.expected_chunk_count),
+                  ("Persisted chunk count", build.persisted_chunk_count), ("Created at", build.created_at), ("Completed at", build.completed_at)]) }}
+        {% if model %}{{ model_info(model) }}{% else %}<p>Pinned model unavailable for this generation.</p>{% endif %}
+        {{ link("View chunks for generation #" ~ build.id, 1, build.id) }}
+    </section>
+    {% endfor %}
+{% else %}
+    {% for item in rows %}
+    <section id="chunk-{{ item.id }}" class="space-y-3 rounded-xl border border-base-300 p-4">
+        <h4 class="font-bold">Chunk #{{ item.id }} · Generation #{{ item.generation_id }}</h4>
+        {{ facts([("Chunk index", item.chunk_index), ("Section", item.section, "ar"), ("Token count", item.token_count),
+                  ("Start offset", item.start_offset), ("End offset (exclusive)", item.end_offset), ("Source version at", item.source_version_at),
+                  ("Source type", item.source_type.value), ("Local ID", item.source_id), ("Upstream ID", article.upstream_id)]) }}
+        <div class="space-y-3" x-data="{ preview: false }">
+            <div class="join" role="group" aria-label="View chunk #{{ item.id }}">
+                <button type="button" class="btn btn-sm join-item" :class="{ 'btn-primary': !preview }"
+                        :aria-pressed="!preview" aria-controls="text-{{ item.id }}" @click="preview = false">Chunk content</button>
+                <button type="button" class="btn btn-sm join-item" :class="{ 'btn-primary': preview }"
+                        :aria-pressed="preview" aria-controls="input-{{ item.id }}" @click="preview = true"
+                        hx-get="{{ url_for('article_embedding_input', article_id=article.id, generation_id=build.id, chunk_id=item.id).path }}"
+                        hx-target="#input-{{ item.id }}" hx-trigger="click once" hx-sync="this:drop">Embedding input</button>
+            </div>
+            <div id="text-{{ item.id }}" x-show="!preview">
+                {% call chunk_preview("Chunk content", item.content) %}<p lang="ar" dir="rtl" class="whitespace-pre-wrap leading-8 wrap-anywhere">{{ item.content }}</p>{% endcall %}
+            </div>
+            <div id="input-{{ item.id }}" x-show="preview" x-cloak aria-live="polite">Loading embedding input…</div>
+        </div>
+        {% set vectors = embeddings.get(item.id, []) %}
+        {% if vectors %}
+        <details class="space-y-3 border-t border-base-300 pt-3">
+            <summary class="cursor-pointer font-bold">Embeddings for chunk #{{ item.id }} ({{ vectors|length }})</summary>
+            {% for model, dimensions in vectors %}
+            <div class="space-y-3 rounded-xl border border-base-300 p-3">
+                {{ facts([("Pinned model ID", build.embedding_model_id), ("Stored vector dimensions", dimensions)]) }}
+                {{ model_info(model) }}
+                {% if build.embedding_model_id and model.id != build.embedding_model_id %}
+                <p class="alert alert-warning">This embedding uses a different model from the pinned model.</p>
+                {% endif %}
+                {% if dimensions != model.dimensions %}
+                <p class="alert alert-warning">Vector dimensions do not match the model configuration.</p>
+                {% endif %}
+                <details>
+                    <summary class="cursor-pointer font-bold" hx-trigger="click once"
+                             hx-get="{{ url_for('article_vector', article_id=article.id, generation_id=build.id, chunk_id=item.id, model_id=model.id).path }}"
+                             hx-target="#vector-{{ item.id }}-{{ model.id }}" hx-sync="this:drop">Show vector values for model #{{ model.id }}</summary>
+                    <div id="vector-{{ item.id }}-{{ model.id }}" aria-live="polite">Loading…</div>
+                </details>
+            </div>
+            {% endfor %}
+        </details>
+        {% else %}
+        <p>No embedding stored for this chunk.</p>
+        {% endif %}
+    </section>
+    {% endfor %}
+{% endif %}
+{% if more or part > 1 %}
+{% set selected_id = build.id if build else none %}
+<nav class="flex flex-wrap items-center justify-center gap-3" aria-label="{{ 'Chunk pages' if build else 'Generation pages' }}">
+    {% if part > 1 %}{{ link("Previous", part - 1, selected_id, "prev") }}{% endif %}
+    <span aria-current="page">{{ part }}</span>
+    {% if more %}{{ link("Next", part + 1, selected_id, "next") }}{% endif %}
+</nav>
+{% endif %}

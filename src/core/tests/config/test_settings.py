@@ -16,6 +16,7 @@ class SettingsTests(unittest.TestCase):
 
         self.assertEqual(settings.environment, "development")
         self.assertFalse(settings.show_openapi)
+        self.assertFalse(settings.ip_rate_limit_enabled)
         self.assertFalse(settings.pr_debug)
 
     def test_environment_overrides_dotenv(self) -> None:

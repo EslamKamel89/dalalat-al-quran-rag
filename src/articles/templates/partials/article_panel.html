@@ -1,0 +1,53 @@
+{% set selected = "original" if tab == "comparison" else tab %}
+{% set detail_url = url_for('article_detail', article_id=article.id).path ~ "?" ~ (params|urlencode) %}
+{% set tabs = [
+    ("overview", "Overview"), ("original", "Original HTML"), ("cleaned", "Cleaned HTML"),
+    ("passages", "Passages"), ("generations", "Generations"), ("history", "Ingestion history")
+] %}
+{% macro facts(entries) %}
+<dl class="grid gap-px overflow-hidden rounded-xl border border-base-300 bg-base-300 sm:grid-cols-2 xl:grid-cols-3">
+    {% for entry in entries %}
+    {% set label, value = entry[:2] %}
+    <div class="min-w-0 bg-base-100 p-4">
+        <dt class="text-sm text-base-content/70">{{ label }}</dt>
+        <dd class="mt-1 font-bold wrap-anywhere"><bdi{% if entry[2] is defined and entry[2] == "ar" and value is not none %} lang="ar" dir="rtl"{% endif %}>{{ value if value is not none else "Not set" }}</bdi></dd>
+    </div>
+    {% endfor %}
+</dl>
+{% endmacro %}
+
+<div id="article-panel" class="min-w-0 rounded-2xl border border-base-300 bg-base-100 shadow-sm"
+     hx-history="false" hx-sync="#article-panel:replace">
+    <nav class="overflow-x-auto border-b border-base-300 px-3" aria-label="Article details"
+         hx-boost="true" hx-target="#article-panel" hx-swap="outerHTML show:none">
+        <div class="tabs tabs-border w-max flex-nowrap">
+            {% for key, label in tabs %}
+            <a id="tab-{{ key }}" href="{{ detail_url }}&amp;tab={{ key }}"
+               {% if key == selected %}aria-current="page"{% endif %}
+               class="tab h-14 whitespace-nowrap {% if key == selected %}tab-active font-bold{% endif %}">{{ label }}</a>
+            {% endfor %}
+        </div>
+    </nav>
+    <section aria-labelledby="tab-{{ selected }}" class="min-w-0 space-y-5 p-4 sm:p-6" tabindex="0">
+        {% if tab == "overview" %}
+        <h3 class="text-lg font-bold">Source metadata</h3>
+        {{ facts([("Local ID", article.id), ("Upstream ID", article.upstream_id),
+                  ("Enabled", "Enabled status unknown" if article.enabled is none else ("Enabled" if article.enabled else "Disabled")),
+                  ("Series", article.series), ("Parent", article.parent), ("Seq", article.seq),
+                  ("Created at", article.created_at), ("Updated at", article.updated_at),
+                  ("Deleted at", article.deleted_at or "Not deleted")]) }}
+        <h3 class="text-lg font-bold">Indexing and ingestion</h3>
+        {{ facts([("Indexing status", article.indexing_status.value),
+                  ("Active generation", article.active_generation_id if article.active_generation_id is not none else "None"),
+                  ("Last ingestion time", article.last_ingestion_time)]) }}
+        {% elif tab == "generations" %}
+        {% include "articles/templates/components/article_indexing.html" %}
+        {% elif tab == "history" %}
+        {% include "articles/templates/components/article_history.html" %}
+        {% elif tab == "passages" %}
+        {% include "articles/templates/components/article_passages.html" %}
+        {% else %}
+        {% include "articles/templates/components/article_content.html" %}
+        {% endif %}
+    </section>
+</div>

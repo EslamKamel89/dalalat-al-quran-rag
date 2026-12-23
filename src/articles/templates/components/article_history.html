@@ -1,0 +1,75 @@
+<h3 id="history-heading" class="text-lg font-bold">Ingestion history</h3>
+<p class="text-sm leading-7 text-base-content/70">
+    These records reflect each job at the time it ran. The upstream ID alone cannot identify a local article.
+    A completed job does not guarantee that every phase succeeded for this article.
+</p>
+{% if not rows %}
+<p>No records match both the local and upstream IDs.</p>
+{% else %}
+<div class="overflow-x-auto" role="region" aria-labelledby="history-heading" tabindex="0">
+    <table class="table min-w-4xl text-start">
+        <caption class="sr-only">Article jobs by creation time, newest first</caption>
+        <thead class="bg-base-200">
+            <tr>
+                {% for label in ("Job ID", "Title at ingestion", "Mode", "Job status", "Mirror action", "Item failure", "Created at and details") %}
+                <th scope="col">{{ label }}</th>
+                {% endfor %}
+            </tr>
+        </thead>
+        <tbody>
+            {% for job, item in rows %}
+            <tr class="align-top">
+                <th scope="row">{{ job.id }}</th>
+                <td class="min-w-48 max-w-xs whitespace-normal wrap-anywhere">{% if item.title %}<bdi lang="ar" dir="rtl">{{ item.title }}</bdi>{% else %}Not recorded{% endif %}</td>
+                <td>{{ job.mode.value }}</td>
+                <td><span class="badge badge-outline whitespace-nowrap">{{ job.status.value }}</span></td>
+                <td>
+                    {% if item.local_only %}Local only
+                    {% elif item.is_missing %}Missing from inventory
+                    {% else %}{{ item.action.value if item.action else "Not recorded" }}
+                    {% endif %}
+                </td>
+                <td>
+                    {% if item.failed %}
+                    <span class="badge badge-error badge-soft">{{ item.failed_phase.value if item.failed_phase else "Unknown phase" }}</span>
+                    {% else %}No failure recorded{% endif %}
+                </td>
+                <td class="min-w-56">
+                    <time dir="ltr" datetime="{{ job.created_at.isoformat() }}">{{ job.created_at }}</time>
+                    <details class="mt-2">
+                        <summary class="cursor-pointer font-bold">Job details {{ job.id }}</summary>
+                        <dl class="mt-2 space-y-2 text-sm">
+                            {% for label, value in [
+                                ("Job phase", job.phase.value), ("Attempts", job.attempts),
+                                ("Started at", job.started_at), ("Cancellation requested at", job.cancellation_requested_at),
+                                ("Cancelled at", job.cancelled_at), ("Finished at", job.finished_at),
+                                ("Embedding model ID", job.embedding_model_id),
+                                ("Snapshot ingested at", item.snapshot_ingested_at), ("Snapshot deleted at", item.snapshot_deleted_at),
+                                ("Incompatible generation ID", item.incompatible_generation_id)
+                            ] %}
+                            <div>
+                                <dt class="text-base-content/70">{{ label }}</dt>
+                                <dd><bdi>{{ value if value is not none else "Not recorded" }}</bdi></dd>
+                            </div>
+                            {% endfor %}
+                        </dl>
+                    </details>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% if part > 1 or more %}
+<nav class="flex items-center justify-center gap-3" aria-label="Ingestion history pages"
+     hx-boost="true" hx-target="#article-panel" hx-swap="outerHTML">
+    {% if part > 1 %}
+    <a class="btn btn-sm btn-outline" rel="prev" href="{{ detail_url }}&amp;tab=history&amp;part={{ part - 1 }}">Previous</a>
+    {% endif %}
+    <span aria-current="page">{{ part }}</span>
+    {% if more %}
+    <a class="btn btn-sm btn-outline" rel="next" href="{{ detail_url }}&amp;tab=history&amp;part={{ part + 1 }}">Next</a>
+    {% endif %}
+</nav>
+{% endif %}
+{% endif %}

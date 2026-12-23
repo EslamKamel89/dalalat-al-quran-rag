@@ -1,0 +1,18 @@
+<h3 class="text-lg font-bold">Recalculated passages ({{ passages|length }})</h3>
+<p class="text-sm text-base-content/70">Passages are extracted on demand from the current cleaned HTML and may differ from those used during indexing. Offsets refer to extracted text and exclude the end position.</p>
+{% if article.cleaned is none %}
+<p>Cleaned HTML unavailable</p>
+{% elif not passages %}
+<p>No readable passages in the cleaned HTML.</p>
+{% else %}
+<ol start="0" class="space-y-4">
+    {% for passage in passages %}
+    {% set meta = passage.metadata %}
+    <li class="space-y-3 rounded-xl border border-base-300 p-4">
+        {{ facts([("Passage index", meta.passage_index), ("Element type", meta.element_type),
+                  ("Section", meta.section, "ar"), ("Start offset", meta.start_offset), ("End offset", meta.end_offset)]) }}
+        <p lang="ar" dir="rtl" class="whitespace-pre-wrap leading-8 wrap-anywhere">{{ passage.page_content }}</p>
+    </li>
+    {% endfor %}
+</ol>
+{% endif %}

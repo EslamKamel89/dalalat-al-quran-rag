@@ -91,6 +91,8 @@ Verify all five mode plans, phase barriers, credential-free local processing, in
 
 ### 9. Implement background execution, recovery and the manual trigger
 
+The [read-only article dashboard](spec.md#read-only-article-dashboard) was delivered separately after 9.4. Reuse its English LTR shell with RTL Arabic content for 9.8 onward. The job dashboard and Steps 13–14 editorial validation remain separate deliverables.
+
 **Rule 1 — Simplicity comes first.** Choose the smallest implementation that supports the normal workflow and protects access and committed data. Defer rare conflicts to manual repair. Avoid speculative infrastructure, schema changes and automation. Raise only blocking decisions or serious risks.
 
 **Implementation order** — Protected enqueue, Redis publication, worker entry point and Compose, atomic job claim, coordinator and transactional write checks, monitoring and manual repair.
@@ -131,7 +133,7 @@ Compare observed IDs, original HTML and lifecycle metadata with IOQS. Require co
 
 Follow the [diagnostics specification](spec.md#51-ioqs-article-diagnostics).
 
-**Implementation order** — Start each corpus validation, upstream ID lookup and IOQS paste-and-preview page with its complete static UI. After review, implement the corresponding FastAPI routes. Use one read-only validation service and a shared RTL comparison view. Use the [shared page wrappers](spec.md#html-pages-and-feature-ownership) with article-owned templates. Reuse the existing template conventions and [frontend build](../commands.md#frontend-assets). Make the active navigation item page-specific when adding editorial links. Verify Alpine.js and HTMX interactions. Provide authenticated team access in production alongside local use.
+**Implementation order** — Start each corpus validation, upstream ID lookup and IOQS paste-and-preview page with its complete static UI. After review, implement the corresponding FastAPI routes. Use one read-only validation service and a shared English LTR comparison view with RTL Arabic content. Use the [shared page wrappers](spec.md#html-pages-and-feature-ownership) with article-owned templates. Reuse the existing template conventions and [frontend build](../commands.md#frontend-assets). Make the active navigation item page-specific when adding editorial links. Verify Alpine.js and HTMX interactions. Provide authenticated team access in production alongside local use.
 
 Implement [chunk diagnostics](spec.md#chunk-diagnostics) for upstream ID lookup and draft preview with an optional title. Run production chunking in memory on sync-only data. Show every chunk in JSON and HTML with `chunk_index`, `content`, `embedding_input`, `token_count`, `section`, `start_offset`, `end_offset`, `source_id`, `upstream_id`. Compare readable and embedding text side by side with highlighted prefixes, both token counts, budget and validation results. Link corpus findings to the detailed lookup.
 

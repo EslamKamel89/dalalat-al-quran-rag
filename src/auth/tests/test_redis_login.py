@@ -17,6 +17,7 @@ from src.main import create_app
 
 
 def test_redis_login(tmp_path, monkeypatch):
+    monkeypatch.setenv("APP_IP_RATE_LIMIT_ENABLED", "true")
     monkeypatch.setenv("APP_LOGIN_WINDOW_SECONDS", "23")
     monkeypatch.setenv("APP_LOGIN_MAX_ATTEMPTS", "4")
     monkeypatch.setenv("APP_PUBLIC_ORIGIN", "https://dashboard.example.com")
@@ -81,6 +82,13 @@ def test_redis_login(tmp_path, monkeypatch):
             assert client.post("/login", data=data).status_code == 429
             counter, = store.scan_iter("dalalat:auth:attempts:*")
             assert 0 < store.ttl(counter) <= 23
+            # With IP limits off, the same address can log in despite the existing block.
+            unlimited = settings.model_copy(update={"ip_rate_limit_enabled": False})
+            client.app_state["login_backend"] = LoginBackend(backend.store, unlimited)
+            attempts = store.get(counter)
+            assert client.post("/login", data=credentials(client)).status_code == 303
+            assert store.get(counter) == attempts
+            client.app_state["login_backend"] = backend
             store.pexpire(counter, 100)
             deadline = monotonic() + 5
             while store.exists(key, counter) and monotonic() < deadline:

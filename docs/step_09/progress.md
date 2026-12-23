@@ -4,6 +4,10 @@
 
 **9.4 complete.** Next is 9.8 — Private job list and explicit-mode start action.
 
+**2026-12-23 — Dashboard language.** Use the shared English LTR layout for login and all dashboard pages, including 9.8 onward. Preserve RTL for Arabic article content. The [article dashboard](../spec.md#read-only-article-dashboard) is separate from the numbered checkpoints.
+
+**2026-12-23 — Additional article dashboard verified.** The session-protected list, details, HTML comparison, passages, generations, embeddings and history are complete independently of job monitoring. The dashboard suite passed 61 tests in 16.12s. Full pytest passed 363 tests and 19 subtests in 78.93s. The frontend build, 116 code map entries, 330 top-level signatures and 120 ingestion map targets passed verification. Disposable test data covered seed rollback and busy inventory. Clipboard, responsive appearance and browser interactions remain for manual review. No numbered checkpoint advanced.
+
 **2026-12-22 — Approved worker policy.** Simplicity first. See [decisions](../progress.md) and [access rules](../spec.md#administrator-sessions-and-public-access). Retain header access on shared APIs. Claim once and repair abandoned jobs after confirmed termination before manual replacement. The first job-level failure requires manual replacement. No automatic execution retries. Historical proposals below are superseded where they differ.
 
 | Checkpoint | Scope | Status | Completed | Verification |

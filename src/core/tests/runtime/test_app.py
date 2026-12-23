@@ -106,7 +106,10 @@ class RuntimeTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 503)
         self.assertTrue(response.headers["content-type"].startswith("text/html"))
-        self.assertIn("تسجيل الدخول", response.text)
+        self.assertIn("Log in", response.text)
+        self.assertIn("Login is currently unavailable.", response.text)
+        self.assertIn('lang="en"', response.text)
+        self.assertIn('dir="ltr"', response.text)
         self.assertNotIn("cdn.jsdelivr.net", response.text)
         self.assertNotIn("<form", response.text)
         self.assertNotIn("set-cookie", response.headers)

@@ -9,6 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy.ext.asyncio import async_sessionmaker
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from src.articles.routes.dashboard import router as article_dashboard_router
 from src.auth.dependencies.access import require_dashboard_access, require_management_access
 from src.auth.routes.login import router as login_router
 from src.auth.services.sessions import LoginBackend, login_store
@@ -45,7 +46,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[AppState]:
             await engine.dispose()
 
 
-def create_app():
+def create_app() -> FastAPI:
     settings = get_settings()
     title = "App.create_app.startup"
     pr("started", title)
@@ -61,22 +62,44 @@ def create_app():
         mimetypes.add_type("font/woff2", ".woff2")
         assets = Path(__file__).parent / "static"
         app.mount("/static", StaticFiles(directory=assets), name="static")
+
+        # Admin authentication — each route handles its own access checks.
+        # GET /login displays the public login form and issues a CSRF token.
+        # POST /login verifies the token and credentials, then creates a Redis session.
+        # POST /logout requires a session and CSRF token, revokes the session and clears its cookies.
         app.include_router(login_router)
 
-        # GET /diagnostics/ingestion/jobs requires a browser session even with an API key.
+        # Ingestion dashboard — admin session cookie required.
+        # GET /diagnostics/ingestion/jobs renders the post-login placeholder.
         app.include_router(
             dashboard_router,
             dependencies=[Depends(require_dashboard_access)],
         )
 
-        # POST /ingestion/articles/jobs/42/cancel checks access before locking job 42.
+        # Article dashboard — read-only pages and HTMX fragments require an admin session cookie.
+        # GET /diagnostics/articles lists, filters and paginates the local mirror.
+        # GET /diagnostics/articles/{article_id} opens details and loads tabs via ?tab=.
+        # Under /diagnostics/articles/{article_id}/generations/{generation_id}/chunks/{chunk_id}
+        #   GET /input reconstructs the embedding input for the selected chunk.
+        #   GET /vectors/{model_id} returns one stored vector on demand.
+        app.include_router(
+            article_dashboard_router,
+            dependencies=[Depends(require_dashboard_access)],
+        )
+
+        # Article ingestion management — API secret or admin session with CSRF token.
+        # POST /ingestion/articles creates and dispatches a job in the requested mode.
+        # Under /ingestion/articles/jobs/{job_id}
+        #   POST /replace starts a new job using the failed job's saved mode.
+        #   POST /recover retries dispatch for the same eligible queued job.
+        #   POST /cancel requests cancellation of the selected job.
         app.include_router(
             article_ingestion_router,
             dependencies=[Depends(require_management_access)],
         )
 
-        @app.get("/health")
-        def health():
+        @app.get("/health", response_model=None)
+        def health() -> dict[str, str]:
             return {"status": "ok"}
 
     except Exception as exc:

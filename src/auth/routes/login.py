@@ -1,10 +1,11 @@
 import asyncio
 from pathlib import Path
 from secrets import compare_digest, token_urlsafe
+from typing import Annotated
 
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
-from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi import APIRouter, Form, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from redis.exceptions import RedisError
@@ -19,7 +20,7 @@ from src.core.diagnostics.debug import pr
 router = APIRouter(include_in_schema=False)
 templates = Jinja2Templates(directory=Path(__file__).resolve().parents[2])
 hasher = PasswordHasher()
-UNAVAILABLE = "تسجيل الدخول غير متاح حاليًا."
+UNAVAILABLE = "Login is currently unavailable."
 JOBS = "/diagnostics/ingestion/jobs"
 
 
@@ -85,11 +86,19 @@ async def login_page(
     )
 
 
-@router.post("/login", response_class=HTMLResponse)
+@router.post(
+    "/login",
+    response_class=HTMLResponse,
+    form_limits={"max_files": 0, "max_fields": 4},
+)
 async def login(
     request: Request,
     settings: SettingsDep,
     backend: LoginBackendDep,
+    email: Annotated[str, Form()] = "",
+    password: Annotated[str, Form()] = "",
+    login_csrf: Annotated[str, Form(alias="csrf_token")] = "",
+    next_page: Annotated[str, Form(alias="next")] = "",
 ) -> Response:
     if backend is None:
         pr("backend_unavailable", "Auth.login")
@@ -99,52 +108,47 @@ async def login(
     origin = request.headers.get("origin")
     if origin and origin != settings.public_origin:
         pr("origin_mismatch: check APP_PUBLIC_ORIGIN", "Auth.login")
-        return render_login(request, settings, JOBS, 403, "تعذر التحقق من الطلب.")
-    async with request.form(max_files=0, max_fields=4) as form:
-        destination = return_page(form.get("next"))
-        token = request.cookies.get("login_csrf")
-        if not token or not compare_digest(
-            token.encode(), str(form.get("csrf_token", "")).encode()
-        ):
-            pr("invalid_login_csrf", "Auth.login")
-            return render_login(
-                request, settings, destination, 403, "تعذر التحقق من الطلب."
-            )
+        return render_login(request, settings, JOBS, 403, "Could not verify the request.")
 
-        # 2. Throttle before spending CPU on Argon2id, even for an unknown email.
-        try:
-            if not await backend.allow_attempt(request):
-                pr("rate_limited", "Auth.login")
-                return render_login(
-                    request, settings, destination, 429, "حاول مرة أخرى لاحقًا."
-                )
-            pr("attempt_allowed", "Auth.login")
-            assert settings.admin_password_hash is not None
-            await asyncio.to_thread(
-                hasher.verify,
-                settings.admin_password_hash.get_secret_value(),
-                str(form.get("password", "")),
-            )
-            if (
-                str(form.get("email", "")).strip().casefold()
-                != settings.admin_email.strip().casefold()
-            ):
-                raise VerifyMismatchError
-        except VerifyMismatchError:
-            pr("invalid_credentials", "Auth.login")
+    destination = return_page(next_page)
+    token = request.cookies.get("login_csrf")
+    if not token or not compare_digest(token.encode(), login_csrf.encode()):
+        pr("invalid_login_csrf", "Auth.login")
+        return render_login(
+            request, settings, destination, 403, "Could not verify the request."
+        )
+
+    # 2. Throttle before spending CPU on Argon2id, even for an unknown email.
+    try:
+        if not await backend.allow_attempt(request):
+            pr("rate_limited", "Auth.login")
             return render_login(
-                request,
-                settings,
-                destination,
-                401,
-                "البريد الإلكتروني أو كلمة المرور غير صحيحة.",
+                request, settings, destination, 429, "Try again later."
             )
-        except (InvalidHashError, VerificationError):
-            pr("password_verification_unavailable", "Auth.login")
-            return render_login(request, settings, destination, 503, UNAVAILABLE)
-        except (RedisError, OSError):
-            pr("throttle_store_unavailable", "Auth.login")
-            return render_login(request, settings, destination, 503, UNAVAILABLE)
+        pr("attempt_allowed", "Auth.login")
+        assert settings.admin_password_hash is not None
+        await asyncio.to_thread(
+            hasher.verify,
+            settings.admin_password_hash.get_secret_value(),
+            password,
+        )
+        if email.strip().casefold() != settings.admin_email.strip().casefold():
+            raise VerifyMismatchError
+    except VerifyMismatchError:
+        pr("invalid_credentials", "Auth.login")
+        return render_login(
+            request,
+            settings,
+            destination,
+            401,
+            "Invalid email or password.",
+        )
+    except (InvalidHashError, VerificationError):
+        pr("password_verification_unavailable", "Auth.login")
+        return render_login(request, settings, destination, 503, UNAVAILABLE)
+    except (RedisError, OSError):
+        pr("throttle_store_unavailable", "Auth.login")
+        return render_login(request, settings, destination, 503, UNAVAILABLE)
 
     # 3. A login returning to job 42 gets a fresh ID only after storage succeeds.
     session_id = token_urlsafe(32)

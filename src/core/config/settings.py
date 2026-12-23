@@ -74,6 +74,7 @@ class Settings(BaseSettings):
     session_ttl_seconds: int = Field(86400, validation_alias="SESSION_TTL_SECONDS")
 
     public_origin: str = ""
+    ip_rate_limit_enabled: bool = False
     login_window_seconds: int = 60
     login_max_attempts: int = 5
 
