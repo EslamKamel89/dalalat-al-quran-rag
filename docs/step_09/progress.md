@@ -2,7 +2,7 @@
 
 [Checkpoint plan](checkpoints.md) · [Open issues](../current_step_issues.md) · [Project progress](../progress.md)
 
-**9.4 complete.** Next is 9.8 — Private job list and explicit-mode start action.
+**9.8 complete.** Next is 9.9 — Private job detail and actions.
 
 **2026-12-23 — Dashboard language.** Use the shared English LTR layout for login and all dashboard pages, including 9.8 onward. Preserve RTL for Arabic article content. The [article dashboard](../spec.md#read-only-article-dashboard) is separate from the numbered checkpoints.
 
@@ -16,7 +16,7 @@
 | 9.2 | Durable admission and Redis dispatch | Complete | 2026-12-22 | Verified admission, publication, queued recovery, cancellation, access and replacement. |
 | 9.3 | Shared worker, atomic claim and Compose | Complete | 2026-12-22 | Article actor and atomic claim verified with isolated handlers. Keep the worker opt-in until 9.4. |
 | 9.4 | Coordinator execution and interrupted scan safety | Complete | 2026-12-22 | Inline and claimed execution share the coordinator. Verified cancellation, preserved milestones and default worker startup. |
-| 9.8 | Private job list and start action | Pending | — | Static review, PostgreSQL pagination, manual refresh and JSON start. |
+| 9.8 | Private job list and start action | Complete | 2026-12-23 | Static review, PostgreSQL pagination, manual refresh and JSON start. |
 | 9.9 | Private job detail and actions | Pending | — | Static review, PostgreSQL detail, active-only polling and management actions. |
 | 9.12 | Manual repair action for Postman and the dashboard | Pending | — | Repair abandoned jobs after confirmed termination. |
 | 9.13 | Complete the entry point and hand off | Pending | — | — |
@@ -81,6 +81,23 @@ The batch plan is approved. Follow the [acceptance checks](checkpoints.md#94-coo
 | 9.4H | Default startup and checkpoint review. Remove the temporary profile after 9.4G.4 passes. Update Compose checks, maps and operating notes. | User approved | 2026-12-22 | Default startup passed in disposable development and production stacks with simulated IOQS. Both consumed queued SYNC_ONLY work once despite duplicate delivery. Reproduced PostgreSQL 55P03 in the recovery test probe for all three outcomes. A fresh session now reads committed metadata without competing for the row lock. All three forced-contention cases and regular recovery tests passed. Full suite passed 283 tests and 19 subtests in 73.34s. |
 
 Main review · 2026-12-22 · Accepted 9.4. Added 15 permanent PostgreSQL cases covering both scan paths, same-batch article boundaries, incompatible builds, concurrent embedding results, terminal write rejection and vector reuse. The full suite passed 298 tests and 19 subtests in 79.42s with `.venv/bin/python -m pytest -q --tb=short`. Verified 90 code map entries and 120 ingestion map link targets. The temporary shutdown and restart scenarios above remain separate from the permanent suite. Step 10 retains comprehensive integration coverage.
+
+## Checkpoint 9.8 batch plan
+
+Follow the [checkpoint requirements](checkpoints.md#98-private-job-list-and-start-action) and [monitoring specification](../spec.md#background-job-monitoring). Review one complete behavior per batch. Pause after each batch and inspect user edits before continuing. The verification column lists planned checks until results are recorded.
+
+| Batch | Scope | Status | Completed | Verification |
+| --- | --- | --- | --- | --- |
+| 9.8A | **Review the complete static page.** Follow `jobs_page()` to `src/ingestion/templates/screens/jobs.html`. Replace the placeholder with fictional active work, recent history, an empty queue example, pagination, refresh, detail links and a start dialog. Show all five modes with none preselected. Keep new controls inert. | User approved | 2026-12-23 | Static render checked for 20 rows, five modes, dialogs and shared navigation. CSS rebuild and visual review deferred during the HTML-only batch. |
+| 9.8B | **Read committed job data.** Start at `jobs_page()` in `src/ingestion/routes/dashboard.py`. Follow the request session factory into bounded PostgreSQL reads for active work and history. Order by creation time then ID descending. Derive elapsed time and resource-scoped item failure counts for the displayed jobs. | User approved | 2026-12-23 | 16 checks passed in 20.55s, including a temporary disposable PostgreSQL check for 0, 20 and 21 jobs, tied timestamps, page bounds, off-page active work, elapsed time and resource-scoped item failures. The template still uses examples. |
+| 9.8C | **Connect the list and navigation.** Bind the reviewed template to the protected GET response. Render active and terminal states, empty history and empty queue separately. Wire 20-row pagination and manual refresh preserving the page. Keep detail URLs aligned with 9.9. | User approved | 2026-12-23 | 16 checks passed in 21.66s, including a temporary disposable PostgreSQL rendering check. Covered session access and expiry, no-store, empty history, queued and running work, pending cancellation, page bounds, refresh and no polling. Frontend build and map checks passed. Start remains disabled until 9.8D and detail navigation awaits 9.9. |
+| 9.8D | **Start ingestion and verify the complete flow.** Connect mode selection and reusable confirmation to `POST /ingestion/articles`. Send the selected mode as JSON with the session and `admin_csrf` cookie value in `X-CSRF-Token`. Prevent duplicate submissions and rely on server admission. Show a safe result and refresh the list while details are pending. | User approved | 2026-12-23 | 105 checks passed in 26.36s, including temporary rendered list and session POST checks covering all modes, missing mode, expiry, CSRF, busy admission, 202 and both 503 dispatch outcomes. Checked JSON encoding, CSRF headers and safe results separately with Node. Cancel is a non-submit button. Refresh jobs returns to page 1 after acknowledgment. Frontend build and maps verified. No browser interaction or visual checks. |
+
+2026-12-23 · 9.8D review · Split the jobs screen into Jinja components and reused the coordinator’s phase plans for highlighting and confirmation. Compared rendered markup and mode expressions before and after the change. CSS remained identical. The regression suite passed with 363 tests and 19 subtests in 82.94s. Browser appearance remains unverified.
+
+2026-12-23 · Main review accepted 9.8. Twelve permanent dashboard cases passed in 12.57s, covering read-only history, active work, pagination, rendered confirmation controls and cookie-authenticated starts with simulated dispatch. Full pytest passed 375 tests and 19 subtests in 80.88s. The frontend rebuild matched tracked assets. Verified 124 code map entries, 337 functions and 122 ingestion map targets. Browser interaction and appearance were not tested.
+
+Keep detail rendering, polling and per-job actions in 9.9. Manual abandoned-job repair remains in 9.12.
 
 ## Approved decisions · 2026-12-21
 

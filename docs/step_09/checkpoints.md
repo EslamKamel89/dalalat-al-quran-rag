@@ -89,6 +89,8 @@ After static review, extend `jobs_page` in `src/ingestion/routes/dashboard.py` a
 
 **Review** — Verify session enforcement, safe rendering, pagination and start outcomes before 9.9.
 
+**9.8 implementation reference** — The [jobs screen](../../src/ingestion/templates/screens/jobs.html) owns Alpine state and composes active work, history and shared field helpers. The picker and mode summary use the production phase plans. The [confirmation form](../../src/ingestion/templates/components/confirmation.html) owns the HTMX POST, JSON encoding, CSRF header, duplicate guard and sanitized result. Only the hidden mode field is submitted. Keep job links inert until the detail route exists.
+
 ## 9.9 Private job detail and actions
 
 Deliver `src/ingestion/templates/screens/job_detail.html` inside the same dashboard layout with its own page_title. Review the static template before integration. Show job 42 running, then illustrate success, completion with item failures, manual replacement, interrupted execution and terminal failure using clearly labeled examples.

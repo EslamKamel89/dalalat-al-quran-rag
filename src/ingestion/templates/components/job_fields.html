@@ -1,0 +1,26 @@
+{% macro status_badge(status) %}
+    {% set tones = {
+        "queued": "badge-warning",
+        "running": "badge-info",
+        "completed": "badge-success",
+        "failed": "badge-error",
+        "cancelled": "badge-neutral"
+    } %}
+    <span class="badge badge-soft {{ tones[status] }}">{{ status }}</span>
+{% endmacro %}
+
+{% macro stamp(value) -%}
+    {% if value %}
+    {% set time = value.astimezone(utc) %}
+    <time datetime="{{ time.isoformat() }}"><span class="block">{{ time.strftime("%d %b %Y") }}</span>{{ time.strftime("%H:%M:%S") }}</time>
+    {% else %}—{% endif %}
+{%- endmacro %}
+
+{% macro duration(value) -%}
+    {% if value is none %}—{% else %}
+    {% set seconds = value.total_seconds() | int %}
+    {{ "%02d:%02d:%02d" | format(seconds // 3600, seconds // 60 % 60, seconds % 60) }}
+    {% endif %}
+{%- endmacro %}
+
+{% macro mode_label(value) %}{{ value.removesuffix("_only") | capitalize }}{% endmacro %}

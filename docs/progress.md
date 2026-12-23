@@ -33,6 +33,8 @@ Track the [approved master plan](master_plan.md). Record completion dates as YYY
 
 ## Notes
 
+- 2026-12-23 · [Checkpoint 9.8 accepted](step_09/progress.md#checkpoint-98-batch-plan). Manual refresh keeps the job list free of polling. One radio selection drives the highlighted phases and confirmation through the production plan, so short labels do not change API modes. Focused Jinja components share the confirmation form and existing authenticated JSON endpoint. Preserve saved IDs on uncertain publication and require explicit refresh. Step 9 remains in progress with 9.9 next.
+
 - 2026-12-23 · Additional [article dashboard](spec.md#read-only-article-dashboard) delivered outside the numbered plan. The protected list and six-tab inspection view use generation-first navigation, on-demand vectors and reconstructed input with historical limitations. The [development demo](../commands.md#one-time-article-demo) is manual and disposable. The latest UI review retained enabled only in details and two plain-text modes for chunks and inputs. IP throttling requires explicit configuration or equivalent proxy limits before external exposure. Step 9 remains in progress with 9.8 next.
 
 - 2026-12-22 · Checkpoint 9.4 accepted · Default Compose startup now includes the worker. A committed claim enters the shared coordinator once. Cancellation lets the current article or page finish and preserves submitted vectors for reuse while preventing new activation. The recovery test reads committed metadata without competing for the row lock. Production recovery locking is unchanged. The [review](step_09/progress.md#checkpoint-94-batch-plan) recorded 298 tests and 19 subtests passing in 79.42s. Step 9 continues with 9.8.

@@ -1,0 +1,50 @@
+<section class="overflow-hidden rounded-2xl border border-base-300 bg-base-100 shadow-sm" aria-labelledby="active-heading">
+    <div class="space-y-4 p-5">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+            <h2 id="active-heading" class="text-lg font-bold">Active work</h2>
+            {% if active %}
+            {% set job = active.job %}
+            {{ status_badge(job.status.value) }}
+            {% endif %}
+        </div>
+        {% if active %}
+        <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+                <h3 class="text-xl font-bold">Job #{{ job.id }} · {{ job.source_type.value }}</h3>
+                <p class="text-sm text-base-content/70">{{ mode_label(job.mode.value) }} · Attempts: {{ job.attempts }} · Failed items: {{ active.failed_items }}</p>
+            </div>
+            <div>
+                <p class="text-sm text-base-content/70">{{ "Started" if job.started_at else "Created" }} UTC</p>
+                {{ stamp(job.started_at or job.created_at) }}
+            </div>
+            <div>
+                <p class="text-sm text-base-content/70">Elapsed since start</p>
+                <strong class="text-2xl tabular-nums">{{ duration(active.elapsed) }}</strong>
+            </div>
+        </div>
+        <ol class="grid gap-2 sm:grid-cols-2 lg:grid-cols-4" aria-label="Recorded phases for job {{ job.id }}">
+            {% for phase in phases %}
+            {% set current = job.status.value == "running" and phase == job.phase %}
+            <li class="rounded-xl p-4 {{ 'bg-primary text-primary-content' if current else 'bg-base-200' }}"
+                {% if current %}aria-current="step"{% endif %}>
+                <span class="text-xs">
+                    {% if phase not in requested %}Not applicable
+                    {% elif current %}Current
+                    {% elif job.status.value == "queued" %}Pending
+                    {% elif job.phase not in requested %}Unknown
+                    {% elif requested.index(phase) < requested.index(job.phase) %}Complete
+                    {% else %}Pending{% endif %}
+                </span>
+                <p class="font-bold">{{ phase.value }}</p>
+            </li>
+            {% endfor %}
+        </ol>
+        {% if job.cancellation_requested_at %}
+        <p class="alert alert-warning">Cancellation requested. The current operation may still be finishing.</p>
+        {% endif %}
+        <p id="start-reason" class="text-sm">Wait for job #{{ job.id }} to finish before starting another article job.</p>
+        {% else %}
+        <p id="start-reason" class="text-sm text-base-content/70">No article jobs are queued or running.</p>
+        {% endif %}
+    </div>
+</section>

@@ -307,7 +307,23 @@ Enter the password twice at the hidden prompts. Replace the existing `ADMIN_PASS
 
 See [Frontend assets](#frontend-assets) for build commands and public URLs.
 
-Configure `ADMIN_EMAIL`, a single-quoted Argon2id `ADMIN_PASSWORD_HASH` and `SESSION_TTL_SECONDS` (default 86400) independently of `APP_AUTHORIZATION_SECRET`. Open /login after restarting the API. Missing credentials or unavailable Redis return 503. Set `APP_PUBLIC_ORIGIN` to the exact browser origin, including scheme and any non-default port, without a path or trailing slash. For local development use `http://127.0.0.1:8000` if that is the address you open. Recreate the API after changes. A supplied Origin must match and every submission needs a valid CSRF token. IP throttling defaults to off. Before external exposure, configure trusted client addresses and set `APP_IP_RATE_LIMIT_ENABLED=true` or enforce equivalent proxy limits. When enabled, `APP_LOGIN_MAX_ATTEMPTS` (5) and `APP_LOGIN_WINDOW_SECONDS` (60) control the fixed window per client address. Use positive integers. Successful login opens the protected placeholder at `/diagnostics/ingestion/jobs`. Use **Log out** in the header to revoke the session and return to login. Use either client below for ingestion management.
+Configure `ADMIN_EMAIL`, a single-quoted Argon2id `ADMIN_PASSWORD_HASH` and `SESSION_TTL_SECONDS` (default 86400) independently of `APP_AUTHORIZATION_SECRET`. Open /login after restarting the API. Missing credentials or unavailable Redis return 503. Set `APP_PUBLIC_ORIGIN` to the exact browser origin, including scheme and any non-default port, without a path or trailing slash. For local development use `http://127.0.0.1:8000` if that is the address you open. Recreate the API after changes. A supplied Origin must match and every submission needs a valid CSRF token. IP throttling defaults to off. Before external exposure, configure trusted client addresses and set `APP_IP_RATE_LIMIT_ENABLED=true` or enforce equivalent proxy limits. When enabled, `APP_LOGIN_MAX_ATTEMPTS` (5) and `APP_LOGIN_WINDOW_SECONDS` (60) control the fixed window per client address. Use positive integers. Successful login opens the protected job list at `/diagnostics/ingestion/jobs`. Use **Log out** in the header to revoke the session and return to login. Use either client below for ingestion management.
+
+### Start from the dashboard
+
+Open **Ingestion jobs**. The active article job remains visible while you browse older pages. **Refresh** keeps the page. The sidebar or mobile menu returns to the newest jobs. The list never polls. A saved RUNNING status cannot confirm worker availability.
+
+Choose **Start ingestion**, select one card and press **Continue**. Review the highlighted phases and provider use. **Change mode** keeps the selection. **Cancel** sends nothing. Only the final **Start ingestion** submits the request.
+
+| Card | JSON mode | Planned phases |
+| --- | --- | --- |
+| Sync | `sync_only` | Sync |
+| Prepare | `prepare_only` | Sync → Prepare |
+| Chunk | `chunk_only` | Sync → Prepare → Chunk |
+| Embed | `embed_only` | Embed local chunks |
+| Full | `full` | Sync → Prepare → Chunk → Embed |
+
+Choose **Refresh jobs** after reading the result. Acceptance confirms publication. Execution continues separately. A failed or uncertain publication can still leave a saved job. Keep its ID and check the list before retrying. The dashboard never resubmits automatically.
 
 ### Management requests
 

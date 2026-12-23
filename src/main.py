@@ -70,7 +70,7 @@ def create_app() -> FastAPI:
         app.include_router(login_router)
 
         # Ingestion dashboard — admin session cookie required.
-        # GET /diagnostics/ingestion/jobs renders the post-login placeholder.
+        # GET /diagnostics/ingestion/jobs loads committed job history after login.
         app.include_router(
             dashboard_router,
             dependencies=[Depends(require_dashboard_access)],

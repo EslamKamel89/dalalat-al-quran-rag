@@ -1,0 +1,59 @@
+<section class="overflow-hidden rounded-2xl border border-base-300 bg-base-100 shadow-sm" aria-labelledby="history-heading">
+    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-base-300 p-5">
+        <h2 id="history-heading" class="text-lg font-bold">Recent jobs</h2>
+        <span class="text-sm text-base-content/70">Newest first · All times UTC</span>
+    </div>
+    {% if history.rows %}
+    <div class="overflow-x-auto" role="region" aria-labelledby="history-heading" tabindex="0">
+        <table class="table w-full whitespace-nowrap">
+            <caption class="sr-only">Job history including active work. Elapsed time starts at execution.</caption>
+            <thead>
+                <tr>
+                    <th scope="col">Job</th><th scope="col">Mode</th><th scope="col">Status</th>
+                    <th scope="col">Phase</th><th scope="col">Attempts</th><th scope="col">Created</th>
+                    <th scope="col">Started</th><th scope="col">Finished</th>
+                    <th scope="col">Elapsed</th><th scope="col">Failed items</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in history.rows %}
+                {% set job = row.job %}
+                <tr>
+                    <th scope="row">
+                        {# 9.9 will enable these links when the detail route exists. #}
+                        <a href="{{ list_url }}/{{ job.id }}" aria-disabled="true" inert>#{{ job.id }}</a>
+                        <p class="text-xs text-base-content/70">{{ job.source_type.value }}</p>
+                    </th>
+                    <td>{{ mode_label(job.mode.value) }}</td>
+                    <td>{{ status_badge(job.status.value) }}</td>
+                    <td>{{ job.phase.value }}</td>
+                    <td>{{ job.attempts }}</td>
+                    <td>{{ stamp(job.created_at) }}</td>
+                    <td>{{ stamp(job.started_at) }}</td>
+                    <td>{{ stamp(job.finished_at) }}</td>
+                    <td class="tabular-nums">{{ duration(row.elapsed) }}</td>
+                    <td><span class="{{ 'badge badge-warning badge-soft' if row.failed_items else 'text-base-content/70' }}">{{ row.failed_items }}</span></td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <nav class="flex flex-wrap items-center justify-between gap-3 border-t border-base-300 p-5" aria-label="Job history pages">
+        <p class="text-sm text-base-content/70">{{ offset + 1 }}–{{ offset + history.rows|length }} of {{ history.total }} jobs</p>
+        <div class="join flex flex-wrap">
+            {% if history.page > 1 %}
+            <a class="btn btn-sm join-item" rel="prev" href="{{ list_url }}?page={{ history.page - 1 }}">Previous</a>
+            {% endif %}
+            {% for number in numbers %}
+            <a class="btn btn-sm join-item{% if number == history.page %} btn-active{% endif %}"
+               {% if number == history.page %}aria-current="page"{% endif %} href="{{ list_url }}?page={{ number }}">{{ number }}</a>
+            {% endfor %}
+            {% if history.page < history.pages %}
+            <a class="btn btn-sm join-item" rel="next" href="{{ list_url }}?page={{ history.page + 1 }}">Next</a>
+            {% endif %}
+        </div>
+    </nav>
+    {% else %}
+    <p class="p-5 text-center text-base-content/70">No ingestion history yet.</p>
+    {% endif %}
+</section>

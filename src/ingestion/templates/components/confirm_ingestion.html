@@ -1,0 +1,55 @@
+{% from "ingestion/templates/components/confirmation.html" import confirm_action %}
+
+{% macro phase_item(phase, title, detail, icon) %}
+<li class="flex items-start gap-3" x-show="selectedPhases.includes('{{ phase }}')">
+    <span class="rounded-xl bg-primary/15 p-2">
+        <svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true">
+            <path d="{{ icon }}"/>
+        </svg>
+    </span>
+    <div>
+        <p class="font-semibold">{{ title }}</p>
+        <p class="text-sm text-base-content/70">{{ detail }}</p>
+    </div>
+</li>
+{% endmacro %}
+
+{% set endpoint = url_for("enqueue_article_ingestion").path %}
+{% call confirm_action("Confirm ingestion", "Start ingestion", endpoint, list_url) %}
+    <input type="hidden" name="mode" :value="mode">
+    <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-primary/10 px-4 py-3">
+        <div>
+            <p class="text-xs font-semibold uppercase tracking-wider text-base-content/70">Articles</p>
+            {% for value, phase, description in modes %}
+            <p class="text-lg font-bold" x-show="mode === '{{ value }}'">{{ mode_label(value) }}</p>
+            {% endfor %}
+        </div>
+        <button type="button" class="btn btn-sm btn-outline" x-show="!pending && !result"
+                @click="$refs.confirmation.close(); $refs.start.showModal()">Change mode</button>
+    </div>
+    <div x-show="!result">
+        <h4 class="mb-3 text-sm font-semibold">Planned phases</h4>
+        <ol class="space-y-3" aria-label="Phases in execution order">
+            {{ phase_item("synchronize", "Sync",
+                "Fetch the IOQS inventory and update local article records.",
+                "M4 10a8 8 0 0 1 14-4l2 3m0-6v6h-6M20 14a8 8 0 0 1-14 4l-2-3m0 6v-6h6") }}
+            {{ phase_item("prepare", "Prepare",
+                "Clean eligible article HTML and save the cleaned content.",
+                "M5 3h10l4 4v14H5zM14 3v5h5M8 12h8m-8 4h6") }}
+            {{ phase_item("chunk", "Chunk",
+                "Split prepared text into chunks and save them for embedding.",
+                "M4 3h16v4H4zM4 10h16v4H4zM4 17h16v4H4z") }}
+            {{ phase_item("embed", "Embed",
+                "Send eligible chunk text to the embedding provider and store the returned vectors.",
+                "M7 6h10M6 8l5 9m7-9-5 9M3 6a2 2 0 1 0 4 0 2 2 0 1 0-4 0M17 6a2 2 0 1 0 4 0 2 2 0 1 0-4 0M10 19a2 2 0 1 0 4 0 2 2 0 1 0-4 0") }}
+        </ol>
+        <div class="mt-4 rounded-xl border border-base-300 bg-base-200/50 p-3 text-sm">
+            <p class="mb-1 font-semibold">What to expect</p>
+            <p x-show="mode === 'sync_only'">The job stops after the inventory update. It skips cleaning, chunking and embedding.</p>
+            <p x-show="mode === 'prepare_only'">The job stops after cleaning. It creates no new chunks or embeddings.</p>
+            <p x-show="mode === 'chunk_only'">New chunks stay inactive until embedding succeeds. This job makes no embedding requests.</p>
+            <p x-show="mode === 'embed_only'">The job uses existing local chunks and skips IOQS. Only complete, validated generations can become active.</p>
+            <p x-show="mode === 'full'">The job runs all four phases. Only complete, validated generations can become active for search.</p>
+        </div>
+    </div>
+{% endcall %}

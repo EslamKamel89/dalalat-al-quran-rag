@@ -1,20 +1,80 @@
 {% extends "dashboard/templates/layouts/layout.html" %}
 {% set page_title = "Ingestion jobs" %}
+{% from "ingestion/templates/components/job_fields.html" import stamp, duration, mode_label, status_badge with context %}
 
 {% block content %}
-<div class="card card-border items-center rounded-3xl border-base-300 bg-base-100 px-6 py-16 text-center shadow-sm sm:py-24">
-    <svg class="mb-6 w-44 text-base-content" viewBox="0 0 180 120" fill="none" stroke="currentColor" stroke-width="2"
-         stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <circle cx="90" cy="60" r="58" class="fill-primary/10 stroke-none"/>
-        <path d="M27 96h126M18 96h3m138 0h4" opacity=".35"/>
-        <g class="stroke-primary"><path d="M29 42h12m-6-6v12m102-22h8m-4-4v8m10 34h10m-5-5v10"/></g>
-        <rect x="57" y="24" width="66" height="72" rx="9" class="fill-base-100"/>
-        <rect x="76" y="18" width="28" height="12" rx="4" class="fill-primary"/>
-        <path d="M71 45h38M71 56h26M71 67h19" opacity=".45"/>
-        <circle cx="118" cy="82" r="21" class="fill-primary"/>
-        <path d="M118 71v17m-7-7 7 7 7-7m-16 12h18"/>
-    </svg>
-    <h2 class="text-xl font-bold">Monitor ingestion jobs</h2>
-    <p class="mt-2 max-w-sm text-base-content/70">Article ingestion jobs and their status will appear here.</p>
-</div>
+  {% set active = history.active %}
+  {% set list_url = url_for("jobs_page").path %}
+  <div
+    class="min-w-0 space-y-6"
+    x-data='{
+    mode: "",
+    pending: false,
+    result: "",
+    plans: {{ plans | tojson }},
+    get selectedPhases() { return this.plans[this.mode] || [] }
+}'
+  >
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div
+        class="flex flex-wrap items-center gap-2 text-sm text-base-content/70"
+      >
+        <span
+          >Refreshed {{ history.refreshed_at.strftime("%d %b %Y, %H:%M:%S") }}
+          UTC</span
+        >
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <a
+          class="btn btn-outline"
+          href="{{ list_url }}?page={{ history.page }}"
+        >
+          <svg
+            class="size-5"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.7"
+            aria-hidden="true"
+          >
+            <path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7" />
+          </svg>
+          Refresh
+        </a>
+        <button
+          type="button"
+          class="btn btn-primary"
+          aria-describedby="start-reason"
+          {% if active %}
+            disabled
+          {% else %}
+            @click="mode = ''; $refs.start.showModal()"
+          {% endif %}
+        >
+          <svg
+            class="size-5"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            aria-hidden="true"
+          >
+            <path d="M12 5v14M5 12h14" />
+          </svg>
+          Start ingestion
+        </button>
+      </div>
+    </div>
+
+    {% include "ingestion/templates/components/active_job.html" %}
+
+    {% if not active %}
+      {% include "ingestion/templates/components/start_ingestion.html" %}
+    {% endif %}
+    {% include "ingestion/templates/components/job_history.html" %}
+    <p class="text-sm text-base-content/70">
+      Job status reflects saved records. It cannot confirm whether the worker is
+      online.
+    </p>
+  </div>
 {% endblock %}

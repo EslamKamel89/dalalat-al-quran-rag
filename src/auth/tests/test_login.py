@@ -165,7 +165,14 @@ def test_dashboard_cookie_only(browser):
     assert client.post("/logout").status_code == 401
     client.cookies.set("admin_session", "test-session")
     backend.session_exists.return_value = True
-    page = client.get(JOBS)
+    # Session checks run without a database. Storage checks exercise the real query.
+    from datetime import UTC, datetime
+    from src.ingestion.repositories.dashboard import JobPage
+
+    empty = JobPage(1, 0, 0, datetime.now(UTC), None, [])
+    with patch("src.ingestion.routes.dashboard.read_job_page", return_value=empty) as read:
+        page = client.get(JOBS)
+        read.assert_awaited_once()
     assert page.status_code == 200 and page.headers["cache-control"] == "no-store"
     assert 'lang="en"' in page.text and 'dir="ltr"' in page.text
     assert all(label in page.text for label in ("Main navigation", "Articles", "Log out", "Open menu"))

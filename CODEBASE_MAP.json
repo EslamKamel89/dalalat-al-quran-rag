@@ -546,11 +546,12 @@
     "summary": "English login form with conditional errors and CSRF protection."
   },
   "src/ingestion/routes/dashboard.py": {
-    "summary": "Renders the protected article jobs placeholder without job queries.",
+    "summary": "Renders protected job history, active article phases and manual pagination from committed records.",
     "namespace": "src.ingestion.routes.dashboard",
     "functions": [
       {
         "name": "jobs_page",
+        "async": true,
         "decorators": [
           "router.get('/jobs', response_class=HTMLResponse)"
         ],
@@ -559,14 +560,74 @@
             "name": "request",
             "kind": "positional_or_keyword",
             "type": "Request"
+          },
+          {
+            "name": "session_factory",
+            "kind": "positional_or_keyword",
+            "type": "SessionFactoryDep"
+          },
+          {
+            "name": "page",
+            "kind": "positional_or_keyword",
+            "type": "str",
+            "default": "'1'"
           }
         ],
         "returns": "HTMLResponse"
       }
     ]
   },
+  "src/ingestion/repositories/dashboard.py": {
+    "summary": "Reads active article work and a bounded job page with elapsed times and resource-scoped failure counts.",
+    "namespace": "src.ingestion.repositories.dashboard",
+    "classes": [
+      {
+        "name": "JobSummary"
+      },
+      {
+        "name": "JobPage"
+      }
+    ],
+    "functions": [
+      {
+        "name": "read_job_page",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session",
+            "kind": "positional_or_keyword",
+            "type": "AsyncSession"
+          },
+          {
+            "name": "page",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          }
+        ],
+        "returns": "JobPage"
+      }
+    ]
+  },
+  "src/ingestion/templates/components/active_job.html": {
+    "summary": "Active article job, phase progress and cancellation notice."
+  },
+  "src/ingestion/templates/components/job_fields.html": {
+    "summary": "Shared job status badges, UTC timestamps, durations and mode labels."
+  },
+  "src/ingestion/templates/components/job_history.html": {
+    "summary": "Recent jobs table, empty history and page navigation."
+  },
+  "src/ingestion/templates/components/start_ingestion.html": {
+    "summary": "Single-mode picker with labels highlighted by the execution plan."
+  },
+  "src/ingestion/templates/components/confirm_ingestion.html": {
+    "summary": "Article mode summary, planned phases and expected outcomes for the confirmation dialog."
+  },
+  "src/ingestion/templates/components/confirmation.html": {
+    "summary": "Reusable job confirmation dialog with session CSRF, JSON submission, duplicate protection and safe dispatch results."
+  },
   "src/ingestion/templates/screens/jobs.html": {
-    "summary": "English ingestion jobs placeholder within the shared dashboard layout."
+    "summary": "Live job history with active article work, manual refresh, pagination and explicit-mode article ingestion."
   },
   "src/dashboard/templates/layouts/layout.html": {
     "summary": "Shared English LTR dashboard with active Jobs and Articles navigation, Command+B sidebar toggle, browser-local compact preference, mobile drawer, HTMX logout and footer."
@@ -3796,6 +3857,97 @@
           },
           {
             "name": "coordinator",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      }
+    ]
+  },
+  "src/ingestion/tests/storage/test_dashboard.py": {
+    "summary": "Verifies job history, active work, production phase plans, confirmation markup and authenticated JSON start outcomes on disposable PostgreSQL.",
+    "namespace": "src.ingestion.tests.storage.test_dashboard",
+    "functions": [
+      {
+        "name": "page",
+        "async": true,
+        "parameters": [
+          {
+            "name": "client",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "number",
+            "kind": "positional_or_keyword",
+            "default": "1"
+          }
+        ]
+      },
+      {
+        "name": "test_history_bounds",
+        "decorators": [
+          "pytest.mark.parametrize('count', [0, 20, 21])"
+        ],
+        "parameters": [
+          {
+            "name": "dashboard",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "count",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_active_outside_history",
+        "decorators": [
+          "pytest.mark.parametrize('running', [False, True])"
+        ],
+        "parameters": [
+          {
+            "name": "dashboard",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "running",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_confirmation_contract",
+        "parameters": [
+          {
+            "name": "dashboard",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_session_start",
+        "decorators": [
+          "pytest.mark.parametrize('mode', list(Mode))"
+        ],
+        "parameters": [
+          {
+            "name": "dashboard",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "monkeypatch",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "mode",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_deep_history_and_running_plan",
+        "parameters": [
+          {
+            "name": "dashboard",
             "kind": "positional_or_keyword"
           }
         ]

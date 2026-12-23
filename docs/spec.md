@@ -343,7 +343,11 @@ Steps 9–10 deliver private job views and actions under [administrator sessions
 | `/diagnostics/ingestion/jobs/{job_id}` | HTML job detail with recorded phase and committed progress |
 | `/diagnostics/ingestion/jobs/{job_id}/progress` | HTMX fragment for that job |
 
-List 20 jobs per page, newest first. Require an explicit start mode. Show recovery and cancellation eligibility with reasons, and offer separate same-mode replacement for FAILED jobs. Use one protected repair action for abandoned RUNNING jobs after confirmed worker termination.
+List 20 jobs per page ordered by descending creation time and ID. Clamp page numbers to available history. Show queued or running article work independently of pagination and disable starting while it exists. Count failed items by job and resource. Show UTC timestamps and elapsed execution time only when supported. Refresh manually on the same page without polling.
+
+Select exactly one radio card with no default. Display Sync, Prepare, Chunk, Embed and Full while preserving the [JSON modes](../commands.md#start-from-the-dashboard). Use the ordered `resolve_phases()` plan for phase highlighting and dynamic confirmation. Highlighting does not select additional cards. Show expected results, skipped operations and external provider use. Let the administrator change mode or cancel before submission. After the result, **Refresh jobs** returns to the newest page. Never automatically repeat an uncertain request.
+
+On the job detail page, show recovery and cancellation eligibility with reasons, and offer separate same-mode replacement for FAILED jobs. Use one protected repair action for abandoned RUNNING jobs after confirmed worker termination.
 
 Reuse the management JSON endpoints with minimal JavaScript for CSRF and response handling. Start, replacement, recovery, cancellation and repair each require a reusable confirmation dialog showing the target job or mode. Use the current session and CSRF protection for same-origin POST requests. Do not prompt for credentials in action dialogs. Keep dialogs outside polling fragments, prevent duplicate submission, handle errors safely. Show a sanitized result, then reload or redirect to the relevant job page. Preserve the saved job ID on unconfirmed publication. Recheck eligibility server-side.
 
