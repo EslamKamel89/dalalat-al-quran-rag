@@ -6,7 +6,7 @@ Implement background article ingestion in the [approved walkthrough order](../ma
 
 Step 8 verified the inline pipeline. [run_ingestion()](../../src/ingestion/services/ingestion.py) creates a job and coordinates four passes. [synchronize_articles()](../../src/articles/services/synchronization.py) currently rejects a partially committed scan. Reuse the job for pre-start delivery recovery only. Repair abandoned jobs before replacement.
 
-Run focused checkpoint tests and essential safety checks in Step 9. Reserve comprehensive integration, interruption and regression coverage for Step 10.
+Run focused checkpoint tests and essential safety checks in Step 9. Complete comprehensive integration, interruption and regression checks within 9.13 before closing Step 9. References inside accepted checkpoints retain their historical numbering.
 
 ## 9.1 Protected FastAPI entry point
 
@@ -121,7 +121,19 @@ Stop the worker and confirm termination before manual repair. Elapsed time alone
 
 - Revisit the route and worker from request through terminal state. Resolve outstanding TODOs and document prerequisites, Compose startup, all five mode examples, status checks and recovery in [commands.md](../../commands.md).
 - Review the final staged implementation, maps and [open issues](../current_step_issues.md). Record completion in [project progress](../progress.md) only after all blockers are resolved.
-- Hand off to [Step 10](../master_plan.md#10-test-workers-recovery-and-the-manual-trigger) for deterministic interruption, immediate failure, manual replacement, isolation, migration and PostgreSQL/Redis integration tests. Real IOQS synchronization starts in Step 11. Step 10 also checks private and public router boundaries, authenticated rendering and redaction, polling, job isolation and terminal polling shutdown. Scheduling remains deferred.
+- Verify every Step 9 feature against the checks below. Record the full regression and integration results before marking Step 9 complete. Hand off to [Step 10 retrieval](../master_plan.md#10-question-api-and-retrieval-dashboard) only after all required checks pass.
+
+### Step 9 acceptance checks
+
+Verify [configured timing](../spec.md#background-task-timing) overrides and default 60-second eligibility and cooldown boundaries across restarts, unlimited manual delivery recovery, concurrent requests, cancellation before pickup and during atomic work, and separate replacement histories. Verify that the first job-level error ends execution, no delayed retry is published, duplicate deliveries are ignored and only manual replacement creates a new job. Race two deliveries and verify one claim. Check graceful shutdown, no startup sweep, no automatic takeover and manual repair only after confirmed termination.
+
+Exercise the real jobs route, session expiry, responsive navigation and logout with locally built assets. Test login throttling, session expiry, revocation, cookie flags, CSRF, redirects, private API denial, session store outages and public access without cookies. Verify reusable confirmation dialogs for all management actions without credential prompts, explicit mode selection, 20-row pagination, phase indicators, failure filters and configurable polling. Test direct and dashboard recovery of the same job, invalid credentials, stale eligibility, duplicate clicks, and redaction of credentials in logs and rendered content. Verify private pages and fragments, redaction, progress accuracy, manual list refresh, active-only detail polling, job isolation, missing evidence, timestamp ordering, polling and terminal polling shutdown with a fixture worker in Compose.
+
+Test interruption at each boundary and chunk_only followed by embed_only without another IOQS request. Verify direct full ingestion and two consecutive sync-only runs followed by full ingestion using deterministic IOQS fixtures, mocked embeddings and disposable PostgreSQL. Check distinct job histories, terminal timestamps, no OpenAI calls during sync-only, unfinished items on unchanged articles, latest-version indexing, deletion safeguards, no duplicate generations and no overlapping jobs. Check migration upgrade, downgrade and schema drift.
+
+Verify the article task rejects a job for another resource before writes and leaves unrelated jobs and checkpoints untouched. Verify all five explicit manual modes, rejection of missing bodies and missing or invalid modes before admission, the inline full default and recovery without unintended indexing. Add tests for enqueue behavior, job status and counters, duplicate delivery, overlapping scans, abandoned jobs, protected repair, and manual replacement after the mirror write. Verify failed builds are picked up independently of article timestamps and that both development and production accept valid authorized enqueue requests and reject requests lacking either valid credential and cookie mutations lacking valid CSRF before job creation or dispatch. Run a worker integration check using PostgreSQL and Redis.
+
+Interrupt synchronization after a committed page. Verify preserved history, no deletion or indexing on the incomplete job and a fresh scan from page 1 after repair and replacement. Interrupt local processing and verify the old ID cannot restart. A new job reuses eligible article milestones. Verify late results cannot modify terminal jobs.
 
 ## Checkpoint workflow
 

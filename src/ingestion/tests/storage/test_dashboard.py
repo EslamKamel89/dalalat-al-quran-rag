@@ -35,6 +35,23 @@ async def page(client, number=1):
     return html
 
 
+def test_root_redirect(dashboard):
+    run, _, client, _ = dashboard
+
+    async def verify():
+        signed_in = await client.get("/", follow_redirects=True)
+        assert signed_in.status_code == 200 and signed_in.url.path == URL
+        assert [step.status_code for step in signed_in.history] == [303]
+
+        client.cookies.clear()
+        root = await client.get("/")
+        assert root.status_code == 303 and root.headers["location"] == URL
+        denied = await client.get(root.headers["location"])
+        assert denied.status_code == 303 and denied.headers["location"] == "/login"
+
+    run(verify())
+
+
 @pytest.mark.parametrize("count", [0, 20, 21])
 def test_history_bounds(dashboard, count):
     run, sessions, client, _ = dashboard

@@ -4,6 +4,8 @@
 
 **9.9 accepted.** Step 9 remains in progress. Next is 9.12, manual repair after confirmed termination.
 
+**2026-12-23 · Additional verification outside the checkpoints.** The [development runs and access checks](../progress.md#development-verification-2026-12-23) exercised the dashboard with real IOQS data. The [root route](../../src/main.py) redirects to the jobs list with HTTP 303. Its existing session guard sends signed-out visitors to login. The [redirect regression](../../src/ingestion/tests/storage/test_dashboard.py) covers both paths. Dashboard and login tests passed 27 cases, and the operator confirmed the manual check. Under the [revised roadmap](../master_plan.md#active-roadmap), 9.13 includes the [full worker and dashboard checks](checkpoints.md#step-9-acceptance-checks) before Step 10 retrieval begins. Accepted checkpoint records are unchanged.
+
 **2026-12-23 — Dashboard language.** Use the shared English LTR layout for login and all dashboard pages, including 9.8 onward. Preserve RTL for Arabic article content. The [article dashboard](../spec.md#read-only-article-dashboard) is separate from the numbered checkpoints.
 
 **2026-12-23 — Additional article dashboard verified.** The session-protected list, details, HTML comparison, passages, generations, embeddings and history are complete independently of job monitoring. The dashboard suite passed 61 tests in 16.12s. Full pytest passed 363 tests and 19 subtests in 78.93s. The frontend build, 116 code map entries, 330 top-level signatures and 120 ingestion map targets passed verification. Disposable test data covered seed rollback and busy inventory. Clipboard, responsive appearance and browser interactions remain for manual review. No numbered checkpoint advanced.

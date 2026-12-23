@@ -1099,7 +1099,7 @@
     ]
   },
   "src/main.py": {
-    "summary": "Builds the FastAPI app, manages settings, PostgreSQL and the Redis login backend during its lifespan, serves src/static/ at /static and registers public login, the cookie-only jobs and article dashboards, protected ingestion routes and the health endpoint.",
+    "summary": "Builds the FastAPI app, manages settings, PostgreSQL and the Redis login backend during its lifespan, serves src/static/ at /static and registers the root redirect to the jobs dashboard, public login, the cookie-only jobs and article dashboards, protected ingestion routes and the health endpoint.",
     "namespace": "src.main",
     "classes": [
       {
@@ -4517,7 +4517,7 @@
     ]
   },
   "src/ingestion/tests/storage/test_dashboard.py": {
-    "summary": "Verifies job history, active work, production phase plans, confirmation markup and authenticated JSON start outcomes on disposable PostgreSQL.",
+    "summary": "Verifies root redirects, job history, active work, production phase plans, confirmation markup and authenticated JSON start outcomes on disposable PostgreSQL.",
     "namespace": "src.ingestion.tests.storage.test_dashboard",
     "functions": [
       {
@@ -4532,6 +4532,15 @@
             "name": "number",
             "kind": "positional_or_keyword",
             "default": "1"
+          }
+        ]
+      },
+      {
+        "name": "test_root_redirect",
+        "parameters": [
+          {
+            "name": "dashboard",
+            "kind": "positional_or_keyword"
           }
         ]
       },

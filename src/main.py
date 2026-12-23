@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import TypedDict
 
 from fastapi import Depends, FastAPI
+from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy.ext.asyncio import async_sessionmaker
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -97,6 +98,11 @@ def create_app() -> FastAPI:
             article_ingestion_router,
             dependencies=[Depends(require_management_access)],
         )
+
+        @app.get("/", include_in_schema=False)
+        async def root() -> RedirectResponse:
+            # GET / → /diagnostics/ingestion/jobs. Without admin_session, the dashboard redirects to /login.
+            return RedirectResponse(app.url_path_for("jobs_page"), status_code=303)
 
         @app.get("/health", response_model=None)
         def health() -> dict[str, str]:

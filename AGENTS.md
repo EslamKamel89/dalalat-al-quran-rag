@@ -15,7 +15,7 @@
 
 - Read [open issues](docs/current_step_issues.md) before each step and checkpoint. Maintain the file directly during implementation, review, testing and operations. Record every issue when found. After verifying a fix, remove its entry. Keep open entries across checkpoints within the same step. Open issues block completion and advancement. The sole Step 7 exception is unverified IOQS inventory authority. Keep it documented in project progress and the API observations without blocking Step 7 closure or entry into Step 8. After completing the step, reset the file to its reusable heading and instructions.
 
-- Check the plan and progress tracker before beginning a step. Keep implementation and testing paired in plan order.
+- Check the plan and progress tracker before beginning a step. Test every feature within its step. Do not close the step or start the next until all required checks pass and results are recorded.
 
 ## Checkpoint workflow
 
@@ -26,7 +26,7 @@ Use two discussions sequentially in the same checkout. The user branches the con
 1. Keep project context, plan the step and define the next checkpoint’s scope, entry point and acceptance checks. Inspect staged, unstaged and untracked work. Establish the index as the checkpoint baseline and identify any unrelated changes to preserve.
 2. When the user returns for review, independently compare the implementation with the checkpoint requirements. Read `git diff`, inspect files listed by `git ls-files --others --exclude-standard` and check `git diff --cached` for changes to the baseline. Check affected callers, maps and relevant existing tests. Summarize findings and resolve corrections through the same batch workflow before acceptance.
 3. Maintain project documentation, progress and lasting decisions. Adapt the next checkpoint to the reviewed implementation. When asked to stage, stage only reviewed work. Use `git add -A` from the repository root only if all changes belong to the review. Verify the staged diff and confirm no checkpoint changes remain unstaged or untracked.
-4. When requested, add tests and test-only fixtures directly for the accumulated uncommitted work, typically after two or three related checkpoints. Run new and relevant existing checks, including integration and regression checks as appropriate. Report passes, failures and verification gaps. Route application fixes through the temporary discussion and rerun affected checks after review. Keep the paired testing step for full coverage.
+4. When requested, add tests and test-only fixtures directly for the accumulated uncommitted work, typically after two or three related checkpoints. Run new and relevant existing checks, including integration and regression checks as appropriate. Report passes, failures and verification gaps. Route application fixes through the temporary discussion and rerun affected checks after review. Complete full coverage before closing the current step.
 5. Commit only on explicit request after reviewing the complete staged changes, including tests and documentation. Never include unrelated work.
 
 ### Temporary discussion
@@ -44,8 +44,8 @@ Use two discussions sequentially in the same checkout. The user branches the con
 
 ### Operations and progress
 
-- Guide Steps 14B and 20B in manual batches with exact commands, expected results and checks. Review redacted results and any file changes before continuing. Use a named Cloudflare Tunnel for authenticated IOQS diagnostics after Step 14. Use a separate MCP hostname in Step 20. After Step 20, deploy to EC2 and transfer the verified local PostgreSQL data once, following the [deployment plan](docs/master_plan.md#20b-deploy-to-ec2-and-transfer-postgresql). Preserve production data on subsequent releases. Keep Steps 13–14 focused on editorial diagnostics for early IOQS access at 14B.
-- After Step 20B verification, follow Steps 21–22 for optional AI HTML formatting and 27–28 for production scheduling. The numbering gap is intentional. Deliver [job monitoring](docs/spec.md#background-job-monitoring) in Steps 9–10.
+- Guide Steps 12 and 14 in manual batches with exact commands, expected results and checks. Review redacted results and file changes before continuing. Use the existing https://diagnostics.rag-ai.org/ hostname for ChatGPT with path-specific protection for the dashboard and management endpoints.
+- Complete AI-assisted cleaning and its retrieval comparison in Step 13 before [EC2 deployment](docs/master_plan.md#14-prepare-production-and-deploy-to-aws-ec2). Transfer verified PostgreSQL data once, preserve production data on later releases and verify ChatGPT on the new host.
 - Report job progress only from read-only queries against existing PostgreSQL records, including initial scheduled runs. Show all supported safe details and identify unknowns. Add no monitoring columns or tables. Check Docker Compose separately for process availability.
 - Update progress when a step is completed. Record divergences and new decisions in the notes with the date, step, rationale, and impact on later work.
 
@@ -60,4 +60,4 @@ Use two discussions sequentially in the same checkout. The user branches the con
 
 ## Current delivery scope
 
-Deliver IOQS article ingestion, FastAPI context retrieval, and the stateless MCP article context tool. Return ranked chunks with traceable metadata and absolute article and chunk citation URLs. ChatGPT handles conversation and answer generation. Use the local manual ingestion trigger first. Keep production scheduling last, after the monitoring dashboard is verified.
+Deliver IOQS article ingestion, FastAPI context retrieval, and the stateless MCP article context tool. Return ranked chunks with traceable metadata and absolute article and chunk citation URLs. ChatGPT handles conversation and answer generation. Use the local manual ingestion trigger first. Production scheduling is deferred beyond this release.

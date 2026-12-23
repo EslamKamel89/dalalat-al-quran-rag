@@ -12,26 +12,40 @@ Track the [approved master plan](master_plan.md). Record completion dates as YYY
 | 6 | 2 | Test the IOQS client, mirroring and durable scan history | Complete | 2026-12-15 | `.venv/bin/python -m pytest` passed all 50 tests including 35 new cases. Verified migrations, pagination, lifecycle, cleanup, atomic rollback, replay, historical reports, resource isolation and deletion review. Two existing SQLModel deprecation warnings in the embedding repository. Separate [live IOQS page check](data_api_ssot.md) passed. |
 | 7 | 2 | Implement cleaning, chunking, and indexing | Complete | 2026-12-19 | All 12 checkpoints verified. Final root `.venv/bin/python -m pytest -q` passed 164 tests and 4 subtests in 153.42s. Disposable migration checks and production corpus replay passed. |
 | 8 | 2 | Test cleaning, chunking, and indexing | Complete | 2026-12-19 | Root `.venv/bin/python -m pytest` passed all 180 tests in 151.14s, including 16 added cases. Disposable Compose PostgreSQL/pgvector and mocked IOQS and embedding traffic. No application changes required. |
-| 9 | 3 | Implement background execution, atomic claims, recovery and the manual trigger | In progress | — | [Checkpoint tracker](step_09/progress.md) |
-| 10 | 3 | Test workers, exclusive claims, manual repair and the manual trigger | Pending | — | — |
-| 11 | 3 | Run local IOQS sync-only ingestion | Pending | — | — |
-| 12 | 3 | Verify mirror integrity and repeated synchronization | Pending | — | — |
-| 13 | 3 | Implement article and chunk diagnostics in JSON and English dashboard pages with RTL article content | Pending | — | — |
-| 14 | 3 | Verify chunk fields, text, offsets and token budgets across JSON, English dashboard pages with RTL article content and the real corpus | Pending | — | — |
-| 14B | 3 | Open authenticated Cloudflare Tunnel access for IOQS diagnostics | Pending | — | — |
-| 15 | 4 | Implement the stateless article retrieval service | Pending | — | — |
-| 16 | 4 | Test article retrieval and traceability | Pending | — | — |
-| 17 | 4 | Implement retrieval, citation and ingestion report endpoints | Pending | — | — |
-| 18 | 4 | Test FastAPI endpoints and HTML ingestion reports | Pending | — | — |
-| 19 | 5 | Implement the MCP context tool | Pending | — | — |
-| 20 | 5 | Test MCP and verify ChatGPT integration with the team | Pending | — | — |
-| 20B | 5 | Deploy to EC2 and verify the one-time PostgreSQL transfer | Pending | — | — |
-| 21 | 6 | Implement optional DeepInfra heading plans and deterministic HTML rendering | Pending | — | — |
-| 22 | 6 | Verify verbatim preservation and compare heading-enhanced retrieval with the baseline | Pending | — | — |
-| 27 | 7 | Implement production scheduling and periodic recovery monitoring | Pending | — | — |
-| 28 | 7 | Test production scheduling and periodic recovery monitoring | Pending | — | — |
+| 9 | 3 | Finish manual repair and close background ingestion | In progress | — | [9.12 and 9.13](step_09/progress.md), including full worker verification |
+| 10 | 4 | Question API and protected retrieval dashboard | Pending | — | Ranked evidence, metadata and citation checks |
+| 11 | 4 | Stateless MCP server | Pending | — | Real client and FastAPI parity |
+| 12 | 4 | Connect ChatGPT through diagnostics.rag-ai.org | Pending | — | Live tool, links and access checks |
+| 13 | 5 | AI-assisted cleaning | Pending | — | Verbatim preservation and retrieval comparison |
+| 14 | 5 | AWS EC2 release | Pending | — | One-time PostgreSQL transfer and ChatGPT verification on the new host |
 
 ## Notes
+
+### Roadmap revision · 2026-12-23
+
+The [six remaining steps](master_plan.md#active-roadmap) replace the [earlier proposal](remaining_work_proposal.md). Testing is part of each step. Record passing evidence for every feature before advancing. Missing or failing required checks keep the step open. The former Step 10 worker checks now belong to [9.13](step_09/checkpoints.md#step-9-acceptance-checks).
+
+Keep completed Steps 1–8 and accepted checkpoints through 9.9 unchanged. Earlier dated notes use the previous numbering. Reuse the indexed local corpus, existing dashboard and Cloudflare hostname. Separate editorial tooling, a standalone report and scheduling are deferred. Evaluate AI cleaning before production cutover. No pending step was closed by renumbering.
+
+### Development verification 2026-12-23
+
+**Step 9 remains in progress.** These results supplement the accepted checkpoints. The results provide the development baseline for retrieval.
+
+| Local development run | Verified outcome |
+|---|---|
+| Reset and initialization | Removed both dummy development volumes before real ingestion. Applied migrations through `ed15d937a583`, checked schema and seeded system models. Initial mirror and jobs were empty. This reset preceded the indexed data and should not be repeated for plan verification. |
+| Job 1 · `chunk_only` · 14:50:04–14:50:26 UTC | Dashboard submission completed in 21.99 s. All 28 pages committed, 280 articles inserted, 265 chunked, 15 skipped and zero item failures. All 6,406 expected chunks persisted in 265 building generations. |
+| Job 2 · `full` · 15:03:59–15:06:26 UTC | Dashboard submission completed in 147.52 s. All 280 observations were unchanged. No new generations were created. All 265 generations completed and became active. Model 2 (`text-embedding-3-large`, 3,072 dimensions) covered all 6,406 chunks with zero missing vectors or item failures. |
+
+Both jobs completed in one execution attempt with confirmed dispatch. The 15 skipped bodies contained only hyphens after removing markup. IOQS 628 (local 280) is a representative indexed example. Observed coverage does not establish [upstream inventory authority](data_api_ssot.md). Neither standalone `sync_only` nor standalone `embed_only` was exercised in these two real runs.
+
+The [structural audit](chunking_quality.md) checked 28,585 extracted passages and 6,406 chunks. It found no source-slice mismatches, uncovered non-whitespace text or stored counts over 640 tokens. The 8/10 rating is an engineering judgment. Retrieval remains unmeasured. Keep the [12 heading-only cases](heading_only_chunks.md), partial quotations and detached introductions for later evaluation.
+
+**Development access.** The Compose development override publishes `127.0.0.1:8123` to container port 8000. The local public origin was set to `https://diagnostics.rag-ai.org`. The operator reported successful manual checks after the root redirect was added. The dashboard and login suites passed 27 tests. This verifies the operator workflow only. Verify the shared hostname and private route boundaries in Step 12. See [startup and access](../commands.md#development-dashboard-access).
+
+**Main review.** Updated the Compose regression to verify the fixed development port and the configurable production port. Both bind only to loopback. The full suite passed 416 tests and 19 subtests in 84.00 seconds. The disposable override published no API ports.
+
+### Earlier notes
 
 - 2026-12-23 · [Checkpoint 9.9 accepted](step_09/progress.md#checkpoint-99-change-list). Read-only PostgreSQL snapshots separate saved job evidence from current article data without new monitoring schema. Only visible, focused active details poll. Lists share sticky View links and retain manual job refresh. Typed progress and eligibility rules support confirmed actions through existing session-protected endpoints. Step 9 remains open with manual repair next.
 

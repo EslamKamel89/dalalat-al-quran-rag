@@ -1,5 +1,7 @@
 # IOQS article chunking experiment · 2026-12-18
 
+See the [full-corpus quality assessment and regression examples](chunking_quality.md) for the 2026-12-23 results on 265 indexed articles.
+
 Use **640 tokens per embedding input** with a **64-token target overlap** as the initial article configuration. Compared with 512/64, the simulation produced 139 fewer chunks (25.9%), used 17,367 fewer embedding tokens (7.4%) and kept 4.9 percentage points more adjacent passages together. Only two passages required splitting, down from twelve.
 
 768/64 used even fewer tokens and kept more neighbors together. We chose 640/64 to keep individual citations more focused pending retrieval evaluation. At 640 tokens, raising overlap from 32 to 64 improved adjacency by 2.7 points at a cost of 13,554 extra input tokens.

@@ -51,7 +51,11 @@ class ComposeTests(unittest.TestCase):
                     {name: dependency["condition"] for name, dependency in api["depends_on"].items()},
                     {"postgres": "service_healthy", "redis": "service_healthy"},
                 )
-                self.assertEqual(api["ports"][0]["published"], "0")
+                # With API_PORT=0, only development fixes the tunnel origin at 127.0.0.1:8123.
+                port, = api["ports"]
+                self.assertEqual(port["host_ip"], "127.0.0.1")
+                self.assertEqual(port["target"], 8000)
+                self.assertEqual(port["published"], "8123" if environment == "development" else "0")
                 if environment == "development":
                     self.assertIn("--reload", api["command"])
                 else:

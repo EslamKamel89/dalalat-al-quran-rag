@@ -18,9 +18,9 @@ The application answers questions using relevant passages from API-backed articl
 1. Build the RAG functions in the service layer. Integrate IOQS articles as the first content resource. Discover and integrate the tags and verse explanation APIs in later resource milestones.
 2. Expose article context retrieval through FastAPI for testing. Keep the protected manual enqueue and recovery endpoints separate from retrieval.
 3. Expose the same article context retrieval through a stateless MCP tool that ChatGPT can call. Return a ranked list of chunks and trace metadata. ChatGPT handles conversation and answer generation. Application-managed answering, exact verse lookup, Rules retrieval, and persisted conversation memory are separate from this milestone.
-4. After Step 20B, implement and test optional AI formatting (21–22) and production scheduling (27–28), in that order. Reuse the ingestion service used by the manual trigger.
+4. Connect ChatGPT through the existing diagnostics hostname, evaluate AI-assisted cleaning, then deploy to EC2 and verify the integration on the production host. Follow the [active roadmap](master_plan.md#active-roadmap). Scheduling, additional editorial tools and a standalone ingestion report are deferred.
 
-Follow each implementation step with tests that exercise its changed behavior. Test the service as it is built, then test the FastAPI and MCP integrations when each is added. See [Testing and verification](#12-testing-and-verification).
+Test all changed behavior within each step before advancing. Test the service as it is built, then test the FastAPI and MCP integrations when each is added. See [Testing and verification](#12-testing-and-verification).
 
 ## 2. Application and deployment architecture
 
@@ -40,7 +40,7 @@ Follow each implementation step with tests that exercise its changed behavior. T
 | Conversation state | LangGraph with the supported PostgreSQL checkpointer |
 | Evidence selection | Backend vector retrieval with deterministic filtering and context assembly |
 
-Keep the RAG behavior in the service layer so FastAPI and MCP can use the same implementation. Use Docker Compose to run the application and ingestion stack in development and production. Expose the protected manual enqueue endpoint in development and production. Keep it available after scheduled scans begin. Both triggers use the same article synchronization service. Start the article milestone with the manual trigger and add periodic scheduling in Step 27 after monitoring verification.
+Keep the RAG behavior in the service layer so FastAPI and MCP can use the same implementation. Use Docker Compose to run the application and ingestion stack in development and production. Expose the protected manual enqueue endpoint in development and production. Keep it available after scheduled scans begin. Both triggers use the same article synchronization service. Start the article milestone with the manual trigger and defer periodic scheduling beyond the current release.
 
 ### Administrator sessions and public access
 
@@ -83,13 +83,13 @@ Before exposing login through a reverse proxy, verify that the app receives reli
 
 ### Deployment and data transfer
 
-Step 14B uses a named Cloudflare Tunnel for authenticated IOQS diagnostics, login, logout and required assets only. Step 20 uses a separate hostname for ChatGPT team testing. Publish only MCP and citation paths on a dedicated development hostname. Enforce the chosen access policy independently of tunnel routing. Keep ingestion, reports, PostgreSQL and Redis private.
+Step 12 uses the existing named tunnel at `https://diagnostics.rag-ai.org/` for ChatGPT. Route MCP at `/mcp` and keep `/` as the operator redirect. Allow MCP and citation reads independently of administrator sessions. Apply access controls by path and verify them through the tunnel. Keep diagnostics session-protected, management authenticated and reports, PostgreSQL and Redis private.
 
 For the first production release use a single EC2 host, GitHub pull and Docker Compose with runtime environment injection. Keep secrets out of Git, shell history and diagnostics. Use a separate proxied production hostname and generate absolute HTTPS links for the active environment. Verify the manual enqueue route requires the production secret and encrypted transport through to the origin.
 
-[Cloudflare Flexible SSL](https://developers.cloudflare.com/ssl/origin-configuration/ssl-modes/flexible/) encrypts the client connection but leaves origin HTTP readable and modifiable in transit. Limit origin HTTP to [Cloudflare IP ranges](https://developers.cloudflare.com/fundamentals/concepts/cloudflare-ip-addresses/) and validate the hostname. Shared proxy ranges cannot authenticate the caller. Check the Step 19 public MCP scope and query sensitivity before cutover. Use encrypted origin transport before transmitting credentials or sensitive queries.
+[Cloudflare Flexible SSL](https://developers.cloudflare.com/ssl/origin-configuration/ssl-modes/flexible/) encrypts the client connection but leaves origin HTTP readable and modifiable in transit. Limit origin HTTP to [Cloudflare IP ranges](https://developers.cloudflare.com/fundamentals/concepts/cloudflare-ip-addresses/) and validate the hostname. Shared proxy ranges cannot authenticate the caller. Check the Step 11 public MCP scope and query sensitivity before cutover. Use encrypted origin transport before transmitting credentials or sensitive queries.
 
-Seed an empty production database once from the verified local PostgreSQL snapshot. Preserve article IDs, original and cleaned HTML, generations, chunks, model registry, compatible vectors, durable ingestion history and current Alembic revision. Exclude test data and Redis queues. Keep production PostgreSQL authoritative for application state after cutover. Back up and migrate it in place on later releases. IOQS remains the upstream article source. Keep scheduling disabled at cutover. Steps 27–28 implement and verify it after monitoring passes.
+Seed an empty production database once from the verified local PostgreSQL snapshot. Preserve article IDs, original and cleaned HTML, generations, chunks, model registry, compatible vectors, durable ingestion history and current Alembic revision. Exclude test data and Redis queues. Keep production PostgreSQL authoritative for application state after cutover. Back up and migrate it in place on later releases. IOQS remains the upstream article source. Keep scheduling disabled at cutover. Scheduling remains deferred.
 
 ## 3. Source API contracts
 
@@ -218,7 +218,7 @@ The [manual development seeder](../commands.md#one-time-article-demo) stores a r
 
 ### 5.1 IOQS article diagnostics
 
-Before Step 13, use Steps 11–12 to populate the local mirror and verify a nonzero article count. Diagnostics read the original descriptions and require no prior indexing. Provide the same read-only validation tools locally and in production for ongoing editorial work. Require authenticated IOQS team access on every tunneled or production page and API request. Deny access by default. Use encrypted transport through to the origin for credentials and drafts. Keep diagnostics off the MCP hostname. The development ingestion trigger remains disabled in production.
+For deferred editorial validation, verify a nonempty local mirror before the corpus audit. Diagnostics read the original descriptions and require no prior indexing. Provide the same read-only validation tools locally and in production for ongoing editorial work. Require authenticated IOQS team access on every tunneled or production page and API request. Deny access by default. Use encrypted transport through to the origin for credentials and drafts. Keep diagnostics inaccessible to anonymous MCP callers.
 
 Run the production cleaning, classification, passage extraction, chunking and embedding input construction functions through one shared service. For mirrored articles read the original PostgreSQL `articles.description`. Use the mirrored article name for the title. For drafts use submitted HTML and an optional title. Omit the title prefix when blank. Preload the tokenizer for offline use. Make no IOQS or OpenAI requests. Leave articles, indexing state, generations, embeddings and ingestion history unchanged.
 
@@ -265,7 +265,7 @@ Map every failure path to its phase, stage, scope, evidence, reviewer action and
 | CHUNK | Model configuration, passage extraction, tokenization, limits, section boundaries, offsets, coverage and generation storage |
 | EMBED | Configuration, incompatible builds, provider requests, invalid or missing vectors, storage, stale sources and publication |
 
-Steps 13–14 cover reproducible editorial findings on drafts and mirrored articles. Prioritize blocking PREPARE failures. Show escaped offending HTML with nearby context when identifiable, the last successful stage, what stopped, downstream work blocked and suggested corrections. Allow immediate draft revalidation. Successful repair alone is not a failure. Steps 9–10 cover recorded ingestion failures under [job monitoring](#background-job-monitoring). Separate historical evidence from current previews.
+Deferred editorial diagnostics cover reproducible editorial findings on drafts and mirrored articles. Prioritize blocking PREPARE failures. Show escaped offending HTML with nearby context when identifiable, the last successful stage, what stopped, downstream work blocked and suggested corrections. Allow immediate draft revalidation. Successful repair alone is not a failure. Steps 9–10 cover recorded ingestion failures under [job monitoring](#background-job-monitoring). Separate historical evidence from current previews.
 
 For editorial diagnostics, show counts by phase and reason, failures-only filtering, upstream ID search, grouped recurring causes and next/previous navigation retaining filters. Separate job, batch and article failures from expected skips, warnings and unrequested phases. Show available IDs, time, attempt, failed operation, safe reason, expected versus observed result, impact, responsible team and next action. Mark missing evidence explicitly. Provide a copyable IOQS summary with upstream ID and actionable source findings only. Exclude internal traces, credentials, raw payloads and private drafts from the summary.
 
@@ -309,7 +309,7 @@ Queued recovery uses both the configured grace period and cooldown. Worker and d
 
 #### Manual article job recovery
 
-In Steps 9–10, an operator initiates recovery through `POST /ingestion/articles/jobs/{job_id}/recover` in development or production. The job detail page calls this same endpoint. Validate management access and any required CSRF token before looking up the job. Recover the named article job with its saved mode and checkpoints. Do not create a new job, accept a replacement mode or select another job when the requested ID is ineligible.
+In Step 9, an operator initiates recovery through `POST /ingestion/articles/jobs/{job_id}/recover` in development or production. The job detail page calls this same endpoint. Validate management access and any required CSRF token before looking up the job. Recover the named article job with its saved mode and checkpoints. Do not create a new job, accept a replacement mode or select another job when the requested ID is ineligible.
 
 Recheck eligibility under a PostgreSQL lock. An unstarted QUEUED job becomes eligible at the configured grace boundary (default 60 seconds after creation). Allow unlimited manual delivery recoveries with the configured cooldown between accepted requests per job (default 60 seconds). Atomically record the request before publication. Keep dispatch attempts, latest dispatch time and outcome, recovery count and last recovery time on the job per the [ERD](erd.dbml). A rejected request does not consume the cooldown. A failed publication after acceptance does. Ignore late publication results for superseded attempts. Keep detailed transient events in Redis.
 
@@ -331,11 +331,11 @@ Each job gets one normal execution. On the first job-level error, including auth
 
 Protect `POST /ingestion/articles/jobs/{job_id}/cancel` with the same management access and conditional CSRF checks as recovery. Accept only the path ID. Reject bodies and query parameters with 422 and missing, unrelated or ineligible jobs with 409. Return 202 with the job ID and committed status. Repeated requests while running preserve the first request time. Record cancellation_requested_at under lock. Cancel queued work immediately. For running work finish the current atomic operation and cancel at the next safe checkpoint. Prevent subsequent claims. Set CANCELLED, cancelled_at and finished_at together, retaining committed work. Ignore late deliveries and never rewrite a terminal outcome.
 
-Dashboard refreshes only observe state. No startup sweep or periodic recovery process runs in Step 9. Duplicate deliveries must never restart failed jobs. Steps 27–28 introduce and test a lightweight periodic monitor that discovers only eligible unstarted queued jobs and uses the same recovery service. Keep manual recovery available. The monitor must never reopen or replace FAILED jobs. Reconsider execution retries at scheduling time only by explicit decision.
+Dashboard refreshes only observe state. No startup sweep or periodic recovery process runs in Step 9. Duplicate deliveries must never restart failed jobs. Deferred scheduling work includes a lightweight periodic monitor that discovers only eligible unstarted queued jobs and uses the same recovery service. Keep manual recovery available. The monitor must never reopen or replace FAILED jobs. Reconsider execution retries at scheduling time only by explicit decision.
 
 #### Background job monitoring
 
-Steps 9–10 deliver private job views and actions under [administrator sessions](#administrator-sessions-and-public-access). Protect all three GET routes. Expose only allowlisted operational fields and sanitized failure categories. Keep editorial diagnostics separate and all diagnostics off public MCP routes.
+Step 9 delivers private job views and actions under [administrator sessions](#administrator-sessions-and-public-access). Protect all three GET routes. Expose only allowlisted operational fields and sanitized failure categories. Keep editorial diagnostics separate and all diagnostics off public MCP routes.
 
 | Route | Result |
 | --- | --- |
@@ -357,7 +357,7 @@ Show job ID, resource, mode, status, phase, model pin, execution attempts, dispa
 
 Show all four phases and mark unrequested phases inapplicable. For scans show committed pages (`next_page - 1`), next page, page size, expected total and observed upstream coverage. Count job items by mirror action, missing and local-only flags separately. Show available snapshot dates and incompatible generation references where safe. Include passage, chunk and vector counts when attributable. Label current article data separately from historical job results. Show completed and remaining work only with reliable counts.
 
-Separate job failure from item failures. Count failed items independently of mirror actions. Show exact counts and percentages only with reliable totals. Omit an overall percentage without reliable phase weights. Paginate failures, filter by failed phase and search by upstream ID. Leave content investigation to Steps 13–14. Show safe titles, identifiers, recorded milestones and applicable next actions. Mark unsupported reasons, durations, active operations and counts unknown. Escape text and exclude private content, raw payloads and credentials.
+Separate job failure from item failures. Count failed items independently of mirror actions. Show exact counts and percentages only with reliable totals. Omit an overall percentage without reliable phase weights. Paginate failures, filter by failed phase and search by upstream ID. Leave content investigation to editorial diagnostics. Show safe titles, identifiers, recorded milestones and applicable next actions. Mark unsupported reasons, durations, active operations and counts unknown. Escape text and exclude private content, raw payloads and credentials.
 
 Load detail immediately. Poll only QUEUED and RUNNING job details with HTMX every 30 seconds by default, configured through `APP_INGESTION_DASHBOARD_POLL_SECONDS`. Avoid overlapping requests. Stop on session expiry or after rendering a terminal result. Refresh the list manually or after actions.
 
@@ -441,9 +441,11 @@ After interruption in any phase, preserve committed work and job history. Incomp
 
 #### Ingestion report
 
-Step 17 reads persisted job history. The HTML report for each job shows scan status, inventory coverage, a summary, and title lists with counts for **Observed**, **Inserted**, **Updated**, **Unchanged**, **Soft deleted**, **Stale**, **Restored**, **Missing**, and **Failed**. Show local-only work separately and label inventory inapplicable for embed-only jobs. Observed includes each distinct observed article once, including identifiable failures, and excludes missing records. Failed counts unresolved article failures and may overlap an action group. Show zero counts for empty groups and distinguish incomplete coverage from a complete scan with no missing articles. Escape titles as text and support Arabic RTL. Read historical titles from the job snapshots. A historical missing entry describes the scan and cannot authorize deletion by itself.
+The deferred standalone report reads persisted job history. The HTML report for each job shows scan status, inventory coverage, a summary, and title lists with counts for **Observed**, **Inserted**, **Updated**, **Unchanged**, **Soft deleted**, **Stale**, **Restored**, **Missing**, and **Failed**. Show local-only work separately and label inventory inapplicable for embed-only jobs. Observed includes each distinct observed article once, including identifiable failures, and excludes missing records. Failed counts unresolved article failures and may overlap an action group. Show zero counts for empty groups and distinguish incomplete coverage from a complete scan with no missing articles. Escape titles as text and support Arabic RTL. Read historical titles from the job snapshots. A historical missing entry describes the scan and cannot authorize deletion by itself.
 
 ## 7. Retrieval configuration and evidence assembly
+
+For the article release, Step 10 accepts one question through FastAPI and a protected dashboard form. Display the full ranked results and metadata defined in the [retrieval plan](master_plan.md#10-question-api-and-retrieval-dashboard). Step 11 reuses that service in MCP. ChatGPT handles the conversation. The broader conversation, Rules and answering requirements below apply to later milestones.
 
 Load one validated, versioned configuration snapshot per question and use it consistently throughout retrieval and answering.
 
@@ -477,7 +479,7 @@ Build internal citation pages with FastAPI, Jinja2 templates, HTMX, Tailwind CSS
 
 ### Optional agent-based HTML formatting
 
-Steps 21–22 test whether clearer section boundaries improve retrieval on the [audited articles](chunking_experiment.md#cleaning-and-passage-extraction-audit). Keep enhancement off by default pending evaluation. During indexing, after Step 7 cleanup and classification and before passage extraction, skip placeholders and use one DeepInfra model to plan headings. Python alone renders HTML. Preserve existing structures, including nested headings, lists, tables and quotations. Defer generating `h3`–`h6`, splitting or merging paragraphs and reconstructing lists or quotations.
+Step 13 tests whether clearer section boundaries improve retrieval on the [audited articles](chunking_experiment.md#cleaning-and-passage-extraction-audit). Keep enhancement off by default pending evaluation. During indexing, after Step 7 cleanup and classification and before passage extraction, skip placeholders and use one DeepInfra model to plan headings. Python alone renders HTML. Preserve existing structures, including nested headings, lists, tables and quotations. Defer generating `h3`–`h6`, splitting or merging paragraphs and reconstructing lists or quotations.
 
 #### Agent input and output
 
@@ -622,13 +624,13 @@ Use the single shared helper in `src/core/diagnostics/debug.py` for new or chang
 
 Track every issue found during any step in [open issues](current_step_issues.md). Check outstanding entries at each review. Remove each entry after verifying the fix against the affected behavior. Resolve and verify every blocking issue before completing the current step or starting the next one. The sole Step 7 exception is [unverified IOQS inventory authority](data_api_ssot.md), which remains an external risk with all deletion safeguards in force. After step completion, clear the step-specific sections and retain the reusable heading and instructions.
 
-Follow every implementation step with a testing step. Exercise each change through the closest available entry point and report what passed, failed, or could not be verified. Cover the normal path and the failure modes introduced by the change.
+Within each step, verify every in-scope feature and record the results. Any failed or unverified required check blocks advancement. Exercise each change through the closest available entry point and report what passed, failed, or could not be verified. Cover the normal path and the failure modes introduced by the change.
 
 | Milestone | Verification scope |
 | --- | --- |
 | Database and migrations | Verify pgvector setup, async migrations, local and upstream identity constraints, content and chunk relationships, embedding configuration uniqueness, and the search path at the configured dimensions. |
 | Article ingestion | Test path pagination, inserts, qualifying updates, unchanged articles, placeholder and HTML cleaning, soft deletes, automatic restoration and reindexing, automatic hard deletes, stale worker results, and partial inventory behavior. |
-| Ingestion reports | Step 6 verifies resource-scoped uniqueness, isolation of overlapping upstream IDs, job transitions, immutable reconstruction, derived grouping and counts, independent failures, atomic page commits, rollback after partial progress, idempotent replay, restart persistence, titles after edits and deletion, and atomic rollback on a stale local snapshot. Step 10 verifies manual replacement and recovery against those same records. Check all nine HTML sections, counts, escaped RTL titles, and empty states. |
+| Ingestion reports | Step 6 verifies resource-scoped uniqueness, isolation of overlapping upstream IDs, job transitions, immutable reconstruction, derived grouping and counts, independent failures, atomic page commits, rollback after partial progress, idempotent replay, restart persistence, titles after edits and deletion, and atomic rollback on a stale local snapshot. Step 9 verifies manual replacement and recovery against those same records. When the standalone report is implemented, check all nine HTML sections, counts, escaped RTL titles, and empty states. |
 | Workers and scheduling | Verify durable progress, atomic claims, queued recovery and repair, immediate terminal failure without automatic retries, replacement failures after the mirror write, repeat delivery, and the dual-authentication manual trigger in development and production. Verify the production schedule uses one owner. |
 | Retrieval and answering | Test vector compatibility, bounds and candidate filtering, generation and deletion filtering, Rules separation, reference resolution, exact verse lookup, quotation and citation validation, response metadata, and internal citation routes. |
 | Conversation | Test owner isolation, request serialization and idempotency, complete message pairs, summary coverage and retry, and fresh evidence for references. |
