@@ -1,0 +1,22 @@
+{% from "ingestion/templates/components/confirmation.html" import confirm_action %}
+
+{# IOQS staff confirm the repair, while the technical administrator stops the
+   worker and verifies termination separately. Keep infrastructure details out
+   of this dialog. The API trusts worker_stopped and cannot verify it itself. #}
+<div x-data="{ canRepair: true }">
+    <button type="button" class="btn btn-outline btn-error btn-sm"
+            @click="$refs.repair.showModal()">
+        Repair abandoned job
+    </button>
+    {% set endpoint = url_for("repair_article_ingestion", job_id=job.id).path %}
+    {% set return_url = list_url ~ "?page=" ~ history.page %}
+    {% call confirm_action("Are you sure you want to repair job #" ~ job.id ~ "?", "Yes, repair job", endpoint, return_url, "repair", job.id) %}
+        <input type="hidden" name="worker_stopped" value="true">
+        <div class="space-y-4" x-show="!result">
+            <p>Continue only if your administrator has confirmed that this job has stopped.</p>
+            <p>Job #{{ job.id }} · {{ mode_label(job.mode.value) }} will be marked failed,
+                or cancelled if cancellation is pending. Saved work stays intact.
+                No replacement will start automatically.</p>
+        </div>
+    {% endcall %}
+</div>

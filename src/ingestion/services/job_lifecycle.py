@@ -10,72 +10,11 @@ from src.ingestion.models.jobs import (
     IngestionMode,
     IngestionPhase,
 )
-from src.ingestion.repositories.jobs import get_article_job, lock_article_job
+from src.ingestion.repositories.jobs import get_article_job
 
 
 class IngestionCancelled(Exception):
     """The operator requested cancellation at a safe boundary."""
-
-
-async def request_article_cancellation(
-    session_factory: SessionFactory,
-    *,
-    job_id: int,
-) -> IngestionJobStatus | None:
-    """Request cancellation while preserving committed ingestion work."""
-
-    title = "ArticleIngestion.request_article_cancellation"
-    async with session_factory.begin() as session:
-        # 1. Lock the exact article job before changing its lifecycle.
-        # A concurrent recovery or worker claim must serialize here.
-        job = await lock_article_job(session, job_id)
-        if job is None:
-            return None
-        # 2. COMPLETED, FAILED and CANCELLED jobs retain their history.
-        # Only queued or running work can accept cancellation.
-        if job.status not in (
-            IngestionJobStatus.QUEUED,
-            IngestionJobStatus.RUNNING,
-        ):
-            return None
-
-        if job.finished_at is not None or job.cancelled_at is not None:
-            return None
-
-        now = datetime.now(UTC)
-
-        # 3. Preserve the first accepted cancellation timestamp.
-        # A repeated request at 10:02 must retain the original
-        # request recorded at 10:01.
-        if job.cancellation_requested_at is None:
-            job.cancellation_requested_at = now
-
-        # 4. Queued job 42 has no active worker operation to finish.
-        # Cancellation takes effect immediately in this transaction.
-        if job.status == IngestionJobStatus.QUEUED:
-            job.status = IngestionJobStatus.CANCELLED
-            job.cancelled_at = now
-            job.finished_at = now
-
-        # 5. Running job 43 retains RUNNING and its current phase.
-        # Its worker will observe cancellation at a safe checkpoint.
-        job_status = job.status
-
-    # 6. Report only committed cancellation state.
-    pr(
-        {
-            "status": (
-                "cancelled"
-                if job_status == IngestionJobStatus.CANCELLED
-                else "cancellation_requested"
-            ),
-            "job_id": job_id,
-            "job_status": job_status.value,
-        },
-        title,
-    )
-
-    return job_status
 
 
 async def check_phase_entry(

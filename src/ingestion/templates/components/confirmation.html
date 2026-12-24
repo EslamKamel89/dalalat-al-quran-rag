@@ -1,4 +1,5 @@
 {% macro confirm_action(title, action, endpoint, return_url, operation="start", job_id=none) %}
+  {% set list_action = operation in ("start", "repair") %}
   {% set ref = "confirmation" if operation == "start" else operation %}
   {% set guard = "" if operation == "start" else " || !can" ~ (operation | capitalize) %}
   <dialog
@@ -11,13 +12,13 @@
       class="modal-box max-w-lg space-y-4 rounded-2xl p-5 shadow-xl sm:p-6"
       hx-post="{{ endpoint }}"
       hx-swap="none"
-      {% if operation == "start" %}
+      {% if list_action %}
       hx-ext="job-json"
       {% else %}
       hx-params="none"
       {% endif %}
       hx-sync="this:drop"
-      hx-on::config-request="{% if operation == 'start' %}event.detail.headers['Content-Type'] = 'application/json'{% endif %}
+      hx-on::config-request="{% if list_action %}event.detail.headers['Content-Type'] = 'application/json'{% endif %}
                                  event.detail.headers['X-CSRF-Token'] = document.cookie.match(/(?:^|; *)admin_csrf=([^;]+)/)?.[1] || ''"
       @htmx:before-request="if (pending || result{{ guard }}) $event.preventDefault(); else pending = true"
       @htmx:after-request="result = jobResult($event.detail.xhr, '{{ operation }}', {{ job_id | tojson }}); pending = false"
@@ -30,7 +31,7 @@
         <h3 id="confirm-{{ operation }}-title" class="mt-1 text-xl font-bold">{{ title }}</h3>
       </header>
       {{ caller() }}
-      {% if operation != "start" %}
+      {% if not list_action %}
       <p class="alert alert-warning alert-soft" x-show="!pending && !result && !can{{ operation | capitalize }}">
         Eligibility changed. Close this dialog and check the latest job status.
       </p>
@@ -57,13 +58,13 @@
         </button>
         <button
           type="submit"
-          class="btn {{ 'btn-error' if operation == 'cancel' else 'btn-primary' }}"
+          class="btn {{ 'btn-error' if operation in ('cancel', 'repair') else 'btn-primary' }}"
           :disabled="pending{{ guard }}"
           x-show="!result"
         >
           {{ action }}
         </button>
-        {% if operation == "start" %}
+        {% if list_action %}
         <a class="btn btn-primary" x-show="result" href="{{ return_url }}">Refresh jobs</a>
         {% elif operation == "replace" %}
         <template x-if="result?.replacementId">

@@ -132,6 +132,11 @@ def test_active_outside_history(dashboard, running):
         assert "Job #42" in html.text and "Failed items: 1" in html.text
         assert "private-title" not in str(html)
         assert ("Cancellation requested" in html.text) == running
+        repair = html.select_one('dialog[x-ref="repair"] form')
+        assert bool(repair) == running
+        if running:
+            assert repair["hx-post"] == "/ingestion/articles/jobs/42/repair"
+            assert repair.select_one("a")["href"] == URL + "?page=2"
         assert html.select_one('button[aria-describedby="start-reason"][disabled]')
         assert not html.select_one('form[hx-post="/ingestion/articles"]')
         assert html.find("a", href=URL + "?page=2").get_text(strip=True) == "Refresh"

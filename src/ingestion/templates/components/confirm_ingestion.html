@@ -1,5 +1,4 @@
 {% from "ingestion/templates/components/confirmation.html" import confirm_action %}
-{% from "ingestion/templates/components/job_submission.html" import submission_script %}
 
 {% macro phase_item(phase, title, detail, icon) %}
 <li class="flex items-start gap-3" x-show="selectedPhases.includes('{{ phase }}')">
@@ -54,4 +53,3 @@
         </div>
     </div>
 {% endcall %}
-{{ submission_script(start=true) }}

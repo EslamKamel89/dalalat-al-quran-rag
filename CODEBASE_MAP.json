@@ -932,7 +932,7 @@
     ]
   },
   "src/ingestion/templates/components/active_job.html": {
-    "summary": "Active article job link, phase progress and cancellation notice."
+    "summary": "Active article job link, phase progress, cancellation notice and running-job repair."
   },
   "src/ingestion/templates/components/job_overview.html": {
     "summary": "Show job status, execution timing, phases and the saved embedding model configuration."
@@ -974,13 +974,16 @@
     "summary": "Confirms recovery, cancellation and replacement by job ID and saved mode outside progress and filter swaps."
   },
   "src/ingestion/templates/components/job_submission.html": {
-    "summary": "Encode explicit starts as JSON and interpret sanitized results and validated job IDs for all dashboard actions."
+    "summary": "Encode explicit starts and manual repairs as JSON and interpret sanitized results and validated job IDs for all dashboard actions."
+  },
+  "src/ingestion/templates/components/confirm_repair.html": {
+    "summary": "Require explicit worker termination confirmation for the active running article job and preserve the history page."
   },
   "src/ingestion/templates/components/confirmation.html": {
     "summary": "Render shared confirmation dialogs with session CSRF, duplicate protection, pending state and result navigation."
   },
   "src/ingestion/templates/screens/jobs.html": {
-    "summary": "Live job history with active article work, manual refresh, pagination and explicit-mode article ingestion."
+    "summary": "Live job history with active article work, manual refresh, pagination, explicit-mode article ingestion and manual repair."
   },
   "src/ingestion/templates/partials/job_detail.html": {
     "summary": "Compose detail sections and refresh active evidence, counts and action availability without replacing controls."
@@ -1169,7 +1172,7 @@
     ]
   },
   "src/core/tests/runtime/test_compose.py": {
-    "summary": "Checks default worker startup, both Compose configurations, shutdown grace, API health and a disposable Redis broker message round trip.",
+    "summary": "Checks Compose configuration, graceful worker stop, API health, Redis delivery, PostgreSQL completion and authenticated polling across worker restart.",
     "namespace": "src.core.tests.runtime.test_compose",
     "classes": [
       {
@@ -3064,7 +3067,7 @@
     ]
   },
   "src/ingestion/schemas/articles.py": {
-    "summary": "Defines the article ingestion request and responses for admission and cancellation.",
+    "summary": "Defines the article ingestion request and responses for admission and cancellation and manual repair.",
     "namespace": "src.ingestion.schemas.articles",
     "classes": [
       {
@@ -3084,11 +3087,23 @@
         "bases": [
           "BaseModel"
         ]
+      },
+      {
+        "name": "ArticleRepairRequest",
+        "bases": [
+          "BaseModel"
+        ]
+      },
+      {
+        "name": "ArticleRepairResult",
+        "bases": [
+          "BaseModel"
+        ]
       }
     ]
   },
   "src/ingestion/routes/articles.py": {
-    "summary": "Validates article ingestion requests and maps admission, replacement, recovery and cancellation results to HTTP responses.",
+    "summary": "Registers job control routes and handles article admission, replacement and delivery recovery.",
     "namespace": "src.ingestion.routes.articles",
     "functions": [
       {
@@ -3213,7 +3228,13 @@
           }
         ],
         "returns": "ArticleIngestionAccepted"
-      },
+      }
+    ]
+  },
+  "src/ingestion/routes/job_control.py": {
+    "summary": "Validates operator requests to cancel or repair an article job.",
+    "namespace": "src.ingestion.routes.job_control",
+    "functions": [
       {
         "name": "cancel_article_ingestion",
         "async": true,
@@ -3238,6 +3259,31 @@
           }
         ],
         "returns": "ArticleCancellationAccepted"
+      },
+      {
+        "name": "repair_article_ingestion",
+        "async": true,
+        "decorators": [
+          "router.post('/jobs/{job_id}/repair')"
+        ],
+        "parameters": [
+          {
+            "name": "job_id",
+            "kind": "positional_or_keyword",
+            "type": "Annotated[int, Path(gt=0, lt=2 ** 63)]"
+          },
+          {
+            "name": "payload",
+            "kind": "positional_or_keyword",
+            "type": "ArticleRepairRequest"
+          },
+          {
+            "name": "session_factory",
+            "kind": "positional_or_keyword",
+            "type": "SessionFactoryDep"
+          }
+        ],
+        "returns": "ArticleRepairResult"
       }
     ]
   },
@@ -3292,7 +3338,7 @@
     ]
   },
   "src/ingestion/models/jobs.py": {
-    "summary": "Defines jobs with model, dispatch, recovery and cancellation metadata and historical items keyed by job, resource type and upstream ID.",
+    "summary": "Defines repair outcomes, ingestion jobs and historical items keyed by job, resource type and upstream ID.",
     "namespace": "src.ingestion.models.jobs",
     "classes": [
       {
@@ -4516,8 +4562,60 @@
       }
     ]
   },
+  "src/ingestion/tests/storage/test_job_repair.py": {
+    "summary": "Tests the jobs-list repair form, strict confirmation, locked terminal outcomes and preserved history on disposable PostgreSQL.",
+    "namespace": "src.ingestion.tests.storage.test_job_repair",
+    "functions": [
+      {
+        "name": "test_repair_from_jobs_list",
+        "decorators": [
+          "pytest.mark.parametrize('pending', [False, True])"
+        ],
+        "parameters": [
+          {
+            "name": "dashboard",
+            "kind": "positional_or_keyword",
+            "type": "Dashboard"
+          },
+          {
+            "name": "pending",
+            "kind": "positional_or_keyword",
+            "type": "bool"
+          },
+          {
+            "name": "monkeypatch",
+            "kind": "positional_or_keyword",
+            "type": "pytest.MonkeyPatch"
+          }
+        ],
+        "returns": "None"
+      },
+      {
+        "name": "test_repair_requires_explicit_confirmation",
+        "parameters": [
+          {
+            "name": "dashboard",
+            "kind": "positional_or_keyword",
+            "type": "Dashboard"
+          }
+        ],
+        "returns": "None"
+      },
+      {
+        "name": "test_repair_rejects_ineligible_jobs",
+        "parameters": [
+          {
+            "name": "dashboard",
+            "kind": "positional_or_keyword",
+            "type": "Dashboard"
+          }
+        ],
+        "returns": "None"
+      }
+    ]
+  },
   "src/ingestion/tests/storage/test_dashboard.py": {
-    "summary": "Verifies root redirects, job history, active work, production phase plans, confirmation markup and authenticated JSON start outcomes on disposable PostgreSQL.",
+    "summary": "Verifies root redirects, job history, active work, repair visibility, production phase plans, confirmation markup and authenticated JSON start outcomes on disposable PostgreSQL.",
     "namespace": "src.ingestion.tests.storage.test_dashboard",
     "functions": [
       {
@@ -4956,6 +5054,19 @@
             "kind": "positional_or_keyword"
           }
         ]
+      },
+      {
+        "name": "test_recovery_across_restart_and_claim",
+        "parameters": [
+          {
+            "name": "database",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "postgres_settings",
+            "kind": "positional_or_keyword"
+          }
+        ]
       }
     ]
   },
@@ -5140,6 +5251,54 @@
             "kind": "positional_or_keyword"
           }
         ]
+      }
+    ]
+  },
+  "src/ingestion/tests/worker/test_interrupted_scan.py": {
+    "summary": "Verifies interrupted synchronization and preparation, repair, rejected late writes, fresh scans and reuse of committed milestones.",
+    "namespace": "src.ingestion.tests.worker.test_interrupted_scan",
+    "functions": [
+      {
+        "name": "test_replace_interrupted_scan",
+        "parameters": [
+          {
+            "name": "dashboard",
+            "kind": "positional_or_keyword",
+            "type": "Dashboard"
+          },
+          {
+            "name": "postgres_settings",
+            "kind": "positional_or_keyword",
+            "type": "Settings"
+          },
+          {
+            "name": "monkeypatch",
+            "kind": "positional_or_keyword",
+            "type": "pytest.MonkeyPatch"
+          }
+        ],
+        "returns": "None"
+      },
+      {
+        "name": "test_replace_interrupted_preparation",
+        "parameters": [
+          {
+            "name": "dashboard",
+            "kind": "positional_or_keyword",
+            "type": "Dashboard"
+          },
+          {
+            "name": "postgres_settings",
+            "kind": "positional_or_keyword",
+            "type": "Settings"
+          },
+          {
+            "name": "monkeypatch",
+            "kind": "positional_or_keyword",
+            "type": "pytest.MonkeyPatch"
+          }
+        ],
+        "returns": "None"
       }
     ]
   },
@@ -5475,7 +5634,7 @@
     ]
   },
   "src/ingestion/services/job_lifecycle.py": {
-    "summary": "Verifies active phases, processes cancellation requests and commits job advancement, completion and failure.",
+    "summary": "Checks worker phases and commits cancellation, advancement, completion and failure.",
     "namespace": "src.ingestion.services.job_lifecycle",
     "classes": [
       {
@@ -5486,23 +5645,6 @@
       }
     ],
     "functions": [
-      {
-        "name": "request_article_cancellation",
-        "async": true,
-        "parameters": [
-          {
-            "name": "session_factory",
-            "kind": "positional_or_keyword",
-            "type": "SessionFactory"
-          },
-          {
-            "name": "job_id",
-            "kind": "keyword_only",
-            "type": "int"
-          }
-        ],
-        "returns": "IngestionJobStatus | None"
-      },
       {
         "name": "check_phase_entry",
         "async": true,
@@ -5617,6 +5759,46 @@
           }
         ],
         "returns": "None"
+      }
+    ]
+  },
+  "src/ingestion/services/job_control.py": {
+    "summary": "Locks article jobs and applies operator cancellation or manual repair.",
+    "namespace": "src.ingestion.services.job_control",
+    "functions": [
+      {
+        "name": "request_article_cancellation",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session_factory",
+            "kind": "positional_or_keyword",
+            "type": "SessionFactory"
+          },
+          {
+            "name": "job_id",
+            "kind": "keyword_only",
+            "type": "int"
+          }
+        ],
+        "returns": "IngestionJobStatus | None"
+      },
+      {
+        "name": "repair_article_job",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session_factory",
+            "kind": "positional_or_keyword",
+            "type": "SessionFactory"
+          },
+          {
+            "name": "job_id",
+            "kind": "keyword_only",
+            "type": "int"
+          }
+        ],
+        "returns": "RepairStatus | None"
       }
     ]
   },
@@ -7376,6 +7558,15 @@
       },
       {
         "name": "test_embedding_cancellation_and_local_failure_replay",
+        "parameters": [
+          {
+            "name": "pipeline",
+            "kind": "positional_or_keyword"
+          }
+        ]
+      },
+      {
+        "name": "test_two_syncs_then_full",
         "parameters": [
           {
             "name": "pipeline",

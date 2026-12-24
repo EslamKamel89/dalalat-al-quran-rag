@@ -21,6 +21,7 @@ GROUPS = [
         ("Article phase handlers", "_synchronize_article_inventory _process_article_phase"),
         ("Admit one article job · queued or inline", "start_ingestion_job require_idle_inventory lock_article_inventory active_article_job_id"),
         ("Cancellation · requests, phases, pages, articles and embedding windows", "cancel_article_ingestion request_article_cancellation check_phase_entry check_cancellation cancel_ingestion_job"),
+        ("Manual repair after confirmed worker termination", "repair_article_ingestion repair_article_job"),
         ("Replace a failed article job", "replace_article_ingestion failed_article_mode"),
         ("PostgreSQL delivery tracking and manual recovery", "record_dispatch_outcome recover_article_ingestion reserve_article_recovery lock_article_job"),
         ("Pin the model at CHUNK or independent EMBED", "pin_embedding_configuration resolve_embedding_configuration"),

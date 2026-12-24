@@ -29,6 +29,7 @@ from src.articles.services.synchronization import (
     synchronize_articles,
 )
 from src.articles.tests.ingestion.ioqs import client_for, pages, record, scan
+from src.core.persistence.database import create_database_engine, create_session_factory
 from src.ingestion.models.jobs import (
     IngestionJob,
     IngestionJobItem,
@@ -42,7 +43,7 @@ from src.ingestion.services.delivery import record_dispatch_outcome, reserve_art
 from src.ingestion.services.dispatch import ArticleDispatchError
 from src.ingestion.services.ingestion import resolve_phases
 from src.ingestion.services.job_lifecycle import fail_ingestion_job, finish_processing_phase
-from src.ingestion.services.jobs import start_ingestion_job
+from src.ingestion.services.jobs import claim_delivery, start_ingestion_job
 from src.ingestion.tests.storage.database import (
     database,
     postgres_settings,
@@ -1113,5 +1114,52 @@ def test_replacement_endpoint(database, postgres_settings, mode):
                     assert result.json()["detail"]["job_id"] == new.id
                     assert result.json()["detail"]["dispatch_outcome"] == outcome
                 assert await history() == ({**jobs, new.id: new.model_dump()}, items)
+
+    run(verify())
+
+
+def test_recovery_across_restart_and_claim(database, postgres_settings):
+    run, sessions = database
+
+    async def verify():
+        job_id = await start_ingestion_job(
+            sessions, mode=IngestionMode.EMBED_ONLY, initial_phase=IngestionPhase.EMBED,
+            page_size=10, queue_only=True,
+        )
+        created = (await latest(sessions)).created_at
+        # Fresh pools read the previous reservation from PostgreSQL after each restart.
+        with patch("src.ingestion.services.delivery.datetime") as clock:
+            for attempt in range(2, 6):
+                engine = create_database_engine(postgres_settings)
+                fresh = create_session_factory(engine)
+                try:
+                    boundary = created + timedelta(seconds=60 * (attempt - 1))
+                    clock.now.return_value = boundary - timedelta(microseconds=1)
+                    assert await reserve_article_recovery(
+                        fresh, settings=postgres_settings, job_id=job_id,
+                    ) is None
+                    clock.now.return_value = boundary
+                    assert await reserve_article_recovery(
+                        fresh, settings=postgres_settings, job_id=job_id,
+                    ) == attempt
+                finally:
+                    await engine.dispose()
+
+            # At minute five a delivery can win either side of the reservation lock.
+            clock.now.return_value = created + timedelta(minutes=5)
+            reserved, claimed = await asyncio.gather(
+                reserve_article_recovery(sessions, settings=postgres_settings, job_id=job_id),
+                claim_delivery(sessions, job_id=job_id, source_type=SourceType.ARTICLE),
+            )
+            assert reserved in (None, 6) and claimed is not None
+            saved = await latest(sessions)
+            assert saved.status == IngestionJobStatus.RUNNING and saved.attempts == 1
+            assert saved.dispatch_attempts == (reserved or 5)
+            assert saved.recovery_attempts == saved.dispatch_attempts - 1
+            clock.now.return_value += timedelta(minutes=1)
+            assert await reserve_article_recovery(
+                sessions, settings=postgres_settings, job_id=job_id,
+            ) is None
+            assert await claim_delivery(sessions, job_id=job_id, source_type=SourceType.ARTICLE) is None
 
     run(verify())

@@ -94,6 +94,7 @@ def create_app() -> FastAPI:
         #   POST /replace starts a new job using the failed job's saved mode.
         #   POST /recover retries dispatch for the same eligible queued job.
         #   POST /cancel requests cancellation of the selected job.
+        #   POST /repair closes an abandoned job after confirmed worker termination.
         app.include_router(
             article_ingestion_router,
             dependencies=[Depends(require_management_access)],

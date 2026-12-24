@@ -336,15 +336,17 @@ Choose **Cancel job** to stop queued work immediately or request that running wo
 
 On a failed article job, **Start replacement** creates a new job in the same mode when no other article job is active. Verify the original ID and saved mode before confirming. **Open replacement** opens the new ID even if dispatch was rejected or uncertain. Check delivery on that new job before another action. The failed job keeps its history.
 
+Before starting, follow [first setup](#first-setup) for an empty database or [upgrade](#upgrade-an-existing-database) for an existing one. Verify migrations, system model seeds and `dev ps -a`. The API, PostgreSQL and Redis must be healthy and the worker running. Sync needs IOQS access. Chunking needs the configured registry entry. Set `APP_OPENAI_API_KEY` on the worker before sending embedding requests. Embed and Full can incur provider costs. Never use the development corpus for failure simulations.
+
 Choose **Start ingestion**, select one card and press **Continue**. Review the highlighted phases and provider use. **Change mode** keeps the selection. **Cancel** sends nothing. Only the final **Start ingestion** submits the request.
 
-| Card | JSON mode | Planned phases |
+| Card | JSON request body | Planned phases |
 | --- | --- | --- |
-| Sync | `sync_only` | Sync |
-| Prepare | `prepare_only` | Sync → Prepare |
-| Chunk | `chunk_only` | Sync → Prepare → Chunk |
-| Embed | `embed_only` | Embed local chunks |
-| Full | `full` | Sync → Prepare → Chunk → Embed |
+| Sync | `{"mode":"sync_only"}` | Sync |
+| Prepare | `{"mode":"prepare_only"}` | Sync → Prepare |
+| Chunk | `{"mode":"chunk_only"}` | Sync → Prepare → Chunk |
+| Embed | `{"mode":"embed_only"}` | Embed local chunks |
+| Full | `{"mode":"full"}` | Sync → Prepare → Chunk → Embed |
 
 Choose **Refresh jobs** after reading the result. Acceptance confirms publication. Execution continues separately. A failed or uncertain publication can still leave a saved job. Keep its ID and check the list before retrying. The dashboard never resubmits automatically.
 
@@ -358,12 +360,11 @@ In Postman set one `Authorization` header to the raw `APP_AUTHORIZATION_SECRET` 
 | `/ingestion/articles/jobs/42/recover` | None |
 | `/ingestion/articles/jobs/42/cancel` | None |
 | `/ingestion/articles/jobs/42/replace` | None |
+| `/ingestion/articles/jobs/42/repair` | `{"worker_stopped":true}` only after [confirmed termination](#repair-an-abandoned-job) |
 
 Keep `APP_IOQS_PAGE_SIZE` consistent across the API and worker while any article job is QUEUED or RUNNING. Change it only when both are idle. A mismatch at synchronization fails the job before the first IOQS request. Correct the configuration before replacement.
 
-If HTTP cleanup fails after synchronization commits PREPARE, the job can remain RUNNING. Confirm termination before manual repair. The repair endpoint is planned for 9.12.
-
-Replace 42 with the intended job ID. Recovery, cancellation and replacement take no query parameters. Replace only a FAILED article job. The server copies its mode into a new job. Use the new job_id returned by 202 or detail.job_id on dispatch failure (503) for subsequent actions. A 409 means the target is ineligible or ingestion is busy. Enqueue creates durable work even if publication fails. The worker starts by default and can consume queued jobs immediately. Check process availability with `dev ps -a worker` independently of the saved job status. Use an isolated Compose project for worker checks. Never use /recover for RUNNING jobs. The planned 9.12 workflow requires confirmed worker termination before repair and a separate replacement request for FAILED jobs. A FAILED job requires manual replacement. The 60-second grace and cooldown settings apply only to delivery recovery. Remove the obsolete APP_INGESTION_RETRY_DELAY_SECONDS entry from older local configurations.
+Replace 42 with the intended job ID. Recovery, cancellation and replacement take no query parameters. Replace only a FAILED article job. The server copies its mode into a new job. Use the new job_id returned by 202 or detail.job_id on dispatch failure (503) for subsequent actions. A 409 means the target is ineligible or ingestion is busy. Enqueue creates durable work even if publication fails. The worker starts by default and can consume queued jobs immediately. Check process availability with `dev ps -a worker` independently of the saved job status. Use an isolated Compose project for worker checks. Never use /recover for RUNNING jobs. Follow the [repair procedure](#repair-an-abandoned-job) for abandoned RUNNING jobs. The 60-second grace and cooldown settings apply only to delivery recovery. Remove the obsolete APP_INGESTION_RETRY_DELAY_SECONDS entry from older local configurations.
 
 For browser use, sign in at `/login`. The browser sends the HttpOnly session cookie automatically. Copy the readable `admin_csrf` cookie into the `X-CSRF-Token` header on same-origin mutations. For example, run this in the signed-in site's browser console to log out.
 
@@ -374,3 +375,26 @@ await fetch("/logout", { method: "POST", headers: { "X-CSRF-Token": csrf } });
 ```
 
 Logout requires the cookie session even for API clients. Expect 204 after revocation. A 503 during logout means revocation is unconfirmed. Retry when Redis is available.
+
+### Repair an abandoned job
+
+Only a technical administrator can confirm that execution has stopped. Elapsed time, a frozen counter or a lost browser connection cannot establish this. Prefer **Cancel job** for live work.
+
+1. Identify the deployment and the RUNNING article job on **Ingestion jobs**. Record its ID, mode, phase and pending cancellation. Keep the API, Redis and PostgreSQL available. In development, use the [shell helpers](#shell-helpers) on the worker host.
+
+   ```bash
+   dev stop worker
+   dev ps -a worker
+   ```
+
+2. Wait for shutdown. Confirm the intended container is **Exited** and no other worker can still execute this job. If uncertain, stop here. Keep the worker stopped. Refresh the jobs list and recheck the ID and RUNNING status. A graceful shutdown may already have completed the job.
+3. Use **one** method after the administrator confirms termination. On the active card choose **Repair abandoned job**, verify the ID and mode and select **Yes, repair job**. This button attests to termination. Alternatively, in Postman use the management header above and POST `/ingestion/articles/jobs/42/repair` with `Content-Type: application/json` and `{"worker_stopped":true}`, substituting the verified ID.
+4. Expect HTTP 200 with the same ID and status `failed` or, for pending cancellation, `cancelled`. Refresh and open that job to verify the finish time, preserved history and cancellation timestamps where applicable. A 409 means the job is ineligible. A 422 means the request is invalid. For any uncertain outcome read the saved status before taking further action. Repair never publishes.
+5. Once the terminal state is verified, restart the worker and confirm it is running.
+
+   ```bash
+   dev start worker
+   dev ps -a worker
+   ```
+
+6. Only if a failed job needs another attempt, separately confirm **Start replacement** on its detail page or POST to its `/replace` path with no body. Monitor the new ID. A new inventory starts at page one and eligible committed article work is reused. A cancelled job cannot be replaced through this endpoint.

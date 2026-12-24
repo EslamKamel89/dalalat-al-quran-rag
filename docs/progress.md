@@ -12,7 +12,7 @@ Track the [approved master plan](master_plan.md). Record completion dates as YYY
 | 6 | 2 | Test the IOQS client, mirroring and durable scan history | Complete | 2026-12-15 | `.venv/bin/python -m pytest` passed all 50 tests including 35 new cases. Verified migrations, pagination, lifecycle, cleanup, atomic rollback, replay, historical reports, resource isolation and deletion review. Two existing SQLModel deprecation warnings in the embedding repository. Separate [live IOQS page check](data_api_ssot.md) passed. |
 | 7 | 2 | Implement cleaning, chunking, and indexing | Complete | 2026-12-19 | All 12 checkpoints verified. Final root `.venv/bin/python -m pytest -q` passed 164 tests and 4 subtests in 153.42s. Disposable migration checks and production corpus replay passed. |
 | 8 | 2 | Test cleaning, chunking, and indexing | Complete | 2026-12-19 | Root `.venv/bin/python -m pytest` passed all 180 tests in 151.14s, including 16 added cases. Disposable Compose PostgreSQL/pgvector and mocked IOQS and embedding traffic. No application changes required. |
-| 9 | 3 | Finish manual repair and close background ingestion | In progress | — | [9.12 and 9.13](step_09/progress.md), including full worker verification |
+| 9 | 3 | Finish manual repair and close background ingestion | In progress | — | [Repair implemented, 9.13 verification in progress](step_09/progress.md#913-verification) |
 | 10 | 4 | Question API and protected retrieval dashboard | Pending | — | Ranked evidence, metadata and citation checks |
 | 11 | 4 | Stateless MCP server | Pending | — | Real client and FastAPI parity |
 | 12 | 4 | Connect ChatGPT through diagnostics.rag-ai.org | Pending | — | Live tool, links and access checks |
@@ -44,6 +44,10 @@ The [structural audit](chunking_quality.md) checked 28,585 extracted passages an
 **Development access.** The Compose development override publishes `127.0.0.1:8123` to container port 8000. The local public origin was set to `https://diagnostics.rag-ai.org`. The operator reported successful manual checks after the root redirect was added. The dashboard and login suites passed 27 tests. This verifies the operator workflow only. Verify the shared hostname and private route boundaries in Step 12. See [startup and access](../commands.md#development-dashboard-access).
 
 **Main review.** Updated the Compose regression to verify the fixed development port and the configurable production port. Both bind only to loopback. The full suite passed 416 tests and 19 subtests in 84.00 seconds. The disposable override published no API ports.
+
+### Step 9 verification · 2026-12-24
+
+[Manual repair and worker verification](step_09/progress.md#912-manual-repair) passed automated review including disposable Redis and PostgreSQL delivery and a forced stop. The running job card uses one explicit confirmation after independent worker termination checks. Full regression passed 424 tests and 19 subtests. Step 9 remains open for [remaining checks](current_step_issues.md). Step 10 has not started.
 
 ### Earlier notes
 

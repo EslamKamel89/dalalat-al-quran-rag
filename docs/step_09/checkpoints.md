@@ -115,6 +115,8 @@ Wire recovery, cancellation and replacement through existing JSON routes with th
 
 Stop the worker and confirm termination before manual repair. Elapsed time alone is insufficient. Lock and recheck the named RUNNING article job. Preserve committed work and history. Honor pending cancellation as CANCELLED, otherwise set FAILED. Record terminal timestamps. Repair never publishes. Restart the worker and separately confirm replacement of a failed job using /replace. Share the protected repair action between Postman and the dashboard using existing management access rules.
 
+Use the [operating procedure](../../commands.md#repair-an-abandoned-job). The active running card on the manually refreshed list uses one explicit confirmation button. The operator verifies termination independently.
+
 **Review** — Verify the single repair action through both clients. Confirm unauthorized or stale requests leave state unchanged and committed work is preserved.
 
 ## 9.13 Complete the entry point and hand off

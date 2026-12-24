@@ -14,7 +14,7 @@ from src.ingestion.models.jobs import (
     IngestionJob, IngestionJobStatus as Status, IngestionMode as Mode, IngestionPhase as Phase,
 )
 from src.ingestion.services import embedding_configuration, ingestion
-from src.ingestion.services.job_lifecycle import request_article_cancellation
+from src.ingestion.services.job_control import request_article_cancellation
 from src.ingestion.tests.storage.database import database, postgres_settings  # noqa: F401
 from src.retrieval.clients.embeddings import EmbeddingResult
 from src.retrieval.models.embeddings import ChunkEmbedding

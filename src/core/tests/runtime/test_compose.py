@@ -6,6 +6,8 @@ import unittest
 from pathlib import Path
 from uuid import uuid4
 
+from argon2 import PasswordHasher
+
 
 class ComposeTests(unittest.TestCase):
     def setUp(self) -> None:
@@ -79,6 +81,13 @@ class ComposeTests(unittest.TestCase):
                     self.assertFalse(worker.get("volumes"))
 
     def test_disposable_stack_starts(self) -> None:
+        self.env.update(
+            ADMIN_EMAIL="operator@example.com",
+            ADMIN_PASSWORD_HASH=PasswordHasher(memory_cost=1024).hash("fixture"),
+            APP_PUBLIC_ORIGIN="https://example.com",
+            APP_INGESTION_DASHBOARD_POLL_SECONDS="7",
+            APP_OPENAI_API_KEY="",
+        )
         stack = [*self.base, "-f", "compose.test.yaml"]
         config = json.loads(self.run_docker(*stack, "config", "--format", "json"))
         for service in ("api", "worker", "postgres", "redis"):
@@ -145,3 +154,53 @@ finally:
     broker.client.close()
 """,
         )
+
+        # Pause the disposable worker so the dashboard can observe QUEUED before pickup.
+        api = [*stack, "exec", "-T", "api", "python"]
+        self.run_docker(*api, "-m", "alembic", "upgrade", "head")
+        self.run_docker(*api, "-m", "src.core.seeders.system")
+        self.run_docker(*stack, "stop", "worker")
+        self.assertEqual(self.run_docker(
+            *stack, "ps", "-a", "--format", "{{.ExitCode}}", "worker",
+        ).strip(), "0")
+
+        # Production sets Secure cookies. Forward them explicitly over container loopback.
+        login = """
+import httpx
+client = httpx.Client(base_url="http://127.0.0.1:8000")
+client.get("/login").raise_for_status()
+token = client.cookies["login_csrf"]
+response = client.post("/login", data={
+    "email": "operator@example.com", "password": "fixture", "csrf_token": token,
+}, headers={"Cookie": "login_csrf=" + token, "Origin": "https://example.com"})
+assert response.status_code == 303
+client.headers["Cookie"] = "admin_session=" + client.cookies["admin_session"]
+client.headers["X-CSRF-Token"] = client.cookies["admin_csrf"]
+jobs = "/diagnostics/ingestion/jobs"
+"""
+        # An empty local embed_only job needs neither IOQS nor an embedding request.
+        job_id = int(self.run_docker(*api, "-c", login + """
+response = client.post("/ingestion/articles", json={"mode": "embed_only"})
+assert response.status_code == 202, response.status_code
+job_id = response.json()["job_id"]
+assert "every 7s" in client.get(f"{jobs}/{job_id}/progress").raise_for_status().text
+print(job_id)
+"""))
+        self.run_docker(*stack, "start", "worker")
+        self.run_docker(*api, "-c", login + f"""
+import time
+for _ in range(80):
+    fragment = client.get(jobs + "/{job_id}/progress").raise_for_status().text
+    if "every 7s" not in fragment:
+        assert "completed" in fragment.lower()
+        break
+    time.sleep(0.25)
+else:
+    raise AssertionError("worker did not finish the queued job")
+""")
+        saved = self.run_docker(
+            *stack, "exec", "-T", "postgres", "psql", "-U", self.env["POSTGRES_USER"],
+            "-d", self.env["POSTGRES_DB"], "-Atc",
+            f"SELECT status, attempts, finished_at >= started_at FROM ingestion_jobs WHERE id={job_id}",
+        )
+        self.assertEqual(saved.strip(), "completed|1|t")

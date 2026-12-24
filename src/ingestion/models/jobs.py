@@ -1,5 +1,6 @@
 from datetime import datetime
 from enum import StrEnum
+from typing import Literal
 
 from sqlalchemy import BigInteger, CheckConstraint, DateTime, Text, text
 from sqlalchemy.dialects.postgresql import ENUM
@@ -34,6 +35,9 @@ class IngestionJobStatus(StrEnum):
     COMPLETED = "completed"
     FAILED = "failed"
     CANCELLED = "cancelled"
+
+
+RepairStatus = Literal[IngestionJobStatus.CANCELLED, IngestionJobStatus.FAILED]
 
 
 INGESTION_MODE = ENUM(

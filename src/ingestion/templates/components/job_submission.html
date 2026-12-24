@@ -1,11 +1,13 @@
-{% macro submission_script(start=false) %}
+{% macro submission_script(json_body=false) %}
   <script>
-    {% if start %}
+    {% if json_body %}
     document.addEventListener("DOMContentLoaded", () => {
       htmx.defineExtension("job-json", {
-        // Only named fields travel to the API, e.g. {"mode":"embed_only"}.
         encodeParameters(xhr, fields) {
-          return JSON.stringify(Object.fromEntries(fields.entries()));
+          // The confirmed repair form supplies "true". The API requires a JSON boolean.
+          const payload = Object.fromEntries(fields);
+          if (payload.worker_stopped === "true") payload.worker_stopped = true;
+          return JSON.stringify(payload);
         },
       });
     });
@@ -19,6 +21,7 @@
       if (xhr.status === 409) {
         const conflict = {
           start: "Another article job is already queued or running.",
+          repair: "This job is no longer eligible for repair. Refresh the jobs list.",
           recover: "This job is no longer eligible for recovery. Refresh to check its status.",
           cancel: "This job can no longer be cancelled. Refresh to check its status.",
           replace: "Replacement unavailable. Check the failed job and any active article job.",
@@ -40,6 +43,14 @@
       const saved = xhr.status === 503 ? body?.detail : body;
       const id = saved?.job_id;
       if (!Number.isSafeInteger(id) || id <= 0) return unknown;
+      if (operation === "repair") {
+        if (xhr.status !== 200 || id !== target) return unknown;
+        if (saved.status === "cancelled")
+          return { message: `Job #${id} cancelled. Restart the worker.` };
+        if (saved.status === "failed")
+          return { message: `Job #${id} marked failed. Restart the worker before requesting a replacement from job details.` };
+        return unknown;
+      }
       if (operation === "cancel") {
         if (xhr.status !== 202 || id !== target) return unknown;
         if (saved.status === "cancelled") return { message: `Job #${id} cancelled.` };

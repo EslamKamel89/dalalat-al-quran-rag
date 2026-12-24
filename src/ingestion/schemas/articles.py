@@ -1,6 +1,6 @@
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
-from src.ingestion.models.jobs import IngestionJobStatus, IngestionMode
+from src.ingestion.models.jobs import IngestionJobStatus, IngestionMode, RepairStatus
 
 
 class ArticleIngestionRequest(BaseModel):
@@ -36,3 +36,15 @@ class ArticleCancellationAccepted(BaseModel):
     status: IngestionJobStatus = Field(
         description="Committed job status after the cancellation request.",
     )
+
+
+class ArticleRepairRequest(BaseModel):
+    """The operator must confirm termination with a JSON boolean."""
+
+    model_config = ConfigDict(extra="forbid")
+    worker_stopped: StrictBool
+
+
+class ArticleRepairResult(BaseModel):
+    job_id: int = Field(gt=0)
+    status: RepairStatus

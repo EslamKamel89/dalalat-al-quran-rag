@@ -38,6 +38,9 @@
         <p class="alert alert-warning">Cancellation requested. The current operation may still be finishing.</p>
         {% endif %}
         <p id="start-reason" class="text-sm">Wait for job #{{ job.id }} to finish before starting another article job.</p>
+        {% if job.status.value == "running" %}
+        {% include "ingestion/templates/components/confirm_repair.html" %}
+        {% endif %}
         {% else %}
         <p id="start-reason" class="text-sm text-base-content/70">No article jobs are queued or running.</p>
         {% endif %}

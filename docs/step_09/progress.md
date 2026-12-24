@@ -2,7 +2,7 @@
 
 [Checkpoint plan](checkpoints.md) · [Open issues](../current_step_issues.md) · [Project progress](../progress.md)
 
-**9.9 accepted.** Step 9 remains in progress. Next is 9.12, manual repair after confirmed termination.
+**9.12 implemented and reviewed. Step 9 remains in progress.** The [9.13 verification record](#913-verification) lists remaining operator checks.
 
 **2026-12-23 · Additional verification outside the checkpoints.** The [development runs and access checks](../progress.md#development-verification-2026-12-23) exercised the dashboard with real IOQS data. The [root route](../../src/main.py) redirects to the jobs list with HTTP 303. Its existing session guard sends signed-out visitors to login. The [redirect regression](../../src/ingestion/tests/storage/test_dashboard.py) covers both paths. Dashboard and login tests passed 27 cases, and the operator confirmed the manual check. Under the [revised roadmap](../master_plan.md#active-roadmap), 9.13 includes the [full worker and dashboard checks](checkpoints.md#step-9-acceptance-checks) before Step 10 retrieval begins. Accepted checkpoint records are unchanged.
 
@@ -20,8 +20,26 @@
 | 9.4 | Coordinator execution and interrupted scan safety | Complete | 2026-12-22 | Inline and claimed execution share the coordinator. Verified cancellation, preserved milestones and default worker startup. |
 | 9.8 | Private job list and start action | Complete | 2026-12-23 | Static review, PostgreSQL pagination, manual refresh and JSON start. |
 | 9.9 | Private job detail and actions | Complete | 2026-12-23 | Main review passed. See [verification](#main-review-of-99). |
-| 9.12 | Manual repair action for Postman and the dashboard | Pending | — | Repair abandoned jobs after confirmed termination. |
-| 9.13 | Complete the entry point and hand off | Pending | — | — |
+| 9.12 | Manual repair action for Postman and the dashboard | Implemented | — | Automated checks passed. Manual client verification remains. |
+| 9.13 | Complete the entry point and hand off | In progress | — | [Verification](#913-verification) |
+
+## 9.12 manual repair
+
+2026-12-24 · The [running card](../../src/ingestion/templates/components/confirm_repair.html) on the jobs list uses one explicit confirmation button, as approved during review. The administrator first verifies termination independently. The [shared protected route](../../src/ingestion/routes/job_control.py) requires a strict true boolean. The [transaction](../../src/ingestion/services/job_control.py) locks and rechecks the named article job. Pending cancellation preserves its request time and wins over failure. No publication, resumption or automatic replacement occurs. See the [operator procedure](../../commands.md#repair-an-abandoned-job).
+
+The cancellation route and transaction moved intact. Their function syntax trees match the prior revision. Corrected the JSON encoder comment and rebuilt the assets, removing unused checkbox styles. [Permanent repair checks](../../src/ingestion/tests/storage/test_job_repair.py) cover racing confirmations, cancellation after opening, invalid requests, ownership, preserved history and dispatch isolation. Session, CSRF and outage tests cover both environments.
+
+## 9.13 verification
+
+2026-12-24 · Main review on disposable infrastructure. Full regression passed 424 tests and 19 subtests in 91.49 seconds. The focused interruption, mode, recovery and repair run passed 11 tests. The frontend build and 12 temporary JavaScript encoding and response checks passed. Verified 155 source paths, 385 top-level functions, 82 classes and 748 ingestion map links. Pyright was unavailable locally.
+
+- [Interruption tests](../../src/ingestion/tests/worker/test_interrupted_scan.py) simulate loss during page two and before the second preparation write. Verified incomplete inventory safety, ignored redelivery, fresh replacement from page one, rejection of late results and reuse of committed cleaning.
+- [Mode tests](../../src/articles/tests/ingestion/test_mode_integration.py) cover two successive syncs before full indexing, changed and unchanged sources, split chunk and local embed, failed build reuse and cancellation. [Job tests](../../src/ingestion/tests/storage/test_jobs.py) cover configured timing, repeated default 60-second boundaries with fresh pools, recovery racing a claim and duplicate delivery. The PostgreSQL fixture ran upgrade, downgrade, re-upgrade and schema drift checks.
+- [Compose regression](../../src/core/tests/runtime/test_compose.py) verified graceful idle worker exit, authenticated empty embed-only submission, Redis delivery after restart, PostgreSQL completion in one attempt and seven-second polling markup disappearing on the terminal fragment.
+- Separate disposable Compose exercise used a database lock to pause an empty embed-only job after claim. Forced worker termination and verified it was stopped. The saved job remained RUNNING. Replacement returned 409, authenticated repair returned 200 and repeat repair returned 409. Restarted the worker and separately replaced job 1. PostgreSQL showed job 1 FAILED and job 2 COMPLETED with one attempt and a finish time each. Removed only the disposable stack. No development ingestion or provider requests.
+- Active graceful stop passed in another isolated stack. With the worker blocked on a generation table lock after claim, Compose stop waited for release. PostgreSQL recorded COMPLETED, one attempt and a finish time. The worker exited with code 0.
+- Boundary coverage includes [coordinator interruption](../../src/ingestion/tests/storage/test_coordinator.py) around creation, inventory finalization, reporting and phase transition, [operator cancellation](../../src/articles/tests/ingestion/test_operator_cancellation.py) across pages, preparation, chunk writes, embedding dispatch, in-flight requests and activation, and [delivery tests](../../src/ingestion/tests/worker/test_deliveries.py) for exclusive claim, duplicate delivery and interrupted handoff.
+- **Still open.** Verify actual Postman and browser workflows on disposable jobs, including responsive navigation, confirmation and duplicate clicks, focused polling, expiry and logout. Record the remaining manual evidence against the [acceptance checks](checkpoints.md#step-9-acceptance-checks) before closure.
 
 ## Checkpoint 9.2 batches
 

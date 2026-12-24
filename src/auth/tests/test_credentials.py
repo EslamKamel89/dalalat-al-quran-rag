@@ -91,7 +91,7 @@ def test_session_bound_management():
     with (
         patch("src.main.get_settings", return_value=settings),
         TestClient(create_app()) as client,
-        patch("src.ingestion.routes.articles.request_article_cancellation") as cancel,
+        patch("src.ingestion.routes.job_control.request_article_cancellation") as cancel,
     ):
         client.app.dependency_overrides[get_login_backend] = lambda: backend
         path = "/ingestion/articles/jobs/42/cancel"

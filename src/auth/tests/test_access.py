@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 from src.auth.tests.test_login import credentials
 from src.core.config.settings import Settings
 from src.ingestion.models.jobs import IngestionMode
-from src.ingestion.routes import articles
+from src.ingestion.routes import articles, job_control
 from src.ingestion.services import publication
 from src.main import create_app
 
@@ -72,7 +72,8 @@ def test_management_access(client, method):
         patch.object(articles, "failed_article_mode", return_value=IngestionMode.FULL) as failed,
         patch.object(publication, "start_ingestion_job", side_effect=[42, 43]) as admit,
         patch.object(articles, "reserve_article_recovery", return_value=2) as recover,
-        patch.object(articles, "request_article_cancellation", return_value="cancelled") as cancel,
+        patch.object(job_control, "request_article_cancellation", return_value="cancelled") as cancel,
+        patch.object(job_control, "repair_article_job", return_value="failed") as repair,
         patch.object(publication, "dispatch_article_ingestion") as publish,
         patch.object(publication, "record_dispatch_outcome") as record,
     ):
@@ -82,28 +83,32 @@ def test_management_access(client, method):
                 client.post(root + "/jobs/42/recover", headers=auth).status_code,
                 client.post(root + "/jobs/42/cancel", headers=auth).status_code,
                 client.post(root + "/jobs/41/replace", headers=auth).status_code,
+                client.post(
+                    root + "/jobs/40/repair", json={"worker_stopped": True}, headers=auth,
+                ).status_code,
             ]
 
         if method == "header":
-            assert submit({}) == [401] * 4
+            assert submit({}) == [401] * 5
         else:
-            assert submit({"X-CSRF-Token": "wrong"}) == [403] * 4
+            assert submit({"X-CSRF-Token": "wrong"}) == [403] * 5
             lookup.return_value = False
-            assert submit(headers) == [401] * 4
+            assert submit(headers) == [401] * 5
             lookup.side_effect = OSError()
-            assert submit(headers) == [503] * 4
+            assert submit(headers) == [503] * 5
             lookup.side_effect = None
             lookup.return_value = True
 
-        for operation in (failed, admit, recover, cancel, publish, record):
+        for operation in (failed, admit, recover, cancel, repair, publish, record):
             operation.assert_not_called()
 
-        # Job 42 publishes once on admission and once on recovery. Cancel never publishes.
-        assert submit(headers) == [202] * 4
+        # Job 42 publishes once on admission and once on recovery. Cancel and repair never publish.
+        assert submit(headers) == [202] * 4 + [200]
         failed.assert_awaited_once()
         assert admit.await_count == 2
         recover.assert_awaited_once()
         cancel.assert_awaited_once()
+        repair.assert_awaited_once()
         assert publish.await_count == record.await_count == 3
         assert publish.await_args_list[-1].args == (43,)
         if method == "header":

@@ -1,4 +1,5 @@
 {% extends "dashboard/templates/layouts/layout.html" %}
+{% from "ingestion/templates/components/job_submission.html" import submission_script %}
 {% set page_title = "Ingestion jobs" %}
 {% from "ingestion/templates/components/job_fields.html" import stamp, duration, mode_label, status_badge with context %}
 
@@ -77,4 +78,5 @@
       online.
     </p>
   </div>
+  {{ submission_script(json_body=true) }}
 {% endblock %}
