@@ -12,7 +12,7 @@ from src.articles.models.storage import (
     DocumentGenerationStatus, SourceType,
 )
 from src.ingestion.models.jobs import IngestionJobItem
-from src.retrieval.models.embeddings import ChunkEmbedding
+from src.embeddings.models.embeddings import ChunkEmbedding
 
 
 @dataclass(frozen=True, slots=True)

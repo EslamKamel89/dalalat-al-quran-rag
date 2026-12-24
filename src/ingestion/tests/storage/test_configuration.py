@@ -27,8 +27,8 @@ from src.ingestion.tests.storage.database import (
     database,
     postgres_settings,
 )  # noqa: F401
-from src.retrieval.models.embeddings import EmbeddingModel
-from src.retrieval.repositories.embeddings import resolve_embedding_configuration
+from src.embeddings.models.embeddings import EmbeddingModel
+from src.embeddings.repositories.embeddings import resolve_embedding_configuration
 
 
 def test_registry_validation(database):

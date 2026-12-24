@@ -16,8 +16,8 @@ from src.ingestion.models.jobs import (
 from src.ingestion.services import embedding_configuration, ingestion
 from src.ingestion.services.job_control import request_article_cancellation
 from src.ingestion.tests.storage.database import database, postgres_settings  # noqa: F401
-from src.retrieval.clients.embeddings import EmbeddingResult
-from src.retrieval.models.embeddings import ChunkEmbedding
+from src.embeddings.clients.embeddings import EmbeddingResult
+from src.embeddings.models.embeddings import ChunkEmbedding
 
 
 async def cancel_running(sessions):

@@ -26,7 +26,7 @@ from src.ingestion.models.jobs import (
     IngestionJob, IngestionJobItem, IngestionJobStatus, IngestionMode, IngestionPhase,
 )
 from src.ingestion.repositories.jobs import require_idle_inventory
-from src.retrieval.repositories.embeddings import (
+from src.embeddings.repositories.embeddings import (
     EmbeddingConfiguration, add_chunk_embedding, resolve_embedding_configuration,
 )
 

@@ -8,7 +8,7 @@ from src.ingestion.models.jobs import IngestionJobItem, IngestionJobStatus as St
 from src.ingestion.repositories.dashboard_detail import read_job_detail
 from src.ingestion.tests.storage.dashboard_examples import JOBS, STAMP, Dashboard, article_job, element, read_page
 from src.ingestion.tests.storage.database import database, postgres_settings  # noqa: F401
-from src.retrieval.models.embeddings import ChunkEmbedding
+from src.embeddings.models.embeddings import ChunkEmbedding
 
 
 def test_model_scope_and_article_identity(indexed: Dashboard) -> None:

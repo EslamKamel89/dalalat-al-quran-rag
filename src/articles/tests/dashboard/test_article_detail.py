@@ -17,8 +17,8 @@ from src.articles.services.lifecycle import MirrorAction
 from src.articles.tests.dashboard.examples import URL, seed_articles
 from src.ingestion.models.jobs import IngestionJob, IngestionJobItem, IngestionJobStatus, IngestionPhase
 from src.ingestion.services import publication
-from src.retrieval.clients.embeddings import EmbeddingAdapter
-from src.retrieval.models.embeddings import ChunkEmbedding, EmbeddingModel
+from src.embeddings.clients.embeddings import EmbeddingAdapter
+from src.embeddings.models.embeddings import ChunkEmbedding, EmbeddingModel
 
 DETAIL = URL + "/1"
 HX = {"HX-Request": "true"}
@@ -33,7 +33,7 @@ def test_detail_header_and_tabs(dashboard):
         assert response.status_code == 200 and response.headers["cache-control"] == "no-store"
         assert "PRIVATE_HTML" not in response.text and "CLEANED_HTML" not in response.text
         page = BeautifulSoup(response.text, "html.parser")
-        assert page.select_one('html[lang="en"][dir="ltr"][data-theme="emerald"]')
+        assert page.select_one('html[lang="en"][dir="ltr"][data-theme="dalalat"]')
         assert page.select_one('#sidebar a[aria-current="page"]')["href"] == URL
         article = page.select_one("#article-detail")
         assert article.header.h2["id"] == article["aria-labelledby"]

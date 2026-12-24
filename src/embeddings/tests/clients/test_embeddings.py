@@ -8,9 +8,9 @@ from openai import AsyncOpenAI
 from pydantic import SecretStr
 
 from src.core.config.settings import Settings
-from src.retrieval.clients import embeddings
-from src.retrieval.clients.embeddings import EmbeddingResponseError, embedding_phase
-from src.retrieval.repositories.embeddings import EmbeddingConfiguration
+from src.embeddings.clients import embeddings
+from src.embeddings.clients.embeddings import EmbeddingResponseError, embedding_phase
+from src.embeddings.repositories.embeddings import EmbeddingConfiguration
 
 
 @pytest.fixture

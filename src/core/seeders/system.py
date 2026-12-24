@@ -9,7 +9,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from src.core.config.settings import get_settings
 from src.core.diagnostics.debug import pr
 from src.core.persistence.database import create_database_engine, create_session_factory
-from src.retrieval.models.embeddings import EmbeddingModel
+from src.embeddings.models.embeddings import EmbeddingModel
 
 
 async def seed_system() -> None:

@@ -11,7 +11,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from src.articles.schemas.dashboard import ChunkPage, GenerationPage, InputSource
 from src.articles.models.storage import Article, DocumentChunk, DocumentGeneration, SourceType
 from src.articles.repositories.dashboard import PAGE_SIZE, Projection, read_mappings
-from src.retrieval.models.embeddings import ChunkEmbedding, EmbeddingModel
+from src.embeddings.models.embeddings import ChunkEmbedding, EmbeddingModel
 
 
 def article_build(article_id: int) -> tuple[ColumnElement[bool], ...]:

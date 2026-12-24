@@ -5,12 +5,11 @@
 {% macro navigation(mobile=false) %}
 <div class="relative isolate flex min-h-full flex-col overflow-hidden bg-base-content text-base-100">
     <div class="flex h-20 items-center gap-3 border-b border-base-100/10 px-5">
-        <svg class="size-11 shrink-0 rounded-2xl bg-primary p-2 text-primary-content" viewBox="0 0 24 24"
-             fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true">
-            <path d="M12 7Q8 4 2 6v14q6-2 10 1 4-3 10-1V6q-6-2-10 1v14"/>
-            <path d="M5 10q2-.4 4 .5M5 14q2-.4 4 .5M19 10q-2-.4-4 .5M19 14q-2-.4-4 .5"/>
-        </svg>
-        <strong class="whitespace-nowrap text-xl" {% if not mobile %}x-show="!compact"{% endif %}>Dalalat al-Quran</strong>
+        <a href="{{ url_for('landing').path }}" aria-label="Dalalat al-Quran home"
+           class="flex shrink-0 items-center gap-3 rounded-lg focus-visible:outline-2">
+            <img src="{{ url_for('static', path='images/logo.png') }}" alt="" class="size-11 object-contain">
+            <strong class="whitespace-nowrap text-xl" {% if not mobile %}x-show="!compact"{% endif %}>Dalalat al-Quran</strong>
+        </a>
         {% if mobile %}
         <button type="button" class="btn btn-square ms-auto border-0 bg-base-100/10 text-base-100 shadow-none hover:bg-base-100/20" aria-label="Close menu"
                 @click="$refs.drawer.close()" autofocus>
@@ -20,7 +19,7 @@
     </div>
     <nav aria-label="Main navigation" class="p-4 pt-8">
         <p class="mb-3 px-3 text-sm text-base-100/70" {% if not mobile %}x-show="!compact"{% endif %}>Main navigation</p>
-        {% for route, label in [("jobs_page", "Ingestion jobs"), ("articles_page", "Articles")] %}
+        {% for route, label in [("jobs_page", "Ingestion jobs"), ("articles_page", "Articles"), ("retrieval_history", "Retrieval history")] %}
         {% set path = url_for(route).path %}
         {% set current = request.url.path == path or request.url.path.startswith(path ~ "/") %}
         <a href="{{ path }}" {% if current %}aria-current="page"{% endif %} aria-label="{{ label }}" title="{{ label }}"
@@ -29,6 +28,8 @@
                 {% if route == "jobs_page" %}
                 <rect x="3" y="4" width="18" height="16" rx="3"/>
                 <path d="M7 9h.1M11 9h6M7 15h.1M11 15h6"/>
+                {% elif route == "retrieval_history" %}
+                <circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/>
                 {% else %}
                 <path d="M5 3h10l4 4v14H5z M14 3v5h5 M9 12h6 M9 16h6"/>
                 {% endif %}

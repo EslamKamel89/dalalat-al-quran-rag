@@ -6,7 +6,7 @@ from langchain_core.documents import Document
 
 from src.articles.services.passages import get_metadata
 from src.articles.services.tokenization import build_embedding_input, count_tokens
-from src.retrieval.repositories.embeddings import EmbeddingConfiguration
+from src.embeddings.repositories.embeddings import EmbeddingConfiguration
 
 
 @dataclass(frozen=True, slots=True)

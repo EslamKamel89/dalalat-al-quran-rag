@@ -32,7 +32,7 @@ from src.core.diagnostics.debug import pr
 from src.core.persistence.dependencies import SessionFactory
 from src.ingestion.models.jobs import IngestionJobItem, IngestionPhase
 from src.ingestion.repositories.job_items import set_processing_item_failure
-from src.retrieval.repositories.embeddings import EmbeddingConfiguration
+from src.embeddings.repositories.embeddings import EmbeddingConfiguration
 
 
 async def activate_generation(

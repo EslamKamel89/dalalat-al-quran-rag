@@ -5,7 +5,6 @@ from pathlib import Path
 from typing import TypedDict
 
 from fastapi import Depends, FastAPI
-from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy.ext.asyncio import async_sessionmaker
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -19,6 +18,8 @@ from src.core.diagnostics.debug import pr
 from src.core.persistence.database import create_database_engine, create_session_factory
 from src.ingestion.routes.articles import router as article_ingestion_router
 from src.ingestion.routes.dashboard import router as dashboard_router
+from src.public.routes.pages import router as public_router
+from src.retrieval.routes.history import router as history_router
 
 
 class AppState(TypedDict):
@@ -100,10 +101,8 @@ def create_app() -> FastAPI:
             dependencies=[Depends(require_management_access)],
         )
 
-        @app.get("/", include_in_schema=False)
-        async def root() -> RedirectResponse:
-            # GET / → /diagnostics/ingestion/jobs. Without admin_session, the dashboard redirects to /login.
-            return RedirectResponse(app.url_path_for("jobs_page"), status_code=303)
+        app.include_router(history_router, dependencies=[Depends(require_dashboard_access)])
+        app.include_router(public_router)
 
         @app.get("/health", response_model=None)
         def health() -> dict[str, str]:

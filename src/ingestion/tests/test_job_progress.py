@@ -13,7 +13,7 @@ from src.ingestion.services.ingestion import resolve_phases
 from src.ingestion.services.job_actions import job_actions, recovery_eligibility
 from src.ingestion.services.job_progress import job_progress
 from src.ingestion.tests.storage.dashboard_examples import STAMP, article_job
-from src.retrieval.models.embeddings import EmbeddingModel
+from src.embeddings.models.embeddings import EmbeddingModel
 
 
 def test_dashboard_ids_fit_postgresql_bigint() -> None:

@@ -168,6 +168,12 @@ finally:
         login = """
 import httpx
 client = httpx.Client(base_url="http://127.0.0.1:8000")
+# The release image serves the public previews and their local assets before sign-in.
+for path in ("/", "/search", "/preview/article", "/static/css/app.css", "/static/js/public.js",
+             "/static/images/valley.png", "/static/images/logo.png", "/static/images/lattice.svg",
+             "/static/fonts/amiri-arabic-700-normal.woff2"):
+    assert client.get(path).raise_for_status().content
+assert client.get("/diagnostics/retrieval/history").status_code == 303
 client.get("/login").raise_for_status()
 token = client.cookies["login_csrf"]
 response = client.post("/login", data={
@@ -176,6 +182,7 @@ response = client.post("/login", data={
 assert response.status_code == 303
 client.headers["Cookie"] = "admin_session=" + client.cookies["admin_session"]
 client.headers["X-CSRF-Token"] = client.cookies["admin_csrf"]
+assert "No saved requests" in client.get("/diagnostics/retrieval/history").raise_for_status().text
 jobs = "/diagnostics/ingestion/jobs"
 """
         # An empty local embed_only job needs neither IOQS nor an embedding request.

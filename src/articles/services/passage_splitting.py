@@ -4,7 +4,7 @@ from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 from src.articles.services.passages import HEADING_TAGS, get_metadata
 from src.articles.services.tokenization import build_embedding_input, count_tokens
-from src.retrieval.repositories.embeddings import EmbeddingConfiguration
+from src.embeddings.repositories.embeddings import EmbeddingConfiguration
 
 
 def prepare_passage_groups(

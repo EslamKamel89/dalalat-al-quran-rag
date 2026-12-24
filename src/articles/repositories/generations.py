@@ -10,7 +10,7 @@ from src.articles.models.storage import (
     DocumentGenerationStatus,
     SourceType,
 )
-from src.retrieval.models.embeddings import ChunkEmbedding
+from src.embeddings.models.embeddings import ChunkEmbedding
 
 
 async def get_generation_chunks(

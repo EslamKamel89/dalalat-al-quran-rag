@@ -5,7 +5,7 @@
 | Step | Deliverable | Completion evidence |
 |---|---|---|
 | 9 | Manual repair and ingestion closeout | Safe repair and all worker and dashboard checks pass. |
-| 10 | Question API and dashboard | The same question returns the same ranked, traceable chunks through both interfaces. |
+| 10 | Public search, question API and private history | Search and API agree on ranked passages. Only operators can inspect history. |
 | 11 | Stateless MCP server | A real MCP client receives the same evidence as FastAPI. |
 | 12 | ChatGPT on [diagnostics.rag-ai.org](https://diagnostics.rag-ai.org/) | ChatGPT invokes the tool and opens correct citations. Private routes remain protected. |
 | 13 | AI-assisted HTML cleaning | Source fidelity, fallback and retrieval comparisons are verified. |
@@ -19,23 +19,24 @@ Keep the accepted admission, dispatch, worker, coordinator and dashboard work. C
 
 **Before advancing.** Verify repair from Postman and the dashboard, including unauthorized, stale and repeated requests. Complete the [worker and dashboard checks](step_09/checkpoints.md#step-9-acceptance-checks), run the full regression and finish the operating instructions. Reuse the [real ingestion evidence](progress.md#development-verification-2026-12-23) and test destructive scenarios on disposable data.
 
-### 10. Question API and retrieval dashboard
+### 10. Public search, question API and private history
 
-1. Accept a question through FastAPI. Use a shared stateless service to embed the query, search compatible vectors by exact model ID, filter to active complete generations of live articles, rank deterministically, deduplicate and bound results. Return evidence for ChatGPT to use.
-2. Add a session-protected dashboard page. Review a styled static example first. Provide a question field, submit action, loading, validation, empty and failure states. Display all returned chunks in rank order with full RTL Arabic text and expandable details. Use the same retrieval contract as the API.
-3. Include rank, score and metric, article title, local and upstream IDs, chunk ID and index, generation, section, offsets, token count, embedding model and retrieval configuration version. Show available metadata and identify unknown fields. Provide absolute article and exact-chunk links with readable Arabic citation pages and explicit removed or superseded states.
+Follow the [approved Step 10 specification](step_10/step_10_spec.md) and [checkpoints](step_10/checkpoints.md). Shared embeddings preparation is recorded in [progress](progress.md).
 
-**Before advancing.** Compare API and rendered results for the same Arabic questions, including repeated queries, ties, duplicates, no matches and invalid input. Test bounds, provider failures, incompatible models, inactive or deleted sources, metadata and links. Verify private dashboard access and safe rendering. Inspect representative results against the [indexed corpus](chunking_quality.md).
+1. **Autonomous Part A.** Build the shared purple theme, public landing page, static Arabic search and reader screens, history migration and working private diagnostic screens with disposable records.
+2. **Reviewed Part B.** Connect citations, stateless ranked retrieval, question API, minimal diagnostic recording and public search in approved batches.
+
+**Before advancing.** Verify API and public result parity, exact passage links, deterministic bounds and failure handling. Confirm private history access, best-effort recording and manual cleanup. Evaluate limits on the indexed corpus and record full regression results.
 
 ### 11. Stateless MCP server
 
 Mount one article context tool in FastAPI. Adapt the Step 10 service to MCP, preserving rank, metadata and citation URLs. ChatGPT owns conversation and answering. Exclude management operations and conversation storage.
 
-**Before advancing.** Test discovery and invocation with a real MCP client, input validation, independent requests, empty results, errors and response parity with FastAPI. Verify the tool exposes no administrative actions.
+**Before advancing.** Test discovery and invocation with a real MCP client, input validation, independent requests, empty results, errors and response parity with FastAPI. Verify the tool exposes no administrative actions. Check that each tool invocation records the submitted question and ordered IDs and scores once under the MCP channel.
 
 ### 12. Connect ChatGPT through the existing hostname
 
-Use the existing named Cloudflare Tunnel and `https://diagnostics.rag-ai.org/`. Use `/mcp` for the connector, keeping `/` as the operator dashboard redirect. Configure path-specific access so ChatGPT can reach MCP and citation reads without an administrator session. Keep dashboard sessions, management authorization and CSRF checks intact. Verify the tunnel and application policies together before connecting.
+Use the existing named Cloudflare Tunnel and `https://diagnostics.rag-ai.org/`. Use `/mcp` for the connector, keeping `/` as the public landing page. Configure path-specific access so ChatGPT can reach MCP and citation reads without an administrator session. Keep dashboard sessions, management authorization and CSRF checks intact. Verify the tunnel and application policies together before connecting.
 
 **Before advancing.** From ChatGPT, verify discovery, Arabic retrieval, multiple articles, multiple chunks per article and empty results. Follow each source link to its exact article or passage. Verify anonymous denial of private pages and unauthorized mutations. Record representative questions, expected evidence, misses and citation accuracy for Step 13. A local client alone cannot complete this step.
 
@@ -83,7 +84,7 @@ Separate editorial validation and draft-preview tools, a standalone nine-section
 - Use Python's built-in `venv` for local Python tools and tests and Docker Compose for integration checks against real services. Use deterministic substitutes for IOQS and OpenAI embeddings in repeatable tests. Run external smoke checks separately when the required credentials or access are available.
 - Reuse existing modules where appropriate and keep feature-specific code together under `src/`. Steps 1–8 retain their original handoff order for historical reference.
 - From Step 7 onward, apply the [resource reuse guidelines](spec.md#preparing-for-reuse-across-content-resources) in each implementation batch and review. Identify which operations can work unchanged for tags and verse explanations. Keep article assumptions in the caller or a small resource-specific helper. Check that shared logic can be exercised independently of the article database and API.
-- For every HTML page, follow the [static UI checkpoint and review](spec.md#html-pages-and-feature-ownership) first. Write the styled template directly and wait for review before integrating it from the entry point within the same checkpoint.
+- Except for the approved autonomous Step 10 Part A review sequence, follow the [static UI checkpoint and review](spec.md#html-pages-and-feature-ownership) first. Write the styled template directly and wait for review before integrating it from the entry point within the same checkpoint.
 - Include explanatory comments directly in the code at each checkpoint. Use realistic fictional values to follow data through a loop, branch or function call. Explain why the decision matters and show what changes. Label assumed measurements and check arithmetic, units and boundaries. Keep useful examples when resolving temporary TODOs.
 
   Example comment above the passage assembly loop in `_group_ranges()`:

@@ -17,8 +17,8 @@ from src.articles.repositories.dashboard_indexing import read_input_source
 from src.articles.schemas.dashboard import ArticleDetail, ArticleRow, ArticleTotals, InputSource
 from src.articles.services.tokenization import build_embedding_input, count_tokens
 from src.articles.tests.dashboard.examples import URL, seed_articles
-from src.retrieval.clients.embeddings import EmbeddingAdapter
-from src.retrieval.models.embeddings import ChunkEmbedding, EmbeddingModel
+from src.embeddings.clients.embeddings import EmbeddingAdapter
+from src.embeddings.models.embeddings import ChunkEmbedding, EmbeddingModel
 
 DETAIL = URL + "/1"
 HX = {"HX-Request": "true"}

@@ -675,7 +675,7 @@ def test_systemic_failure(database, mode):
 
 
 def test_ingestion_fixture_preserves_registry(database):
-    from src.retrieval.models.embeddings import EmbeddingModel
+    from src.embeddings.models.embeddings import EmbeddingModel
 
     run, sessions = database
 

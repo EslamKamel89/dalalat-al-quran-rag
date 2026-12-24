@@ -17,7 +17,7 @@ def database(postgres_settings):
         async with engine.begin() as connection:
             await connection.execute(
                 text(
-                    "TRUNCATE ingestion_jobs, ingestion_job_items, articles, "
+                    "TRUNCATE retrieval_history, ingestion_jobs, ingestion_job_items, articles, "
                     "document_generations, document_chunks, chunk_embeddings"
                 )
             )

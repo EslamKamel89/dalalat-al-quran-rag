@@ -14,12 +14,12 @@ from src.core.diagnostics.debug import pr
 from src.core.persistence.dependencies import SessionFactory
 from src.ingestion.models.jobs import IngestionPhase
 from src.ingestion.services.job_lifecycle import check_phase_entry
-from src.retrieval.clients.embeddings import (
+from src.embeddings.clients.embeddings import (
     EmbedBatch,
     EmbeddingResponseError,
     EmbeddingResult,
 )
-from src.retrieval.repositories.embeddings import (
+from src.embeddings.repositories.embeddings import (
     EmbeddingConfiguration,
     validate_vector,
 )

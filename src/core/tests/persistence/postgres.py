@@ -55,7 +55,7 @@ def postgres_template(tmp_path_factory):
         run(*migration, "upgrade", "head")
         assert scalar("SELECT to_regclass('ingestion_job_items')") == "ingestion_job_items"
         run(*migration, "downgrade", "eea54a68db7d")
-        for table in ("ingestion_jobs", "ingestion_job_items"):
+        for table in ("ingestion_jobs", "ingestion_job_items", "retrieval_history"):
             assert scalar(f"SELECT to_regclass('{table}') IS NULL") == "t"
         for enum in ("mirror_action", "ingestion_job_status"):
             assert scalar(f"SELECT to_regtype('{enum}') IS NULL") == "t"

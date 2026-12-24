@@ -35,18 +35,21 @@ async def page(client, number=1):
     return html
 
 
-def test_root_redirect(dashboard):
+def test_public_landing(dashboard):
     run, _, client, _ = dashboard
 
     async def verify():
-        signed_in = await client.get("/", follow_redirects=True)
-        assert signed_in.status_code == 200 and signed_in.url.path == URL
-        assert [step.status_code for step in signed_in.history] == [303]
-
+        signed_in = await client.get("/")
+        assert signed_in.status_code == 200
+        assert (await client.get(URL)).status_code == 200
         client.cookies.clear()
         root = await client.get("/")
-        assert root.status_code == 303 and root.headers["location"] == URL
-        denied = await client.get(root.headers["location"])
+        assert root.status_code == 200 and root.text == signed_in.text
+        page = BeautifulSoup(root.text, "html.parser")
+        assert page.select_one('html[lang="ar"][dir="rtl"][data-theme="dalalat"]')
+        assert page.select_one('form[action="/search"] input[required]:not([name])')
+        assert page.select_one(f'a[href="{URL}"]')
+        denied = await client.get(URL)
         assert denied.status_code == 303 and denied.headers["location"] == "/login"
 
     run(verify())

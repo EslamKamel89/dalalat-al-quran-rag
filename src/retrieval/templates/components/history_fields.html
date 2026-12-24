@@ -1,0 +1,8 @@
+{% macro channel(record) -%}
+  {{ {"public": "Public search", "api": "API", "mcp": "MCP"}[record.channel] }}
+{%- endmacro %}
+{% macro outcome(record) %}
+  <span class="badge badge-soft {{ {'success':'badge-success', 'empty':'badge-neutral', 'failed':'badge-error'}[record.outcome] }}">
+    {{ record.outcome | capitalize }}
+  </span>
+{% endmacro %}

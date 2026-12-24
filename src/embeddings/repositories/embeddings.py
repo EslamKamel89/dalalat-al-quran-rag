@@ -6,7 +6,7 @@ from math import isfinite
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from src.retrieval.models.embeddings import ChunkEmbedding, EmbeddingModel
+from src.embeddings.models.embeddings import ChunkEmbedding, EmbeddingModel
 
 
 @dataclass(frozen=True, slots=True)

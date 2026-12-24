@@ -13,8 +13,8 @@ from src.articles.models.storage import (
 )
 from src.core.persistence.database import create_database_engine, create_session_factory
 from src.core.tests.persistence.postgres import postgres_settings  # noqa: F401
-from src.retrieval.models.embeddings import ChunkEmbedding, EmbeddingModel
-from src.retrieval.repositories.embeddings import add_chunk_embedding, find_nearest_embeddings
+from src.embeddings.models.embeddings import ChunkEmbedding, EmbeddingModel
+from src.embeddings.repositories.embeddings import add_chunk_embedding, find_nearest_embeddings
 
 
 def test_registry_uniqueness_and_mixed_dimension_search(postgres_settings) -> None:

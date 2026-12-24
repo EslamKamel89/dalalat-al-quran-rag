@@ -8,7 +8,7 @@ from src.core.persistence.dependencies import SessionFactory
 from src.ingestion.models.jobs import IngestionJobItem, IngestionMode, IngestionPhase
 from src.ingestion.repositories.jobs import get_article_job
 from src.ingestion.services.job_lifecycle import check_cancellation, is_phase_active
-from src.retrieval.repositories.embeddings import (
+from src.embeddings.repositories.embeddings import (
     EmbeddingConfiguration,
     resolve_embedding_configuration,
 )

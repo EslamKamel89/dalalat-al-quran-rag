@@ -22,7 +22,7 @@ from src.ingestion.tests.storage.database import (
     database,
     postgres_settings,
 )  # noqa: F401
-from src.retrieval.repositories.embeddings import (
+from src.embeddings.repositories.embeddings import (
     EmbeddingConfiguration,
     resolve_embedding_configuration,
 )

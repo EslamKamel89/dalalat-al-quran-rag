@@ -123,7 +123,7 @@ Use the [operating procedure](../../commands.md#repair-an-abandoned-job). The ac
 
 - Revisit the route and worker from request through terminal state. Resolve outstanding TODOs and document prerequisites, Compose startup, all five mode examples, status checks and recovery in [commands.md](../../commands.md).
 - Review the final staged implementation, maps and [open issues](../current_step_issues.md). Record completion in [project progress](../progress.md) only after all blockers are resolved.
-- Verify every Step 9 feature against the checks below. Record the full regression and integration results before marking Step 9 complete. Hand off to [Step 10 retrieval](../master_plan.md#10-question-api-and-retrieval-dashboard) only after all required checks pass.
+- Verify every Step 9 feature against the checks below. Record the full regression and integration results before marking Step 9 complete. Hand off to [Step 10 retrieval](../master_plan.md#10-public-search-question-api-and-private-history) only after all required checks pass.
 
 ### Step 9 acceptance checks
 

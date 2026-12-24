@@ -8,7 +8,7 @@ from src.articles.services.passages import PASSAGE_SEPARATOR, get_metadata
 from src.articles.services.tokenization import build_embedding_input, count_tokens
 from src.core.config.settings import Settings
 from src.core.diagnostics.debug import pr
-from src.retrieval.repositories.embeddings import EmbeddingConfiguration
+from src.embeddings.repositories.embeddings import EmbeddingConfiguration
 
 
 @dataclass(frozen=True, slots=True)

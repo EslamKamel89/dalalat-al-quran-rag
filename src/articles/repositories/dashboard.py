@@ -15,7 +15,7 @@ from src.articles.models.storage import (
     Article, ArticleIndexingStatus, DocumentChunk, DocumentGeneration, SourceType,
 )
 from src.ingestion.models.jobs import IngestionJob, IngestionJobItem
-from src.retrieval.models.embeddings import ChunkEmbedding
+from src.embeddings.models.embeddings import ChunkEmbedding
 
 PAGE_SIZE = 20
 Projection = Select[*tuple[object, ...]]

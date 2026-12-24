@@ -17,8 +17,8 @@ from src.ingestion.models.jobs import IngestionJobItem, IngestionMode, Ingestion
 from src.ingestion.repositories.job_items import set_processing_item_failure
 from src.ingestion.repositories.jobs import get_article_job
 from src.ingestion.services.job_lifecycle import check_cancellation, is_phase_active
-from src.retrieval.models.embeddings import ChunkEmbedding
-from src.retrieval.repositories.embeddings import (
+from src.embeddings.models.embeddings import ChunkEmbedding
+from src.embeddings.repositories.embeddings import (
     EmbeddingConfiguration,
     add_chunk_embedding,
     resolve_embedding_configuration,

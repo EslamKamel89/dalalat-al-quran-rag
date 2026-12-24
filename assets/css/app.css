@@ -1,7 +1,40 @@
 @import "tailwindcss" source(none);
 @source "../../src/**/*.html";
 @plugin "daisyui" {
-  themes: emerald --default;
+  themes: false;
+}
+@plugin "daisyui/theme" {
+  name: "dalalat";
+  default: true;
+  color-scheme: light;
+  --color-primary: #47005E;
+  --color-primary-content: #fff;
+  --color-secondary: #350046;
+  --color-secondary-content: #fff;
+  --color-accent: #7a398e;
+  --color-accent-content: #fff;
+  --color-base-100: #fff;
+  --color-base-200: #F3F3F6;
+  --color-base-300: #C2BEBE;
+  --color-base-content: #251d29;
+  --color-neutral: #302438;
+  --color-neutral-content: #F2F3F6;
+  --color-info: #99d9ff;
+  --color-info-content: #102d40;
+  --color-success: #85ddb7;
+  --color-success-content: #103d2f;
+  --color-warning: #ffd47a;
+  --color-warning-content: #482f09;
+  --color-error: #ff9b9b;
+  --color-error-content: #4c1212;
+  --radius-selector: 1rem;
+  --radius-field: 0.5rem;
+  --radius-box: 1rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 1;
+  --noise: 0;
 }
 
 @font-face {
@@ -65,4 +98,93 @@
   .article-source .syntax-attribute { @apply font-bold text-secondary; }
   .article-source .syntax-value { @apply text-base-content underline decoration-primary; }
   .article-source .syntax-comment { @apply italic text-base-content/70; }
+}
+
+@font-face {
+  font-family: Amiri;
+  font-weight: 700;
+  font-display: swap;
+  src: url("../fonts/amiri-arabic-700-normal.woff2") format("woff2");
+}
+
+@layer components {
+  html[lang="ar"] body { @apply flex min-h-svh flex-col font-dashboard; }
+  html[lang="ar"] main { @apply grow; }
+  html[lang="ar"] [x-cloak] { display: none !important; }
+  .public-header, .public-footer { @apply bg-secondary text-secondary-content; }
+  .public-header {
+    background-image: linear-gradient(to left, var(--color-primary) 5%, transparent 175%), url("../images/lattice.svg");
+  }
+  .public-footer { border-top: 1px solid #edc988; }
+  .hero-header { @apply absolute inset-x-0 top-0 z-10 bg-transparent bg-none; }
+  .public-hero {
+    @apply relative isolate grid place-items-center overflow-hidden bg-secondary text-center text-secondary-content;
+    min-height: calc(100svh - 5rem);
+    padding: 7rem 1rem max(10rem, 24svh);
+    background-image: linear-gradient(var(--color-secondary) 0%, transparent 40%), url("../images/valley.png");
+    background-position: bottom left;
+    background-size: 100% 100%, auto 72%;
+    background-repeat: no-repeat;
+  }
+  .public-hero::before {
+    content: "";
+    @apply absolute inset-0 -z-10;
+    background: url("../images/lattice.svg");
+    mask-image: linear-gradient(black, transparent 22%);
+  }
+  .hero-copy { width: min(100%, 50rem); min-width: 0; }
+  .hero-copy h1, .page-heading {
+    font-family: Amiri, serif;
+    font-weight: 700;
+    line-height: 1.45;
+    text-align: center;
+  }
+  .hero-copy h1 { font-size: clamp(3rem, 6.4vw, 6rem); }
+  .ornament {
+    @apply mx-auto flex items-center justify-center gap-3 text-3xl;
+    width: min(45%, 17rem);
+    color: #edc988;
+    font-family: serif;
+  }
+  .ornament::before, .ornament::after { content: ""; flex: 1; height: 1px; background: currentColor; }
+  .hero-query {
+    @apply mx-auto mt-8 flex w-full rounded-full bg-base-100 p-2 text-base-content shadow-xl focus-within:ring-4 focus-within:ring-base-100/40;
+  }
+  .hero-query .btn { @apply rounded-full max-sm:size-12 max-sm:p-0 sm:min-h-14; }
+  .public-sheet { @apply mx-auto w-full max-w-4xl px-4 py-7 sm:px-7 sm:py-10; }
+  .page-heading { @apply text-3xl text-primary sm:text-5xl; }
+  .reading-card { @apply mt-5 rounded-2xl border border-base-300/50 bg-base-100 p-5 shadow-sm sm:p-8; }
+  .public-article { line-height: 2; }
+  .public-article :is(h2,li::marker) { @apply text-primary; }
+  .reader-small { font-size: 1rem; }
+  .reader-normal { font-size: 1.2rem; }
+  .reader-large { font-size: 1.45rem; }
+  .public-article.highlighted :target { @apply rounded-lg bg-primary/10 ring-6 ring-primary/10; }
+  @media (min-width: 40rem) {
+    .public-hero { padding-inline: 8%; background-size: 100% 100%, 100% 90%; }
+    .public-hero::before { mask-image: none; }
+    .public-hero::after {
+      content: "";
+      @apply absolute -z-10 bg-secondary;
+      inset: 1% -14% -12%;
+      border-radius: 50% 50% 0 0;
+      border: 2px solid #edc988;
+      background: url("../images/valley.png") center bottom / 100% 100% no-repeat var(--color-secondary);
+    }
+  }
+  @media (min-width: 64rem) {
+    .public-hero { padding-inline: 14%; background-image: none; }
+    .public-hero::after {
+      inset: -4% 2% -1%;
+      border-radius: 50% 50% 0 0 / 54% 54% 0 0;
+      box-shadow: 0 0 0 6px var(--color-primary), 0 0 0 7px #edc98866;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .hero-copy { animation: appear 550ms ease-out; }
+    @keyframes appear { from { opacity: 0; transform: translateY(10px); } }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html[lang="ar"] .skeleton { animation: none; }
+  }
 }

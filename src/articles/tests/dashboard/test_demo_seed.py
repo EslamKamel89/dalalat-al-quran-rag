@@ -14,7 +14,7 @@ from src.articles.tests.ingestion.ioqs import pages, record
 from src.core.config.settings import Settings
 from src.ingestion.models.jobs import IngestionJob, IngestionJobItem, IngestionJobStatus, IngestionPhase
 from src.ingestion.tests.storage.database import database, postgres_settings  # noqa: F401
-from src.retrieval.models.embeddings import ChunkEmbedding, EmbeddingModel
+from src.embeddings.models.embeddings import ChunkEmbedding, EmbeddingModel
 
 
 def test_production_refused(monkeypatch):
@@ -26,7 +26,7 @@ def test_production_refused(monkeypatch):
 @pytest.fixture
 def demo_settings(postgres_settings, monkeypatch):
     from src.ingestion.services import publication
-    from src.retrieval.clients import embeddings
+    from src.embeddings.clients import embeddings
 
     publish = AsyncMock()
     embed = AsyncMock()

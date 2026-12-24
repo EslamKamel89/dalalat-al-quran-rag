@@ -992,7 +992,7 @@
     "summary": "Full protected job detail screen. Keeps confirmation and submission state outside refresh and filter swaps."
   },
   "src/dashboard/templates/layouts/layout.html": {
-    "summary": "Shared English LTR dashboard with active Jobs and Articles navigation, Command+B sidebar toggle, browser-local compact preference, mobile drawer, HTMX logout and footer."
+    "summary": "Shared English LTR dashboard with active Jobs, Articles and Retrieval history navigation, Command+B sidebar toggle, browser-local compact preference, mobile drawer, HTMX logout and footer."
   },
   "src/core/templates/layouts/base.html": {
     "summary": "Shared document shell with English LTR defaults, accessibility landmarks and frontend assets."
@@ -1083,9 +1083,9 @@
       }
     ]
   },
-  "src/retrieval/models/embeddings.py": {
+  "src/embeddings/models/embeddings.py": {
     "summary": "Defines the embedding registry, nullable unique configuration selector and variable-length chunk vectors.",
-    "namespace": "src.retrieval.models.embeddings",
+    "namespace": "src.embeddings.models.embeddings",
     "classes": [
       {
         "name": "EmbeddingModel",
@@ -1102,7 +1102,7 @@
     ]
   },
   "src/main.py": {
-    "summary": "Builds the FastAPI app, manages settings, PostgreSQL and the Redis login backend during its lifespan, serves src/static/ at /static and registers the root redirect to the jobs dashboard, public login, the cookie-only jobs and article dashboards, protected ingestion routes and the health endpoint.",
+    "summary": "Builds the FastAPI app, manages settings, PostgreSQL and the Redis login backend during its lifespan, serves src/static/ at /static and registers the public landing, search and article previews, public login, the cookie-only jobs, article and retrieval history dashboards, protected ingestion routes and the health endpoint.",
     "namespace": "src.main",
     "classes": [
       {
@@ -1172,7 +1172,7 @@
     ]
   },
   "src/core/tests/runtime/test_compose.py": {
-    "summary": "Checks Compose configuration, graceful worker stop, API health, Redis delivery, PostgreSQL completion and authenticated polling across worker restart.",
+    "summary": "Checks Compose configuration, packaged previews and assets, private history access, graceful worker stop, Redis delivery and authenticated polling.",
     "namespace": "src.core.tests.runtime.test_compose",
     "classes": [
       {
@@ -1449,9 +1449,9 @@
       }
     ]
   },
-  "src/retrieval/clients/embeddings.py": {
+  "src/embeddings/clients/embeddings.py": {
     "summary": "Owns one lazy async LangChain OpenAI adapter per embedding phase and validates response indices and vectors.",
-    "namespace": "src.retrieval.clients.embeddings",
+    "namespace": "src.embeddings.clients.embeddings",
     "classes": [
       {
         "name": "EmbeddingResult"
@@ -1519,9 +1519,9 @@
       }
     ]
   },
-  "src/retrieval/tests/clients/test_embeddings.py": {
+  "src/embeddings/tests/clients/test_embeddings.py": {
     "summary": "Exercises the real SDK with mocked HTTP, including exact forwarding, ordering, limits and cleanup.",
-    "namespace": "src.retrieval.tests.clients.test_embeddings",
+    "namespace": "src.embeddings.tests.clients.test_embeddings",
     "functions": [
       {
         "name": "configuration",
@@ -1639,9 +1639,9 @@
       }
     ]
   },
-  "src/retrieval/repositories/embeddings.py": {
+  "src/embeddings/repositories/embeddings.py": {
     "summary": "Resolves immutable embedding configurations, validates and stores vectors and searches one registry ID.",
-    "namespace": "src.retrieval.repositories.embeddings",
+    "namespace": "src.embeddings.repositories.embeddings",
     "functions": [
       {
         "name": "validate_vector",
@@ -1790,9 +1790,9 @@
       }
     ]
   },
-  "src/retrieval/tests/storage/test_registry_migration.py": {
+  "src/embeddings/tests/storage/test_registry_migration.py": {
     "summary": "Checks populated registry upgrades, seeder conflict rollback, preserved vectors, foreign keys, selector uniqueness and guarded downgrade round trips.",
-    "namespace": "src.retrieval.tests.storage.test_registry_migration",
+    "namespace": "src.embeddings.tests.storage.test_registry_migration",
     "functions": [
       {
         "name": "test_populated_registry_migration",
@@ -1805,9 +1805,9 @@
       }
     ]
   },
-  "src/retrieval/tests/storage/test_embedding_storage.py": {
+  "src/embeddings/tests/storage/test_embedding_storage.py": {
     "summary": "Verifies registry uniqueness and exact search across different vector dimensions.",
-    "namespace": "src.retrieval.tests.storage.test_embedding_storage",
+    "namespace": "src.embeddings.tests.storage.test_embedding_storage",
     "functions": [
       {
         "name": "test_registry_uniqueness_and_mixed_dimension_search",
@@ -4110,7 +4110,7 @@
     ]
   },
   "src/ingestion/tests/storage/database.py": {
-    "summary": "Resets disposable ingestion data between cases while preserving registry seeds.",
+    "summary": "Resets disposable ingestion and retrieval history data between cases while preserving registry seeds.",
     "namespace": "src.ingestion.tests.storage.database",
     "functions": [
       {
@@ -4615,7 +4615,7 @@
     ]
   },
   "src/ingestion/tests/storage/test_dashboard.py": {
-    "summary": "Verifies root redirects, job history, active work, repair visibility, production phase plans, confirmation markup and authenticated JSON start outcomes on disposable PostgreSQL.",
+    "summary": "Verifies public landing and protected dashboard navigation, job history, active work, repair visibility, production phase plans, confirmation markup and authenticated JSON start outcomes on disposable PostgreSQL.",
     "namespace": "src.ingestion.tests.storage.test_dashboard",
     "functions": [
       {
@@ -4634,7 +4634,7 @@
         ]
       },
       {
-        "name": "test_root_redirect",
+        "name": "test_public_landing",
         "parameters": [
           {
             "name": "dashboard",
@@ -7745,5 +7745,288 @@
   },
   "src/dashboard/templates/components/record_list.html": {
     "summary": "Shared article and job list card, scrollable table, sticky View link, empty state and pagination with optional HTMX navigation."
+  },
+  "src/public/routes/pages.py": {
+    "summary": "Serves the public Arabic landing page and fixture-only search and reading previews without database access.",
+    "namespace": "src.public.routes.pages",
+    "functions": [
+      {
+        "name": "landing",
+        "async": true,
+        "decorators": [
+          "router.get('/')"
+        ],
+        "parameters": [
+          {
+            "name": "request",
+            "kind": "positional_or_keyword",
+            "type": "Request"
+          }
+        ],
+        "returns": "HTMLResponse"
+      },
+      {
+        "name": "search_preview",
+        "async": true,
+        "decorators": [
+          "router.get('/search')"
+        ],
+        "parameters": [
+          {
+            "name": "request",
+            "kind": "positional_or_keyword",
+            "type": "Request"
+          }
+        ],
+        "returns": "HTMLResponse"
+      },
+      {
+        "name": "reader_preview",
+        "async": true,
+        "decorators": [
+          "router.get('/preview/article')"
+        ],
+        "parameters": [
+          {
+            "name": "request",
+            "kind": "positional_or_keyword",
+            "type": "Request"
+          }
+        ],
+        "returns": "HTMLResponse"
+      }
+    ]
+  },
+  "src/public/tests/test_pages.py": {
+    "summary": "Checks anonymous previews, static assets and links from ordered example cards to exact passages.",
+    "namespace": "src.public.tests.test_pages",
+    "functions": [
+      {
+        "name": "test_public_previews",
+        "parameters": [],
+        "returns": "None"
+      }
+    ]
+  },
+  "src/public/templates/layouts/public.html": {
+    "summary": "Shared Arabic RTL navigation, logo, public script and footer with protected jobs link."
+  },
+  "src/public/templates/components/examples.html": {
+    "summary": "Illustrative Arabic passages and distances shared between results and reader previews."
+  },
+  "src/public/templates/components/search_button.html": {
+    "summary": "Accessible Arabic search action with compact phone variant."
+  },
+  "src/public/templates/screens/landing.html": {
+    "summary": "Illustrated public homepage with tab-local question handoff."
+  },
+  "src/articles/templates/screens/reader_preview.html": {
+    "summary": "Fixture reader with selected passage highlighting, font controls and copying."
+  },
+  "src/retrieval/templates/screens/search.html": {
+    "summary": "Editable question, illustrative search states and ordered full passage cards."
+  },
+  "src/retrieval/models/history.py": {
+    "summary": "Private retrieval records with ordered chunk IDs and scores independent of current content.",
+    "namespace": "src.retrieval.models.history",
+    "classes": [
+      {
+        "name": "SavedMatch",
+        "bases": [
+          "TypedDict"
+        ]
+      },
+      {
+        "name": "RetrievalRecord",
+        "bases": [
+          "SQLModel"
+        ]
+      }
+    ]
+  },
+  "src/retrieval/repositories/history.py": {
+    "summary": "Reads stable pages and resolves matching active article passages by chunk ID.",
+    "namespace": "src.retrieval.repositories.history",
+    "classes": [
+      {
+        "name": "HistoryPage",
+        "bases": []
+      },
+      {
+        "name": "Passage",
+        "bases": []
+      }
+    ],
+    "functions": [
+      {
+        "name": "read_history",
+        "async": true,
+        "parameters": [
+          {
+            "name": "db",
+            "kind": "positional_or_keyword",
+            "type": "AsyncSession"
+          },
+          {
+            "name": "page",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          }
+        ],
+        "returns": "HistoryPage"
+      },
+      {
+        "name": "current_passages",
+        "async": true,
+        "parameters": [
+          {
+            "name": "db",
+            "kind": "positional_or_keyword",
+            "type": "AsyncSession"
+          },
+          {
+            "name": "matches",
+            "kind": "positional_or_keyword",
+            "type": "list[SavedMatch]"
+          }
+        ],
+        "returns": "dict[int, Passage]"
+      }
+    ]
+  },
+  "src/retrieval/routes/history.py": {
+    "summary": "Session-only retrieval list, boosted pagination and record detail views.",
+    "namespace": "src.retrieval.routes.history",
+    "functions": [
+      {
+        "name": "page_number",
+        "parameters": [
+          {
+            "name": "request",
+            "kind": "positional_or_keyword",
+            "type": "Request"
+          }
+        ],
+        "returns": "int"
+      },
+      {
+        "name": "retrieval_history",
+        "async": true,
+        "decorators": [
+          "router.get('')"
+        ],
+        "parameters": [
+          {
+            "name": "request",
+            "kind": "positional_or_keyword",
+            "type": "Request"
+          },
+          {
+            "name": "sessions",
+            "kind": "positional_or_keyword",
+            "type": "SessionFactoryDep"
+          }
+        ],
+        "returns": "HTMLResponse"
+      },
+      {
+        "name": "retrieval_detail",
+        "async": true,
+        "decorators": [
+          "router.get('/{record_id}')"
+        ],
+        "parameters": [
+          {
+            "name": "request",
+            "kind": "positional_or_keyword",
+            "type": "Request"
+          },
+          {
+            "name": "record_id",
+            "kind": "positional_or_keyword",
+            "type": "str"
+          },
+          {
+            "name": "sessions",
+            "kind": "positional_or_keyword",
+            "type": "SessionFactoryDep"
+          }
+        ],
+        "returns": "HTMLResponse"
+      }
+    ]
+  },
+  "src/retrieval/tests/storage/test_history.py": {
+    "summary": "Checks protected history, storage constraints, public preview isolation, pagination, cleanup and saved rankings when passages become unavailable.",
+    "namespace": "src.retrieval.tests.storage.test_history",
+    "functions": [
+      {
+        "name": "test_history_access",
+        "parameters": [
+          {
+            "name": "dashboard",
+            "kind": "positional_or_keyword",
+            "type": "Dashboard"
+          }
+        ],
+        "returns": "None"
+      },
+      {
+        "name": "test_history_pages_and_cleanup",
+        "parameters": [
+          {
+            "name": "dashboard",
+            "kind": "positional_or_keyword",
+            "type": "Dashboard"
+          }
+        ],
+        "returns": "None"
+      },
+      {
+        "name": "test_saved_ranking_and_current_passages",
+        "parameters": [
+          {
+            "name": "indexed",
+            "kind": "positional_or_keyword",
+            "type": "Dashboard"
+          }
+        ],
+        "returns": "None"
+      },
+      {
+        "name": "test_history_constraints",
+        "parameters": [
+          {
+            "name": "dashboard",
+            "kind": "positional_or_keyword",
+            "type": "Dashboard"
+          }
+        ],
+        "returns": "None"
+      },
+      {
+        "name": "test_public_previews_leave_history_private_and_unchanged",
+        "parameters": [
+          {
+            "name": "dashboard",
+            "kind": "positional_or_keyword",
+            "type": "Dashboard"
+          }
+        ],
+        "returns": "None"
+      }
+    ]
+  },
+  "src/retrieval/templates/screens/history.html": {
+    "summary": "Private retrieval history list shell."
+  },
+  "src/retrieval/templates/partials/history.html": {
+    "summary": "Paginated retrieval requests with channel, outcome, UTC time and result counts."
+  },
+  "src/retrieval/templates/components/history_fields.html": {
+    "summary": "Shared display labels for retrieval channels and outcomes."
+  },
+  "src/retrieval/templates/screens/history_detail.html": {
+    "summary": "Saved request and scores with separately labeled current passage text."
   }
 }

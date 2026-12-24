@@ -13,7 +13,7 @@ from src.articles.models.storage import (
 )
 from src.articles.tests.dashboard.examples import URL, seed_articles
 from src.auth.services.sessions import csrf_token
-from src.retrieval.models.embeddings import ChunkEmbedding, EmbeddingModel
+from src.embeddings.models.embeddings import ChunkEmbedding, EmbeddingModel
 
 
 def test_session_and_navigation(dashboard):
@@ -25,6 +25,9 @@ def test_session_and_navigation(dashboard):
             page = BeautifulSoup((await client.get(path)).text, "html.parser")
             for selector in ("#sidebar", "#drawer"):
                 nav = page.select_one(selector)
+                home = nav.select_one('a[href="/"][aria-label="Dalalat al-Quran home"]')
+                assert home and home.select_one('img[src$="/static/images/logo.png"]')
+                assert not home.has_attr("x-show")
                 assert nav.select_one('a[aria-current="page"]')["href"] == path
                 assert nav.select_one(f'a[href="{URL}"]')
             assert page.select_one('[hx-post="/logout"]')
@@ -54,7 +57,7 @@ def test_article_pages(dashboard, count):
         assert response.status_code == 200 and response.headers["cache-control"] == "no-store"
         assert "PRIVATE_HTML" not in response.text and "CLEANED_HTML" not in response.text
         page = BeautifulSoup(response.text, "html.parser")
-        assert page.select_one('html[lang="en"][dir="ltr"][data-theme="emerald"]')
+        assert page.select_one('html[lang="en"][dir="ltr"][data-theme="dalalat"]')
         assert page.h1.get_text(strip=True) == "Articles"
         panel = page.select_one("#article-list")
         controls = panel.select('[role="search"] input, [role="search"] select')

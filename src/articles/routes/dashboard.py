@@ -14,7 +14,7 @@ from src.articles.repositories.dashboard_indexing import read_index_page, read_i
 from src.articles.services.inspection import inspect_content, inspect_embedding_input
 from src.core.diagnostics.debug import pr
 from src.core.persistence.dependencies import SessionFactoryDep
-from src.retrieval.repositories.embeddings import resolve_embedding_configuration
+from src.embeddings.repositories.embeddings import resolve_embedding_configuration
 
 router = APIRouter(prefix="/diagnostics/articles", include_in_schema=False)
 templates = Jinja2Templates(directory=Path(__file__).resolve().parents[2])

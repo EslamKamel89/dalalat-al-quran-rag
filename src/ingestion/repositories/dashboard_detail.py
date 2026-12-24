@@ -11,7 +11,7 @@ from src.ingestion.models.jobs import IngestionJob, IngestionJobStatus
 from src.ingestion.repositories.dashboard_inventory import JobInventory, read_job_inventory
 from src.ingestion.repositories.dashboard_processing import ArticleProcessing, read_article_processing
 from src.ingestion.repositories.jobs import active_article_job_id
-from src.retrieval.models.embeddings import EmbeddingModel
+from src.embeddings.models.embeddings import EmbeddingModel
 
 
 @dataclass(frozen=True, slots=True)

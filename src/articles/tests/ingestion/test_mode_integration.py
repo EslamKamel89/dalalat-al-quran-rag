@@ -31,9 +31,9 @@ from src.ingestion.tests.storage.database import (
     database,
     postgres_settings,
 )  # noqa: F401
-from src.retrieval.clients.embeddings import embedding_phase
-from src.retrieval.models.embeddings import ChunkEmbedding
-from src.retrieval.tests.clients.test_embeddings import mock_factory
+from src.embeddings.clients.embeddings import embedding_phase
+from src.embeddings.models.embeddings import ChunkEmbedding
+from src.embeddings.tests.clients.test_embeddings import mock_factory
 
 
 @pytest.fixture

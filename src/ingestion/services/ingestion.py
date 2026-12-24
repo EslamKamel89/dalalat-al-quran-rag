@@ -25,8 +25,8 @@ from src.ingestion.services.job_lifecycle import (
     finish_processing_phase,
 )
 from src.ingestion.services.jobs import start_ingestion_job
-from src.retrieval.clients.embeddings import embedding_phase
-from src.retrieval.repositories.embeddings import EmbeddingConfiguration
+from src.embeddings.clients.embeddings import embedding_phase
+from src.embeddings.repositories.embeddings import EmbeddingConfiguration
 
 SessionFactory = async_sessionmaker[AsyncSession]
 

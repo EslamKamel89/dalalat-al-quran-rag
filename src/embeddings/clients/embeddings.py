@@ -11,7 +11,7 @@ from openai import APITimeoutError, AsyncOpenAI, OpenAIError
 from src.articles.services.tokenization import count_tokens
 from src.core.config.settings import Settings
 from src.core.diagnostics.debug import pr
-from src.retrieval.repositories.embeddings import (
+from src.embeddings.repositories.embeddings import (
     EmbeddingConfiguration,
     validate_vector,
 )

@@ -1,0 +1,28 @@
+{% import "dashboard/templates/components/record_list.html" as records %}
+{% from "retrieval/templates/components/history_fields.html" import channel, outcome %}
+<div id="retrieval-history" hx-history="false" hx-target="this" hx-swap="outerHTML" hx-push-url="true" hx-sync="this:replace">
+  {% call records.card("requests", "Recent requests", "Newest first · All times UTC") %}
+    {% if history.rows %}
+      {% call records.table("requests", "Saved retrieval requests", ["Request", "Submitted", "Question", "Channel", "Outcome", "Chunks"], "Submitted") %}
+        {% for record in history.rows %}
+          {% set path = url_for("retrieval_detail", record_id=record.id).path ~ "?page=" ~ history.page %}
+          <tr class="hover:bg-base-200/50">
+            <th scope="row"><a class="link" href="{{ path }}">#{{ record.id }}</a></th>
+            <td>{{ record.created_at.astimezone(utc).strftime("%Y-%m-%d %H:%M:%S") }}</td>
+            <td><p class="min-w-44 max-w-md truncate text-start text-base" lang="ar" dir="rtl">{{ record.question }}</p></td>
+            <td>{{ channel(record) }}</td>
+            <td>{{ outcome(record) }}</td>
+            <td>{{ record.matches | length }}</td>
+            {{ records.view(path, "View retrieval #" ~ record.id) }}
+          </tr>
+        {% endfor %}
+      {% endcall %}
+      {% call records.pagination("Retrieval pages", url_for("retrieval_history").path ~ "?page=", history.page, history.pages,
+          range([1, history.page-2]|max, [history.pages, history.page+2]|min + 1), boost=true) %}
+        {{ history.total }} request{{ "" if history.total == 1 else "s" }}
+      {% endcall %}
+    {% else %}
+      {{ records.empty("no-retrievals", "No saved requests", "Recorded searches and their outcomes will appear here.") }}
+    {% endif %}
+  {% endcall %}
+</div>

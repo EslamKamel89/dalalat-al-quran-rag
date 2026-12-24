@@ -254,7 +254,7 @@ footer,#hint,#count{font-size:13px;color:#526765}footer{border-top:1px solid #cc
 <a class="file" href="../src/ingestion/services/embedding_configuration.py#L17">src/ingestion/services/embedding_configuration.py:17</a>
 <div class="refs">Called by &nbsp; <a href="#execute_ingestion">execute_ingestion()</a><br>Calls &nbsp; <a href="#get_article_job">get_article_job()</a> <a href="#is_phase_active">is_phase_active()</a> <a href="#resolve_embedding_configuration">resolve_embedding_configuration()</a></div></details><details id="resolve_embedding_configuration"><summary><span>async <b>resolve_embedding_configuration</b>() → EmbeddingConfiguration</span></summary>
 <code>async def <strong>resolve_embedding_configuration</strong>(session: AsyncSession, *, selector: str | None=None, model_id: int | None=None) → EmbeddingConfiguration</code>
-<a class="file" href="../src/retrieval/repositories/embeddings.py#L24">src/retrieval/repositories/embeddings.py:24</a>
+<a class="file" href="../src/embeddings/repositories/embeddings.py#L24">src/embeddings/repositories/embeddings.py:24</a>
 <div class="refs">Called by &nbsp; <a href="#lock_embedding_job">lock_embedding_job()</a> <a href="#pin_embedding_configuration">pin_embedding_configuration()</a><br>Calls &nbsp; —</div></details><h3>Advance or fail a job</h3><details id="finish_processing_phase"><summary><span>async <b>finish_processing_phase</b>() → None</span></summary>
 <code>async def <strong>finish_processing_phase</strong>(session_factory: SessionFactory, *, job_id: int, phase: IngestionPhase) → None</code>
 <a class="file" href="../src/ingestion/services/job_lifecycle.py#L92">src/ingestion/services/job_lifecycle.py:92</a>
@@ -449,13 +449,13 @@ footer,#hint,#count{font-size:13px;color:#526765}footer{border-top:1px solid #cc
 <a class="file" href="../src/articles/repositories/generations.py#L89">src/articles/repositories/generations.py:89</a>
 <div class="refs">Called by &nbsp; <a href="#report_incompatible_builds">report_incompatible_builds()</a><br>Calls &nbsp; —</div></details><h3>Phase lifetime and entry</h3><details id="embedding_phase"><summary><span>async <b>embedding_phase</b>() → AsyncGenerator[EmbedBatch]</span></summary>
 <code>async def <strong>embedding_phase</strong>(settings: Settings, configuration: EmbeddingConfiguration, *, client_factory: Callable[..., AsyncOpenAI]=AsyncOpenAI) → AsyncGenerator[EmbedBatch]</code>
-<a class="file" href="../src/retrieval/clients/embeddings.py#L178">src/retrieval/clients/embeddings.py:178</a>
+<a class="file" href="../src/embeddings/clients/embeddings.py#L178">src/embeddings/clients/embeddings.py:178</a>
 <div class="refs">Called by &nbsp; <a href="#_process_article_phase">_process_article_phase()</a><br>Calls &nbsp; <a href="#close">close()</a></div></details><details id="embed_articles"><summary><span>async <b>embed_articles</b>() → None</span><em>Publish complete generations</em></summary>
 <code>async def <strong>embed_articles</strong>(session_factory: SessionFactory, *, job_id: int, settings: Settings, configuration: EmbeddingConfiguration, embed_batch: EmbedBatch) → None</code>
 <a class="file" href="../src/articles/services/embedding.py#L28">src/articles/services/embedding.py:28</a>
 <div class="refs">Called by &nbsp; <a href="#_process_article_phase">_process_article_phase()</a><br>Calls &nbsp; <a href="#_request_vectors">_request_vectors()</a> <a href="#activate_generation">activate_generation()</a> <a href="#build_embedding_input">build_embedding_input()</a> <a href="#check_phase_entry">check_phase_entry()</a> <a href="#count_tokens">count_tokens()</a> <a href="#has_valid_embedding">has_valid_embedding()</a> <a href="#load_embedding_page">load_embedding_page()</a> <a href="#record_embedding_failure">record_embedding_failure()</a> <a href="#store_embedding_batch">store_embedding_batch()</a></div></details><details id="close"><summary><span>async <b>EmbeddingAdapter.close</b>() → None</span></summary>
 <code>async def <strong>EmbeddingAdapter.close</strong>(self) → None</code>
-<a class="file" href="../src/retrieval/clients/embeddings.py#L164">src/retrieval/clients/embeddings.py:164</a>
+<a class="file" href="../src/embeddings/clients/embeddings.py#L164">src/embeddings/clients/embeddings.py:164</a>
 <div class="refs">Called by &nbsp; <a href="#embedding_phase">embedding_phase()</a><br>Calls &nbsp; —</div></details><h3>Select chunks and check cached vectors</h3><details id="load_embedding_page"><summary><span>async <b>load_embedding_page</b>() → list[EmbeddingWork]</span></summary>
 <code>async def <strong>load_embedding_page</strong>(session: AsyncSession, job_id: int, configuration: EmbeddingConfiguration, cursor: int, limit: int, *, discover: bool, ids: tuple[int, ...]=()) → list[EmbeddingWork]</code>
 <a class="file" href="../src/articles/services/vector_storage.py#L44">src/articles/services/vector_storage.py:44</a>
@@ -470,16 +470,16 @@ footer,#hint,#count{font-size:13px;color:#526765}footer{border-top:1px solid #cc
 <a class="file" href="../src/articles/services/embedding.py#L115">src/articles/services/embedding.py:115</a>
 <div class="refs">Called by &nbsp; <a href="#embed_articles">embed_articles()</a><br>Calls &nbsp; <a href="#embed_batch">embed_batch()</a> <a href="#validate_vector">validate_vector()</a></div></details><details id="embed_batch"><summary><span>async <b>EmbeddingAdapter.embed_batch</b>() → list[EmbeddingResult]</span></summary>
 <code>async def <strong>EmbeddingAdapter.embed_batch</strong>(self, inputs: Sequence[str]) → list[EmbeddingResult]</code>
-<a class="file" href="../src/retrieval/clients/embeddings.py#L127">src/retrieval/clients/embeddings.py:127</a>
+<a class="file" href="../src/embeddings/clients/embeddings.py#L127">src/embeddings/clients/embeddings.py:127</a>
 <div class="refs">Called by &nbsp; <a href="#_request_vectors">_request_vectors()</a><br>Calls &nbsp; <a href="#_open_model">_open_model()</a> <a href="#count_tokens">count_tokens()</a></div></details><details id="_open_model"><summary><span><b>EmbeddingAdapter._open_model</b>() → OpenAIEmbeddings</span></summary>
 <code>def <strong>EmbeddingAdapter._open_model</strong>(self) → OpenAIEmbeddings</code>
-<a class="file" href="../src/retrieval/clients/embeddings.py#L92">src/retrieval/clients/embeddings.py:92</a>
+<a class="file" href="../src/embeddings/clients/embeddings.py#L92">src/embeddings/clients/embeddings.py:92</a>
 <div class="refs">Called by &nbsp; <a href="#embed_batch">embed_batch()</a><br>Calls &nbsp; —</div></details><details id="create"><summary><span>async <b>_IndexedEndpoint.create</b>() → dict</span></summary>
 <code>async def <strong>_IndexedEndpoint.create</strong>(self, *, input: list[str], model: str, dimensions: int) → dict</code>
-<a class="file" href="../src/retrieval/clients/embeddings.py#L63">src/retrieval/clients/embeddings.py:63</a>
+<a class="file" href="../src/embeddings/clients/embeddings.py#L63">src/embeddings/clients/embeddings.py:63</a>
 <div class="refs">Called by &nbsp; —<br>Calls &nbsp; <a href="#_ordered_vectors">_ordered_vectors()</a></div></details><details id="_ordered_vectors"><summary><span><b>_ordered_vectors</b>() → list[list[float]]</span></summary>
 <code>def <strong>_ordered_vectors</strong>(payload: object, count: int, dimensions: int) → list[list[float]]</code>
-<a class="file" href="../src/retrieval/clients/embeddings.py#L33">src/retrieval/clients/embeddings.py:33</a>
+<a class="file" href="../src/embeddings/clients/embeddings.py#L33">src/embeddings/clients/embeddings.py:33</a>
 <div class="refs">Called by &nbsp; <a href="#create">create()</a><br>Calls &nbsp; <a href="#validate_vector">validate_vector()</a></div></details><h3>Recheck ownership and store results</h3><details id="store_embedding_batch"><summary><span>async <b>store_embedding_batch</b>() → None</span></summary>
 <code>async def <strong>store_embedding_batch</strong>(session_factory: SessionFactory, job_id: int, configuration: EmbeddingConfiguration, batch: list[EmbeddingWork], vectors: list[list[float]] | None) → None</code>
 <a class="file" href="../src/articles/services/vector_storage.py#L180">src/articles/services/vector_storage.py:180</a>
@@ -494,10 +494,10 @@ footer,#hint,#count{font-size:13px;color:#526765}footer{border-top:1px solid #cc
 <a class="file" href="../src/articles/services/generation_activation.py#L129">src/articles/services/generation_activation.py:129</a>
 <div class="refs">Called by &nbsp; <a href="#activate_generation">activate_generation()</a><br>Calls &nbsp; <a href="#build_embedding_input">build_embedding_input()</a> <a href="#count_tokens">count_tokens()</a> <a href="#extract_passages">extract_passages()</a> <a href="#get_metadata">get_metadata()</a> <a href="#has_valid_embedding">has_valid_embedding()</a></div></details><h3>Store and validate vectors</h3><details id="add_chunk_embedding"><summary><span>async <b>add_chunk_embedding</b>() → ChunkEmbedding</span></summary>
 <code>async def <strong>add_chunk_embedding</strong>(session: AsyncSession, *, chunk_id: int, embedding_model_id: int, values: Sequence[float]) → ChunkEmbedding</code>
-<a class="file" href="../src/retrieval/repositories/embeddings.py#L87">src/retrieval/repositories/embeddings.py:87</a>
+<a class="file" href="../src/embeddings/repositories/embeddings.py#L87">src/embeddings/repositories/embeddings.py:87</a>
 <div class="refs">Called by &nbsp; <a href="#store_embedding_batch">store_embedding_batch()</a><br>Calls &nbsp; <a href="#validate_vector">validate_vector()</a></div></details><details id="validate_vector"><summary><span><b>validate_vector</b>() → list[float]</span></summary>
 <code>def <strong>validate_vector</strong>(values: Sequence[float], dimensions: int) → list[float]</code>
-<a class="file" href="../src/retrieval/repositories/embeddings.py#L78">src/retrieval/repositories/embeddings.py:78</a>
+<a class="file" href="../src/embeddings/repositories/embeddings.py#L78">src/embeddings/repositories/embeddings.py:78</a>
 <div class="refs">Called by &nbsp; <a href="#_ordered_vectors">_ordered_vectors()</a> <a href="#_request_vectors">_request_vectors()</a> <a href="#add_chunk_embedding">add_chunk_embedding()</a> <a href="#has_valid_embedding">has_valid_embedding()</a><br>Calls &nbsp; —</div></details><h3>Read ordered chunks in storage tests</h3><details id="get_generation_chunks"><summary><span>async <b>get_generation_chunks</b>() → list[DocumentChunk]</span></summary>
 <code>async def <strong>get_generation_chunks</strong>(session: AsyncSession, generation_id: int) → list[DocumentChunk]</code>
 <a class="file" href="../src/articles/repositories/generations.py#L16">src/articles/repositories/generations.py:16</a>

@@ -12,7 +12,8 @@ from src.articles.models import storage  # noqa: F401
 from src.core.config.settings import get_settings
 from src.core.persistence.database import database_url
 from src.ingestion.models import jobs  # noqa: F401
-from src.retrieval.models import embeddings  # noqa: F401
+from src.embeddings.models import embeddings  # noqa: F401
+from src.retrieval.models import history  # noqa: F401
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.

@@ -1,0 +1,38 @@
+{% extends "public/templates/layouts/public.html" %}
+{% from "public/templates/components/examples.html" import examples %}
+{% set page_title = "قراءة المقال" %}
+{% block navigation %}
+<a class="font-bold" href="{{ url_for('search_preview').path }}" x-data @click="if (history.length > 1 && document.referrer === $el.href) { $event.preventDefault(); history.back() }">العودة إلى النتائج ←</a>
+{% endblock %}
+{% block body %}
+<section class="public-sheet" x-data="readerPreview()" x-cloak @hashchange.window="select()">
+  <article class="reading-card">
+    <h1 class="page-heading" x-text="chunk === 3 ? '{{ examples[2][0] }}' : '{{ examples[0][0] }}'"></h1>
+    <div class="ornament text-primary" aria-hidden="true">۞</div>
+    <div class="my-5 flex flex-wrap items-center justify-center gap-2 rounded-2xl bg-base-200 p-2">
+      <button class="btn btn-ghost" aria-label="تصغير الخط" :disabled="size===0" @click="size--">أ−</button>
+      <button class="btn btn-ghost" aria-label="تكبير الخط" :disabled="size===2" @click="size++">أ+</button>
+      <label x-show="chunk" class="flex items-center gap-2"><input type="checkbox" class="toggle toggle-primary" x-model="highlight">إظهار التحديد</label>
+      <button x-show="chunk" class="btn btn-ghost" @click="copyLink()">نسخ رابط المقطع</button>
+      <span role="status" x-text="notice"></span>
+    </div>
+    <p class="text-sm text-base-content/70">مقال تجريبي لتوضيح طريقة العرض</p>
+    <div class="article-reading public-article" :class="[ ['reader-small','reader-normal','reader-large'][size], highlight ? 'highlighted' : '' ]">
+      <h2>تمهيد</h2>
+      <p>كيف نتبيّن معنى كلمة تتكرر في مواضع مختلفة؟ يمكن أن نبدأ بقراءة العبارة كاملة، ثم نعود إلى الكلمات التي نريد فهمها.</p>
+      <div x-show="chunk !== 3">
+        <h2>الفرق بين منه وفيه</h2>
+        <p id="chunk-1">{{ examples[0][1] }}</p>
+        <ul><li>ما الكلمة التي يَرجع إليها الضمير؟</li><li>كيف تتصل العبارة بما قبلها؟</li></ul>
+        <p id="chunk-2">{{ examples[1][1] }}</p>
+      </div>
+      <div x-show="chunk === 3">
+        <h2>قراءة النص في سياقه</h2>
+        <p id="chunk-3">{{ examples[2][1] }}</p>
+        <blockquote>ابدأ بالعبارة، ثم اقرأ الفقرة كاملة، ثم عُد إلى العبارة الأولى.</blockquote>
+      </div>
+      <p>بهذه الطريقة يمكن للقارئ أن يراجع المقطع في موضعه وأن يقارن بين دلالته الأولى وما اتّضح له بعد قراءة النص كاملًا.</p>
+    </div>
+  </article>
+</section>
+{% endblock %}

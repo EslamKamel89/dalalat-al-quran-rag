@@ -198,3 +198,20 @@ Table ingestion_job_items {
     `(local_only AND NOT is_missing AND source_id IS NOT NULL AND action IS NULL) OR (NOT local_only AND ((is_missing AND source_id IS NOT NULL AND snapshot_ingested_at IS NOT NULL AND action IS NULL AND NOT failed) OR (NOT is_missing AND ((action IS NOT NULL AND source_id IS NOT NULL) OR (action IS NULL AND failed)))))` [name: 'ck_ingestion_job_items_outcome']
   }
 }
+
+Table retrieval_history {
+  Note: 'Private diagnostics retained until manual cleanup. Current article content is resolved separately.'
+
+  id bigint [pk, increment]
+  created_at timestamptz [not null]
+  channel text [not null]
+  outcome text [not null]
+  question text [not null]
+  matches jsonb [not null, note: 'Ordered array of chunk_id and score pairs. IDs survive source deletion without a foreign key.']
+
+  checks {
+    `channel IN ('public', 'api', 'mcp')` [name: 'ck_retrieval_channel']
+    `outcome IN ('success', 'empty', 'failed')` [name: 'ck_retrieval_outcome']
+    `jsonb_typeof(matches) = 'array' AND (outcome = 'success') = (jsonb_array_length(matches) > 0)` [name: 'ck_retrieval_matches']
+  }
+}

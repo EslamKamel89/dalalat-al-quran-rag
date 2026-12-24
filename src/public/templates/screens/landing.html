@@ -1,0 +1,16 @@
+{% extends "public/templates/layouts/public.html" %}
+{% set page_title = "استكشف دلالات القرآن" %}
+{% set landing = true %}
+{% block body %}
+<section class="public-hero">
+  <div class="hero-copy">
+    <div class="ornament" aria-hidden="true">۞</div>
+    <h1>استكشف <span class="block sm:inline">دلالات القرآن</span></h1>
+    <p class="mx-auto mt-4 max-w-xl text-balance text-lg leading-relaxed sm:text-2xl">اطرح سؤالك وابحث في مقالات دلالات القرآن للوصول إلى النصوص الأكثر ارتباطًا بما تبحث عنه.</p>
+    <form role="search" class="hero-query" action="{{ url_for('search_preview').path }}" x-data @submit.prevent="beginSearch($el)">
+      <input required pattern=".*\S.*" aria-label="سؤالك" placeholder="اكتب سؤالك هنا" autocomplete="off" class="min-w-0 grow px-3 text-lg outline-none sm:px-6 sm:text-2xl">
+      {% include 'public/templates/components/search_button.html' %}
+    </form>
+  </div>
+</section>
+{% endblock %}

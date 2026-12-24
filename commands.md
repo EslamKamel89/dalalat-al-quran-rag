@@ -104,7 +104,7 @@ The development override publishes only `127.0.0.1:8123` on the Mac. Uvicorn lis
 
 For a connector running on the Mac, the tunnel service URL is `http://127.0.0.1:8123`. After changing the origin, run `dev up -d --wait` to apply it. A login POST from another origin can return 403. The standard development command enables API reload. The worker runs separately.
 
-Open `/` on the chosen origin. Expect HTTP 303 to `/diagnostics/ingestion/jobs`. A signed-out browser follows another 303 to `/login`. After operator sign-in, expect the jobs page. Keep the tunnel token private. For [ChatGPT integration](docs/master_plan.md#12-connect-chatgpt-through-the-existing-hostname), use the dedicated MCP path on the same hostname. Verify anonymous MCP and citation access separately from authenticated dashboard and management access.
+Open `/diagnostics/ingestion/jobs` on the chosen origin. A signed-out browser receives a 303 to `/login`. The public landing page at `/` links to the protected jobs page. Visit `/search` or submit a question from the homepage to preview fixed results. Open `/preview/article#chunk-2` to preview the second highlight. These examples do not call a provider or write history. After operator sign-in, expect the jobs page. Keep the tunnel token private. For [ChatGPT integration](docs/master_plan.md#12-connect-chatgpt-through-the-existing-hostname), use the dedicated MCP path on the same hostname. Verify anonymous MCP and citation access separately from authenticated dashboard and management access.
 
 ### Start an initialized app
 
@@ -303,6 +303,7 @@ npm run build
 | Source | Build command | Browser URL |
 | --- | --- | --- |
 | `assets/css/app.css` and classes in `src/**/*.html` | `npm run build:css` | `/static/css/app.css` |
+| Public scripts, illustrations and Amiri | `npm run build:public` | `/static/js/public.js`, `/static/images/` and `/static/fonts/` |
 | HTMX | `npm run build:htmx` | `/static/js/htmx.min.js` |
 | Alpine.js and Tajawal | `npm run build:dashboard` | `/static/js/alpine.min.js` and `/static/fonts/` files |
 
@@ -398,3 +399,28 @@ Only a technical administrator can confirm that execution has stopped. Elapsed t
    ```
 
 6. Only if a failed job needs another attempt, separately confirm **Start replacement** on its detail page or POST to its `/replace` path with no body. Monitor the new ID. A new inventory starts at page one and eligible committed article work is reused. A cancelled job cannot be replaced through this endpoint.
+
+### Private retrieval history and manual cleanup
+
+Apply [migration 499fe46250f3](migrations/versions/499fe46250f3_add_retrieval_history.py) through the [existing database upgrade](#upgrade-an-existing-database) before opening **Retrieval history** at `/diagnostics/retrieval/history`. The list starts empty. The public preview never records questions. Automatic recording belongs to 10B.3.
+
+Sign in and select **View** to inspect the submitted question, channel, outcome and saved order. The current title or passage may have changed or disappeared. Keep questions private. To exercise the screens with isolated examples, run `.venv/bin/python -m pytest -q --tb=short src/retrieval/tests/storage/test_history.py`.
+
+There is no automatic expiration. For operator-approved cleanup, confirm the intended deployment, database and cutoff first. From the [development shell](#shell-helpers) open an interactive session:
+
+```bash
+dev exec postgres sh -c 'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+```
+
+Replace the example UTC cutoff. Review the database identity and candidate count before deleting. This dry run rolls back.
+
+```sql
+SELECT current_database(), current_user;
+BEGIN ISOLATION LEVEL REPEATABLE READ;
+\set cutoff '2026-01-01 00:00:00+00'
+SELECT count(*) FROM retrieval_history WHERE created_at < :'cutoff'::timestamptz;
+DELETE FROM retrieval_history WHERE created_at < :'cutoff'::timestamptz;
+ROLLBACK;
+```
+
+For permanent removal repeat the transaction with the approved cutoff, check the affected count and use `COMMIT;` instead of `ROLLBACK;`. Recheck the count and refresh the list. This deletes only diagnostic records.

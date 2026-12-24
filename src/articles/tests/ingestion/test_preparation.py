@@ -13,7 +13,7 @@ from src.articles.models.storage import (
 from src.articles.services import preparation, scan_reports
 from src.core.config.settings import Settings
 from src.ingestion.services import ingestion
-from src.retrieval.models.embeddings import ChunkEmbedding
+from src.embeddings.models.embeddings import ChunkEmbedding
 
 from src.articles.repositories.articles import (
     get_article_by_upstream_id,

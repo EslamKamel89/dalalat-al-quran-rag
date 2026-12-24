@@ -13,13 +13,27 @@ Track the [approved master plan](master_plan.md). Record completion dates as YYY
 | 7 | 2 | Implement cleaning, chunking, and indexing | Complete | 2026-12-19 | All 12 checkpoints verified. Final root `.venv/bin/python -m pytest -q` passed 164 tests and 4 subtests in 153.42s. Disposable migration checks and production corpus replay passed. |
 | 8 | 2 | Test cleaning, chunking, and indexing | Complete | 2026-12-19 | Root `.venv/bin/python -m pytest` passed all 180 tests in 151.14s, including 16 added cases. Disposable Compose PostgreSQL/pgvector and mocked IOQS and embedding traffic. No application changes required. |
 | 9 | 3 | Finish manual repair and close background ingestion | Complete | 2026-12-24 | [Worker, dashboard and manual repair checks passed](step_09/progress.md#913-verification) |
-| 10 | 4 | Question API and protected retrieval dashboard | Pending | — | Ranked evidence, metadata and citation checks |
+| 10 | 4 | Public search, question API and private history | In progress | — | [Approved scope and checkpoints](step_10/checkpoints.md) |
 | 11 | 4 | Stateless MCP server | Pending | — | Real client and FastAPI parity |
 | 12 | 4 | Connect ChatGPT through diagnostics.rag-ai.org | Pending | — | Live tool, links and access checks |
 | 13 | 5 | AI-assisted cleaning | Pending | — | Verbatim preservation and retrieval comparison |
 | 14 | 5 | AWS EC2 release | Pending | — | One-time PostgreSQL transfer and ChatGPT verification on the new host |
 
 ## Notes
+
+2026-12-24 · [10A.1](step_10/progress.md) replaces the root redirect with public Arabic navigation and applies the shared purple theme. Search and reader use fixed examples pending Part B.
+
+2026-12-24 · [10A.2](step_10/progress.md#10a2-verification--2026-12-24) adds private retrieval history with disposable verification. The development database still needs the new migration before using the history pages. Recording remains deferred to 10B.3.
+
+2026-12-24 · [Part A main review](step_10/progress.md#main-review-of-part-a) passed 430 tests and 19 subtests. Both checkpoints are implemented. Browser verification remains open and Step 10 is in progress. Part B has not started.
+
+### Step 10 preparation · 2026-12-24
+
+Moved the shared embedding client, model registry, vector operations and tests from `src/retrieval/` to `src/embeddings/` so ingestion can use them independently of question retrieval. Updated callers, Alembic metadata imports and both maps. Function names, database tables, migration history and embedding behavior are unchanged. The public search, question API and private history screens remain pending.
+
+Full regression passed 424 tests and 19 subtests in 95.64 seconds. Verified 155 code map paths and declarations, regenerated the ingestion map and passed its consistency check.
+
+**2026-12-24 · Step 10 decisions.** The [approved specification](step_10/step_10_spec.md) separates public search from private diagnostics. Autonomous UI and history work precedes reviewed live retrieval batches. To simplify storage, retain ordered chunk IDs and scores with the question instead of snapshots. Current text may change or disappear. Step 11 will record the question sent to MCP through the same boundary. Step 12 keeps the landing page public.
 
 ### Roadmap revision · 2026-12-23
 
