@@ -12,7 +12,7 @@ Track the [approved master plan](master_plan.md). Record completion dates as YYY
 | 6 | 2 | Test the IOQS client, mirroring and durable scan history | Complete | 2026-12-15 | `.venv/bin/python -m pytest` passed all 50 tests including 35 new cases. Verified migrations, pagination, lifecycle, cleanup, atomic rollback, replay, historical reports, resource isolation and deletion review. Two existing SQLModel deprecation warnings in the embedding repository. Separate [live IOQS page check](data_api_ssot.md) passed. |
 | 7 | 2 | Implement cleaning, chunking, and indexing | Complete | 2026-12-19 | All 12 checkpoints verified. Final root `.venv/bin/python -m pytest -q` passed 164 tests and 4 subtests in 153.42s. Disposable migration checks and production corpus replay passed. |
 | 8 | 2 | Test cleaning, chunking, and indexing | Complete | 2026-12-19 | Root `.venv/bin/python -m pytest` passed all 180 tests in 151.14s, including 16 added cases. Disposable Compose PostgreSQL/pgvector and mocked IOQS and embedding traffic. No application changes required. |
-| 9 | 3 | Finish manual repair and close background ingestion | In progress | — | [Repair implemented, 9.13 verification in progress](step_09/progress.md#913-verification) |
+| 9 | 3 | Finish manual repair and close background ingestion | Complete | 2026-12-24 | [Worker, dashboard and manual repair checks passed](step_09/progress.md#913-verification) |
 | 10 | 4 | Question API and protected retrieval dashboard | Pending | — | Ranked evidence, metadata and citation checks |
 | 11 | 4 | Stateless MCP server | Pending | — | Real client and FastAPI parity |
 | 12 | 4 | Connect ChatGPT through diagnostics.rag-ai.org | Pending | — | Live tool, links and access checks |
@@ -47,7 +47,7 @@ The [structural audit](chunking_quality.md) checked 28,585 extracted passages an
 
 ### Step 9 verification · 2026-12-24
 
-[Manual repair and worker verification](step_09/progress.md#912-manual-repair) passed automated review including disposable Redis and PostgreSQL delivery and a forced stop. The running job card uses one explicit confirmation after independent worker termination checks. Full regression passed 424 tests and 19 subtests. Step 9 remains open for [remaining checks](current_step_issues.md). Step 10 has not started.
+[Manual repair and worker verification](step_09/progress.md#912-manual-repair) passed automated review including disposable Redis and PostgreSQL delivery and a forced stop. The running job card uses one explicit confirmation after independent worker termination checks. Full regression passed 424 tests and 19 subtests. The operator confirmed all remaining [Postman and browser checks](step_09/progress.md#913-verification) passed, completing Step 9.
 
 ### Earlier notes
 

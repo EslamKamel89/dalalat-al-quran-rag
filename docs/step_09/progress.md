@@ -2,7 +2,7 @@
 
 [Checkpoint plan](checkpoints.md) · [Open issues](../current_step_issues.md) · [Project progress](../progress.md)
 
-**9.12 implemented and reviewed. Step 9 remains in progress.** The [9.13 verification record](#913-verification) lists remaining operator checks.
+**Step 9 completed on 2026-12-24.** All [acceptance checks](#913-verification) passed.
 
 **2026-12-23 · Additional verification outside the checkpoints.** The [development runs and access checks](../progress.md#development-verification-2026-12-23) exercised the dashboard with real IOQS data. The [root route](../../src/main.py) redirects to the jobs list with HTTP 303. Its existing session guard sends signed-out visitors to login. The [redirect regression](../../src/ingestion/tests/storage/test_dashboard.py) covers both paths. Dashboard and login tests passed 27 cases, and the operator confirmed the manual check. Under the [revised roadmap](../master_plan.md#active-roadmap), 9.13 includes the [full worker and dashboard checks](checkpoints.md#step-9-acceptance-checks) before Step 10 retrieval begins. Accepted checkpoint records are unchanged.
 
@@ -20,8 +20,8 @@
 | 9.4 | Coordinator execution and interrupted scan safety | Complete | 2026-12-22 | Inline and claimed execution share the coordinator. Verified cancellation, preserved milestones and default worker startup. |
 | 9.8 | Private job list and start action | Complete | 2026-12-23 | Static review, PostgreSQL pagination, manual refresh and JSON start. |
 | 9.9 | Private job detail and actions | Complete | 2026-12-23 | Main review passed. See [verification](#main-review-of-99). |
-| 9.12 | Manual repair action for Postman and the dashboard | Implemented | — | Automated checks passed. Manual client verification remains. |
-| 9.13 | Complete the entry point and hand off | In progress | — | [Verification](#913-verification) |
+| 9.12 | Manual repair action for Postman and the dashboard | Complete | 2026-12-24 | Postman and dashboard repair verified. |
+| 9.13 | Complete the entry point and hand off | Complete | 2026-12-24 | [Verification](#913-verification) |
 
 ## 9.12 manual repair
 
@@ -39,7 +39,7 @@ The cancellation route and transaction moved intact. Their function syntax trees
 - Separate disposable Compose exercise used a database lock to pause an empty embed-only job after claim. Forced worker termination and verified it was stopped. The saved job remained RUNNING. Replacement returned 409, authenticated repair returned 200 and repeat repair returned 409. Restarted the worker and separately replaced job 1. PostgreSQL showed job 1 FAILED and job 2 COMPLETED with one attempt and a finish time each. Removed only the disposable stack. No development ingestion or provider requests.
 - Active graceful stop passed in another isolated stack. With the worker blocked on a generation table lock after claim, Compose stop waited for release. PostgreSQL recorded COMPLETED, one attempt and a finish time. The worker exited with code 0.
 - Boundary coverage includes [coordinator interruption](../../src/ingestion/tests/storage/test_coordinator.py) around creation, inventory finalization, reporting and phase transition, [operator cancellation](../../src/articles/tests/ingestion/test_operator_cancellation.py) across pages, preparation, chunk writes, embedding dispatch, in-flight requests and activation, and [delivery tests](../../src/ingestion/tests/worker/test_deliveries.py) for exclusive claim, duplicate delivery and interrupted handoff.
-- **Still open.** Verify actual Postman and browser workflows on disposable jobs, including responsive navigation, confirmation and duplicate clicks, focused polling, expiry and logout. Record the remaining manual evidence against the [acceptance checks](checkpoints.md#step-9-acceptance-checks) before closure.
+- **Operator confirmation · 2026-12-24.** The operator confirmed all remaining [acceptance checks](checkpoints.md#step-9-acceptance-checks) passed, including repair through Postman and the dashboard, responsive navigation, action confirmation, duplicate-click prevention, focused polling, terminal polling shutdown, session expiry and logout.
 
 ## Checkpoint 9.2 batches
 
