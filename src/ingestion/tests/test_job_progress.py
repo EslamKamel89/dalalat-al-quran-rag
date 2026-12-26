@@ -6,7 +6,11 @@ import pytest
 
 from src.articles.models.storage import SourceType
 from src.core.config.settings import Settings
-from src.ingestion.models.jobs import IngestionJobStatus as Status, IngestionMode, IngestionPhase
+from src.ingestion.models.jobs import (
+    IngestionJobStatus as Status,
+    IngestionMode,
+    IngestionPhase,
+)
 from src.ingestion.repositories.dashboard_detail import pinned_model
 from src.ingestion.routes.dashboard_params import positive_id
 from src.ingestion.services.ingestion import resolve_phases
@@ -32,17 +36,24 @@ def test_phase_plan(mode: IngestionMode, status: Status) -> None:
     job.phase = plan[0] if status == Status.QUEUED else plan[-1]
     progress = job_progress(job)
     assert [p.phase for p in progress.phases] == list(IngestionPhase)
-    assert [p.phase for p in progress.phases if p.state != "Not applicable"] == list(plan)
+    assert [p.phase for p in progress.phases if p.state != "Not applicable"] == list(
+        plan
+    )
     states = [p.state for p in progress.phases if p.phase in plan]
     if status == Status.QUEUED:
         assert states == ["Pending"] * len(plan)
         assert progress.queue_wait == progress.refreshed_at - STAMP
     else:
         assert states[:-1] == ["Complete"] * (len(plan) - 1)
-        assert states[-1] == {
-            Status.RUNNING: "Current", Status.COMPLETED: "Complete",
-            Status.CANCELLED: "Cancelled", Status.FAILED: "Failed",
-        }[status]
+        assert (
+            states[-1]
+            == {
+                Status.RUNNING: "Current",
+                Status.COMPLETED: "Complete",
+                Status.CANCELLED: "Cancelled",
+                Status.FAILED: "Failed",
+            }[status]
+        )
 
 
 def test_interrupted_plan_and_event_times() -> None:
@@ -51,11 +62,21 @@ def test_interrupted_plan_and_event_times() -> None:
     job.finished_at = STAMP + timedelta(seconds=10)
     job.last_dispatch_outcome = "private broker error"
     progress = job_progress(job)
-    assert [p.state for p in progress.phases] == ["Complete", "Complete", "Failed", "Not reached"]
-    assert progress.elapsed == timedelta(seconds=8) and progress.queue_wait == timedelta(seconds=2)
+    assert [p.state for p in progress.phases] == [
+        "Complete",
+        "Complete",
+        "Failed",
+        "Not reached",
+    ]
+    assert progress.elapsed == timedelta(
+        seconds=8
+    ) and progress.queue_wait == timedelta(seconds=2)
     assert progress.dispatch is None
     assert [label for _, label in progress.timeline] == [
-        "Created", "Latest dispatch", "Execution started", "Finished",
+        "Created",
+        "Latest dispatch",
+        "Execution started",
+        "Finished",
     ]
     assert all(at.tzinfo == UTC for at, _ in progress.timeline)
     job.mode = IngestionMode.EMBED_ONLY
@@ -74,12 +95,18 @@ def test_cancelled_before_start() -> None:
 
 
 def test_action_boundaries() -> None:
-    settings = Settings.model_construct(ingestion_recovery_grace_seconds=17, ingestion_recovery_cooldown_seconds=29)
+    settings = Settings.model_construct(
+        ingestion_recovery_grace_seconds=17, ingestion_recovery_cooldown_seconds=29
+    )
     job = article_job(Status.QUEUED)
     for seconds, reason in [(17, "grace"), (46, "cooldown")]:
         edge = STAMP + timedelta(seconds=seconds)
         before = recovery_eligibility(job, settings, edge - timedelta(microseconds=1))
-        assert not before.allowed and before.eligible_at == edge and reason in before.reason
+        assert (
+            not before.allowed
+            and before.eligible_at == edge
+            and reason in before.reason
+        )
         assert recovery_eligibility(job, settings, edge).allowed
         job.last_recovery_at = edge
     job.cancellation_requested_at = STAMP
@@ -92,9 +119,21 @@ def test_action_boundaries() -> None:
 
 def test_legacy_pin_exposes_only_known_scalar_settings() -> None:
     model = EmbeddingModel(
-        id=8, provider="fixture", model_name="test", dimensions=3, version="1",
-        configuration={"encoding": {"private": True}, "max_input_tokens": True, "input_format_version": "1"},
+        id=8,
+        provider="fixture",
+        model_name="test",
+        dimensions=3,
+        version="1",
+        configuration={
+            "encoding": {"private": True},
+            "max_input_tokens": True,
+            "input_format_version": "1",
+        },
     )
     pin = pinned_model(model)
     assert pin and pin.input_format_version == "1"
-    assert pin.encoding is None and pin.max_input_tokens is None and "private" not in repr(pin)
+    assert (
+        pin.encoding is None
+        and pin.max_input_tokens is None
+        and "private" not in repr(pin)
+    )

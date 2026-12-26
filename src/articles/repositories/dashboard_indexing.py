@@ -9,7 +9,12 @@ from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from src.articles.schemas.dashboard import ChunkPage, GenerationPage, InputSource
-from src.articles.models.storage import Article, DocumentChunk, DocumentGeneration, SourceType
+from src.articles.models.storage import (
+    Article,
+    DocumentChunk,
+    DocumentGeneration,
+    SourceType,
+)
 from src.articles.repositories.dashboard import PAGE_SIZE, Projection, read_mappings
 from src.embeddings.models.embeddings import ChunkEmbedding, EmbeddingModel
 
@@ -31,7 +36,10 @@ def owned_chunks(article_id: int) -> tuple[ColumnElement[bool], ...]:
 
 
 async def read_index_page(
-    session: AsyncSession, article_id: int, generation: int | None, part: int,
+    session: AsyncSession,
+    article_id: int,
+    generation: int | None,
+    part: int,
 ) -> GenerationPage | ChunkPage | None:
     if part > (2**63 - 1) // PAGE_SIZE:
         return None
@@ -39,15 +47,22 @@ async def read_index_page(
     offset = (part - 1) * PAGE_SIZE
     if generation is None:
         versions = (
-            select(g, m).outerjoin(m, col(m.id) == g.embedding_model_id)
-            .where(*article_build(article_id)).order_by(col(g.id).desc())
+            select(g, m)
+            .outerjoin(m, col(m.id) == g.embedding_model_id)
+            .where(*article_build(article_id))
+            .order_by(col(g.id).desc())
         )
-        builds = (await session.exec(versions.offset(offset).limit(PAGE_SIZE + 1))).all()
+        builds = (
+            await session.exec(versions.offset(offset).limit(PAGE_SIZE + 1))
+        ).all()
         if not builds and part > 1:
             return None
         return {
-            "rows": builds[:PAGE_SIZE], "more": len(builds) > PAGE_SIZE, "part": part,
-            "build": None, "embeddings": {},
+            "rows": builds[:PAGE_SIZE],
+            "more": len(builds) > PAGE_SIZE,
+            "part": part,
+            "build": None,
+            "embeddings": {},
         }
 
     # An empty build is valid, but article 42 cannot open article 17's build.
@@ -56,7 +71,8 @@ async def read_index_page(
     if build is None:
         return None
     query = (
-        select(c).join(g, col(g.id) == c.generation_id)
+        select(c)
+        .join(g, col(g.id) == c.generation_id)
         .where(*owned_chunks(article_id), col(g.id) == generation)
         .order_by(col(c.chunk_index))
     )
@@ -70,44 +86,68 @@ async def read_index_page(
         # chunk 92 remains visible even if it has no stored vectors.
         metadata = (
             select(e.chunk_id, m, func.vector_dims(e.embedding))
-            .select_from(e).join(m, col(m.id) == e.embedding_model_id)
+            .select_from(e)
+            .join(m, col(m.id) == e.embedding_model_id)
             .where(col(e.chunk_id).in_([row.id for row in rows]))
             .order_by(col(e.chunk_id), col(m.id))
         )
         for chunk_id, model, dimensions in (await session.exec(metadata)).all():
             embeddings.setdefault(chunk_id, []).append((model, dimensions))
     return {
-        "rows": rows, "more": len(result) > PAGE_SIZE, "part": part,
-        "build": build, "embeddings": embeddings,
+        "rows": rows,
+        "more": len(result) > PAGE_SIZE,
+        "part": part,
+        "build": build,
+        "embeddings": embeddings,
     }
 
 
 async def read_input_source(
-    session: AsyncSession, article_id: int, generation_id: int, chunk_id: int,
+    session: AsyncSession,
+    article_id: int,
+    generation_id: int,
+    chunk_id: int,
 ) -> InputSource | None:
     if max(article_id, generation_id, chunk_id) >= 2**63:
         return None
     # A failed build can still have a preview before any vector exists.
     a, g, c = Article, DocumentGeneration, DocumentChunk
-    chunk_version: sa.ColumnElement[datetime | None] = col(c.source_version_at).label("chunk_version")
+    chunk_version: sa.ColumnElement[datetime | None] = col(c.source_version_at).label(
+        "chunk_version"
+    )
     query = (
         Projection(
-            col(a.name), col(a.updated_at), col(a.last_ingestion_time), col(g.embedding_model_id),
-            col(g.source_ingested_at), col(g.source_version_at), chunk_version,
-            col(c.section), col(c.content), col(c.token_count),
+            col(a.name),
+            col(a.updated_at),
+            col(a.last_ingestion_time),
+            col(g.embedding_model_id),
+            col(g.source_ingested_at),
+            col(g.source_version_at),
+            chunk_version,
+            col(c.section),
+            col(c.content),
+            col(c.token_count),
         )
         .select_from(a)
         .join(g, col(g.source_id) == a.id)
         .join(c, col(c.generation_id) == g.id)
-        .where(*owned_chunks(article_id), col(a.id) == article_id,
-               col(g.id) == generation_id, col(c.id) == chunk_id)
+        .where(
+            *owned_chunks(article_id),
+            col(a.id) == article_id,
+            col(g.id) == generation_id,
+            col(c.id) == chunk_id,
+        )
     )
     row = (await read_mappings(session, query)).one_or_none()
     return cast(InputSource, dict(row)) if row is not None else None
 
 
 async def read_vector(
-    session: AsyncSession, article_id: int, generation_id: int, chunk_id: int, model_id: int,
+    session: AsyncSession,
+    article_id: int,
+    generation_id: int,
+    chunk_id: int,
+    model_id: int,
 ) -> str | None:
     if max(article_id, generation_id, chunk_id, model_id) >= 2**63:
         return None
@@ -118,10 +158,14 @@ async def read_vector(
         .join(DocumentGeneration, col(DocumentGeneration.source_id) == Article.id)
         .join(DocumentChunk, col(DocumentChunk.generation_id) == DocumentGeneration.id)
         .join(ChunkEmbedding, col(ChunkEmbedding.chunk_id) == DocumentChunk.id)
-        .join(EmbeddingModel, col(EmbeddingModel.id) == ChunkEmbedding.embedding_model_id)
+        .join(
+            EmbeddingModel, col(EmbeddingModel.id) == ChunkEmbedding.embedding_model_id
+        )
         .where(
-            *owned_chunks(article_id), col(Article.id) == article_id,
-            col(DocumentGeneration.id) == generation_id, col(DocumentChunk.id) == chunk_id,
+            *owned_chunks(article_id),
+            col(Article.id) == article_id,
+            col(DocumentGeneration.id) == generation_id,
+            col(DocumentChunk.id) == chunk_id,
             col(EmbeddingModel.id) == model_id,
         )
     )

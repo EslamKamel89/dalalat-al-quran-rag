@@ -5,6 +5,7 @@ Revises: 826905648d0f
 Create Date: 2026-12-19 15:19:07.443130
 
 """
+
 from typing import Sequence, Union
 
 from alembic import op
@@ -12,8 +13,8 @@ import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
 # revision identifiers, used by Alembic.
-revision: str = '071b7cb014c1'
-down_revision: Union[str, Sequence[str], None] = '826905648d0f'
+revision: str = "071b7cb014c1"
+down_revision: Union[str, Sequence[str], None] = "826905648d0f"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
@@ -33,12 +34,18 @@ def upgrade() -> None:
     # keep failed_phase=NULL because their exact phase was never recorded.
     op.add_column(
         TABLE,
-        sa.Column("local_only", sa.Boolean(), server_default=sa.false(), nullable=False),
+        sa.Column(
+            "local_only", sa.Boolean(), server_default=sa.false(), nullable=False
+        ),
     )
     # ingestion_jobs.phase already owns this PostgreSQL type.
     phase = postgresql.ENUM(
-        "synchronize", "prepare", "chunk", "embed",
-        name="ingestion_phase", create_type=False,
+        "synchronize",
+        "prepare",
+        "chunk",
+        "embed",
+        name="ingestion_phase",
+        create_type=False,
     )
     op.add_column(TABLE, sa.Column("failed_phase", phase, nullable=True))
 
@@ -59,7 +66,8 @@ def downgrade() -> None:
     # The old schema cannot distinguish job 43's local failure from an IOQS
     # failure. Lock before checking so a concurrent write cannot lose history.
     op.execute("LOCK TABLE ingestion_job_items IN ACCESS EXCLUSIVE MODE")
-    op.execute("""
+    op.execute(
+        """
         DO $$
         BEGIN
             IF EXISTS (
@@ -69,7 +77,8 @@ def downgrade() -> None:
                 RAISE EXCEPTION 'Downgrade would lose local-only or failure-phase history';
             END IF;
         END $$;
-    """)
+    """
+    )
     op.drop_constraint(OUTCOME, TABLE, type_="check")
     op.create_check_constraint(OUTCOME, TABLE, MIRROR_OUTCOME)
     op.drop_column(TABLE, "failed_phase")

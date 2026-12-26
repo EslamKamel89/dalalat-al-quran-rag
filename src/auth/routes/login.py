@@ -108,7 +108,9 @@ async def login(
     origin = request.headers.get("origin")
     if origin and origin != settings.public_origin:
         pr("origin_mismatch: check APP_PUBLIC_ORIGIN", "Auth.login")
-        return render_login(request, settings, JOBS, 403, "Could not verify the request.")
+        return render_login(
+            request, settings, JOBS, 403, "Could not verify the request."
+        )
 
     destination = return_page(next_page)
     token = request.cookies.get("login_csrf")
@@ -122,9 +124,7 @@ async def login(
     try:
         if not await backend.allow_attempt(request):
             pr("rate_limited", "Auth.login")
-            return render_login(
-                request, settings, destination, 429, "Try again later."
-            )
+            return render_login(request, settings, destination, 429, "Try again later.")
         pr("attempt_allowed", "Auth.login")
         assert settings.admin_password_hash is not None
         await asyncio.to_thread(
@@ -199,7 +199,10 @@ async def logout(
     response = Response(status_code=204, headers={"Cache-Control": "no-store"})
     for name in ("admin_session", "admin_csrf"):
         response.delete_cookie(
-            name, path="/", secure=settings.environment == "production",
-            httponly=name == "admin_session", samesite="strict",
+            name,
+            path="/",
+            secure=settings.environment == "production",
+            httponly=name == "admin_session",
+            samesite="strict",
         )
     return response

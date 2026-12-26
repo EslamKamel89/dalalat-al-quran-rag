@@ -1,0 +1,66 @@
+<div class="text-center">
+  <div class="ornament mb-3" aria-hidden="true">۞</div>
+  <h2 class="text-xl font-bold text-primary sm:text-2xl">
+    عدد المقاطع: {{ rows|length }} · عدد المقالات: {{ article_count }}
+  </h2>
+  <p class="mx-auto mt-2 max-w-2xl leading-7 text-base-content/75">
+    السؤال المرسل: <bdi class="whitespace-pre-wrap wrap-anywhere">{{ question }}</bdi>
+  </p>
+</div>
+{% for row in rows %}
+  <article
+    x-data="{ expanded: $el.dataset.expanded === 'true' }"
+    :data-expanded="String(expanded)"
+    @click="expanded = !expanded"
+    class="reading-card block cursor-pointer hover:border-primary/40 hover:shadow-md motion-safe:transition"
+  >
+    <div class="text-center">
+      <h3 class="result-title text-2xl leading-relaxed wrap-anywhere text-primary sm:text-3xl">{{ row.title }}</h3>
+      {% if row.section and row.section != row.title %}
+        <span class="block text-sm leading-6 wrap-anywhere text-base-content/70">{{ row.section }}</span>
+      {% endif %}
+    </div>
+    <div aria-hidden="true" class="mx-auto my-4 flex max-w-xs items-center gap-3">
+      <span class="h-px flex-1 bg-linear-to-l from-accent/40 to-transparent"></span>
+      <span class="grid size-3 rotate-45 place-items-center border border-accent/50">
+        <span class="size-1 bg-accent"></span>
+      </span>
+      <span class="h-px flex-1 bg-linear-to-r from-accent/40 to-transparent"></span>
+    </div>
+    <p id="passage-{{ row.chunk_id }}" class="result-passage text-lg leading-9 wrap-anywhere sm:text-xl sm:leading-10">{{ row.content }}</p>
+    <button type="button" class="btn btn-ghost btn-sm mx-auto my-3 flex rounded-full text-primary"
+            aria-controls="passage-{{ row.chunk_id }}" :aria-expanded="expanded">
+      <span x-text="expanded ? 'طيّ المقطع' : 'عرض المقطع كاملًا'">عرض المقطع كاملًا</span>
+      <svg aria-hidden="true" viewBox="0 0 20 20" class="size-4 fill-none stroke-current motion-safe:transition-transform" :class="{ 'rotate-180': expanded }">
+        <path d="m4 7 6 6 6-6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </button>
+    <div class="flex flex-wrap items-center justify-between gap-3 border-t border-primary/10 pt-4">
+      <a @click.stop class="btn btn-primary group rounded-full"
+         href="{{ url_for('chunk_citation', upstream_id=row.upstream_id, generation_id=row.generation_id, chunk_id=row.chunk_id).path }}">
+        عرض المقال عند المقطع
+        <svg aria-hidden="true" viewBox="0 0 24 24" class="size-5 fill-none stroke-current motion-safe:transition-transform motion-safe:group-hover:-translate-x-1">
+          <path d="M20 12H4m7-7-7 7 7 7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </a>
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="badge badge-primary h-8 gap-2 rounded-full ps-3 pe-1 text-sm font-bold shadow-sm">
+          الترتيب
+          <span class="grid size-6 place-items-center rounded-full bg-base-100 text-primary tabular-nums">{{ row.rank }}</span>
+        </span>
+        <span lang="en" dir="ltr" class="inline-flex min-h-8 items-center gap-2 rounded-full bg-primary/5 px-3 py-1 text-sm text-primary">
+          Cosine Similarity
+          <bdi dir="ltr" class="font-bold tabular-nums">{{ "%.3f"|format(row.score) }}</bdi>
+        </span>
+      </div>
+    </div>
+  </article>
+{% else %}
+  <div class="reading-card text-center">
+    <svg aria-hidden="true" viewBox="0 0 24 24" class="mx-auto mb-4 size-10 fill-none stroke-primary/60" stroke-width="1.5" stroke-linecap="round">
+      <circle cx="10" cy="10" r="7"/>
+      <path d="m15 15 6 6M7 10h6"/>
+    </svg>
+    <p class="text-lg leading-8">لم نعثر على نتائج ذات صلة بسؤالك. جرّب إعادة صياغته أو استخدام كلمات أخرى.</p>
+  </div>
+{% endfor %}

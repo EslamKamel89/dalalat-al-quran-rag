@@ -1,4 +1,7 @@
 {% set theme = "dalalat" -%}
+{% macro asset_url(path) -%}
+  {{ url_for('static', path=path) }}?v={{ request.app.state.static_dir.joinpath(path).stat().st_mtime_ns }}
+{%- endmacro -%}
 <!doctype html>
 <html
   data-theme="{{ theme }}"
@@ -9,10 +12,10 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{% block title %}Dalalat al-Quran{% endblock %}</title>
-    <link rel="stylesheet" href="{{ url_for('static', path='css/app.css') }}" />
+    <link rel="stylesheet" href="{{ asset_url('css/app.css') }}" />
     {% if interactive | default(false) %}
-    <script defer src="{{ url_for('static', path='js/htmx.min.js') }}"></script>
-    <script defer src="{{ url_for('static', path='js/alpine.min.js') }}"></script>
+    <script defer src="{{ asset_url('js/htmx.min.js') }}"></script>
+    <script defer src="{{ asset_url('js/alpine.min.js') }}"></script>
     {% endif %} {% block head %}{% endblock %}
   </head>
   <body class="min-h-screen bg-base-200 leading-relaxed text-base-content">

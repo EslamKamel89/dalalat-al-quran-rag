@@ -64,17 +64,24 @@ async def read_job_page(session: AsyncSession, page: int) -> JobPage:
     # the user is viewing older history. Its status cannot prove worker health.
     active_query = ordered.where(
         col(IngestionJob.source_type) == SourceType.ARTICLE,
-        col(IngestionJob.status).in_((IngestionJobStatus.QUEUED, IngestionJobStatus.RUNNING)),
+        col(IngestionJob.status).in_(
+            (IngestionJobStatus.QUEUED, IngestionJobStatus.RUNNING)
+        ),
     ).limit(1)
     active = (await session.exec(active_query)).first()
-    history = (await session.exec(ordered.offset((page - 1) * PAGE_SIZE).limit(PAGE_SIZE))).all()
+    history = (
+        await session.exec(ordered.offset((page - 1) * PAGE_SIZE).limit(PAGE_SIZE))
+    ).all()
     refreshed_at = datetime.now(UTC)
 
     def summarize(job: IngestionJob, failures: int) -> JobSummary:
         return JobSummary(job, failures, execution_duration(job, refreshed_at))
 
     return JobPage(
-        page, pages, total, refreshed_at,
+        page,
+        pages,
+        total,
+        refreshed_at,
         summarize(*active) if active is not None else None,
         [summarize(*row) for row in history],
     )

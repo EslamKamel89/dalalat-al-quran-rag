@@ -65,11 +65,9 @@ def chunk_article(
     chunk_overlap = settings.chunk_overlap_tokens
     if chunk_overlap >= chunk_size:
         raise ValueError("Chunk overlap must be smaller than chunk size")
-    for passage in passages:
-        get_metadata(passage)["token_count"] = count_tokens(
-            passage.page_content, encoding=configuration.encoding
-        )
 
+    # Measure complete paragraphs during preparation. Citation offsets still
+    # use the original lines, including the two newlines at each break.
     groups: list[list[Document]] = prepare_passage_groups(
         configuration=configuration,
         passages=passages,

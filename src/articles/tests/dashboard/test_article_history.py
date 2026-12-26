@@ -9,7 +9,11 @@ from src.articles.models.storage import SourceType
 from src.articles.services.lifecycle import MirrorAction
 from src.articles.tests.dashboard.examples import URL, seed_articles
 from src.ingestion.models.jobs import (
-    IngestionJob, IngestionJobItem, IngestionJobStatus, IngestionMode, IngestionPhase,
+    IngestionJob,
+    IngestionJobItem,
+    IngestionJobStatus,
+    IngestionMode,
+    IngestionPhase,
 )
 
 HISTORY = URL + "/1?tab=history"
@@ -17,20 +21,36 @@ HX = {"HX-Request": "true"}
 START = datetime(2026, 2, 1, 9, tzinfo=UTC)
 
 
-async def record(session, number, *, created=START, resource=SourceType.ARTICLE,
-                 status=IngestionJobStatus.COMPLETED, **values):
+async def record(
+    session,
+    number,
+    *,
+    created=START,
+    resource=SourceType.ARTICLE,
+    status=IngestionJobStatus.COMPLETED,
+    **values,
+):
     local = values.get("local_only")
     job = IngestionJob(
-        id=number, source_type=resource, created_at=created, started_at=created,
-        finished_at=created + timedelta(minutes=1), page_size=20, attempts=1,
+        id=number,
+        source_type=resource,
+        created_at=created,
+        started_at=created,
+        finished_at=created + timedelta(minutes=1),
+        page_size=20,
+        attempts=1,
         mode=IngestionMode.EMBED_ONLY if local else IngestionMode.FULL,
-        phase=IngestionPhase.EMBED, status=status,
+        phase=IngestionPhase.EMBED,
+        status=status,
     )
     session.add(job)
     await session.flush()
     fields = {
-        "source_type": SourceType.ARTICLE, "source_id": 1, "upstream_id": 100,
-        "title": f"قديم {number}", "action": MirrorAction.UPDATE,
+        "source_type": SourceType.ARTICLE,
+        "source_id": 1,
+        "upstream_id": 100,
+        "title": f"قديم {number}",
+        "action": MirrorAction.UPDATE,
     }
     session.add(IngestionJobItem(job_id=number, **{**fields, **values}))
 
@@ -41,15 +61,32 @@ def test_history_evidence(dashboard):
     async def verify():
         await seed_articles(sessions, 1)
         async with sessions.begin() as session:
-            await record(session, 1, title="<script>قديم</script>", failed=True,
-                         failed_phase=IngestionPhase.CHUNK, incompatible_generation_id=73)
+            await record(
+                session,
+                1,
+                title="<script>قديم</script>",
+                failed=True,
+                failed_phase=IngestionPhase.CHUNK,
+                incompatible_generation_id=73,
+            )
             await record(session, 2, local_only=True, action=None)
-            await record(session, 3, is_missing=True, action=None,
-                         snapshot_ingested_at=START, snapshot_deleted_at=START)
-            await record(session, 4, failed=True, action=None, status=IngestionJobStatus.FAILED)
+            await record(
+                session,
+                3,
+                is_missing=True,
+                action=None,
+                snapshot_ingested_at=START,
+                snapshot_deleted_at=START,
+            )
+            await record(
+                session, 4, failed=True, action=None, status=IngestionJobStatus.FAILED
+            )
             await record(session, 5, status=IngestionJobStatus.FAILED)
         response = await client.get(HISTORY)
-        assert response.status_code == 200 and response.headers["cache-control"] == "no-store"
+        assert (
+            response.status_code == 200
+            and response.headers["cache-control"] == "no-store"
+        )
         page = BeautifulSoup(response.text, "html.parser")
         assert "عنوان طويل" in page.select_one("#article-title").text
         panel = page.select_one("#article-panel")
@@ -58,8 +95,15 @@ def test_history_evidence(dashboard):
         assert "عنوان طويل" not in panel.text and "PRIVATE_HTML" not in page.text
         rows = {int(row.th.text): row for row in panel.select("tbody tr")}
         assert list(rows) == [5, 4, 3, 2, 1]
-        assert rows[1].td.select_one('bdi[lang="ar"][dir="rtl"]').text == "<script>قديم</script>"
-        assert "completed" in rows[1].text and "update" in rows[1].text and "chunk" in rows[1].text
+        assert (
+            rows[1].td.select_one('bdi[lang="ar"][dir="rtl"]').text
+            == "<script>قديم</script>"
+        )
+        assert (
+            "completed" in rows[1].text
+            and "update" in rows[1].text
+            and "chunk" in rows[1].text
+        )
         assert rows[1].time["datetime"] == START.isoformat()
         assert str(START + timedelta(minutes=1)) in rows[1].details.text
         assert rows[1].select("dd")[-1].text == "73"
@@ -85,13 +129,17 @@ def test_history_requires_both_identities_and_resources(dashboard):
             await record(session, 3, upstream_id=101)
             await record(session, 4, resource=SourceType.TAG)
             await record(session, 5, source_type=SourceType.TAG)
-            await record(session, 6, resource=SourceType.TAG, source_type=SourceType.TAG)
+            await record(
+                session, 6, resource=SourceType.TAG, source_type=SourceType.TAG
+            )
         response = await client.get(HISTORY, headers=HX)
         assert response.status_code == 200 and "No records match" in response.text
         assert "قديم" not in response.text and "The upstream ID alone" in response.text
         async with sessions.begin() as session:
             await record(session, 7)
-        panel = BeautifulSoup((await client.get(HISTORY, headers=HX)).text, "html.parser")
+        panel = BeautifulSoup(
+            (await client.get(HISTORY, headers=HX)).text, "html.parser"
+        )
         assert [row.th.text for row in panel.select("tbody tr")] == ["7"]
 
     run(verify())
@@ -109,11 +157,16 @@ def test_history_pagination_and_return(dashboard):
                 await record(session, number)
         params = {"q": "عنوان طويل", "deleted": "no", "page": "2"}
         detail = await client.get(URL + "/1", params=params)
-        target = BeautifulSoup(detail.text, "html.parser").select_one("#tab-history")["href"]
+        target = BeautifulSoup(detail.text, "html.parser").select_one("#tab-history")[
+            "href"
+        ]
         first = await client.get(target, headers=HX)
         panel = BeautifulSoup(first.text, "html.parser")
         assert not panel.html and first.headers["cache-control"] == "no-store"
-        assert [int(row.th.text) for row in panel.select("tbody tr")] == [1, *range(21, 2, -1)]
+        assert [int(row.th.text) for row in panel.select("tbody tr")] == [
+            1,
+            *range(21, 2, -1),
+        ]
         assert not panel.select_one('[rel="prev"]')
         link = panel.select_one('[rel="next"]')["href"]
         assert dict(httpx.URL(link).params) == {**params, "tab": "history", "part": "2"}
@@ -122,7 +175,9 @@ def test_history_pagination_and_return(dashboard):
         assert not second.select_one('[rel="next"]')
         previous = second.select_one('[rel="prev"]')["href"]
         assert (await client.get(previous, headers=HX)).text == first.text
-        restored = await client.get(link, headers={**HX, "HX-History-Restore-Request": "true"})
+        restored = await client.get(
+            link, headers={**HX, "HX-History-Restore-Request": "true"}
+        )
         page = BeautifulSoup(restored.text, "html.parser")
         assert page.select_one("#article-panel") == second.div
         back = page.select_one("#article-detail header a")["href"]
@@ -130,6 +185,8 @@ def test_history_pagination_and_return(dashboard):
         results = BeautifulSoup((await client.get(back)).text, "html.parser")
         assert results.tbody.td.text == "1"
         for part in ("0", "-1", "3", "bad", str(2**63 - 1)):
-            assert (await client.get(HISTORY + "&part=" + part, headers=HX)).status_code == 404
+            assert (
+                await client.get(HISTORY + "&part=" + part, headers=HX)
+            ).status_code == 404
 
     run(verify())

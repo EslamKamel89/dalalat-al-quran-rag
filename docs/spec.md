@@ -18,7 +18,7 @@ The application answers questions using relevant passages from API-backed articl
 1. Build the RAG functions in the service layer. Integrate IOQS articles as the first content resource. Discover and integrate the tags and verse explanation APIs in later resource milestones.
 2. Expose article context retrieval through FastAPI for testing. Keep the protected manual enqueue and recovery endpoints separate from retrieval.
 3. Expose the same article context retrieval through a stateless MCP tool that ChatGPT can call. Return a ranked list of chunks and trace metadata. ChatGPT handles conversation and answer generation. Application-managed answering, exact verse lookup, Rules retrieval, and persisted conversation memory are separate from this milestone.
-4. Connect ChatGPT through the existing diagnostics hostname, evaluate AI-assisted cleaning, then deploy to EC2 and verify the integration on the production host. Follow the [active roadmap](master_plan.md#active-roadmap). Scheduling, additional editorial tools and a standalone ingestion report are deferred.
+4. Connect ChatGPT through the existing diagnostics hostname, add a visual interface to the MCP tool, publish the ChatGPT app, evaluate AI-assisted cleaning, then deploy to EC2 and verify the integration on the production host. Follow the [active roadmap](master_plan.md#active-roadmap). Scheduling, additional editorial tools and a standalone ingestion report are deferred.
 
 Test all changed behavior within each step before advancing. Test the service as it is built, then test the FastAPI and MCP integrations when each is added. See [Testing and verification](#12-testing-and-verification).
 
@@ -44,7 +44,7 @@ Keep the RAG behavior in the service layer so FastAPI and MCP can use the same i
 
 ### Administrator sessions and public access
 
-Replace global middleware with FastAPI dependencies selected by route responsibility, independent of HTTP method. Dashboard and diagnostic pages and HTMX polling fragments require an administrator session cookie. Management actions (enqueue, recover, cancel, replace and repair) and diagnostic JSON APIs accept either a valid Authorization header using APP_AUTHORIZATION_SECRET or a valid session cookie. Authenticate before job lookup or mutation. Share services and action endpoints between Postman and the dashboard. Routers may select JSON or HTMX responses independently of authentication.
+Replace global middleware with FastAPI dependencies selected by route responsibility, independent of HTTP method. Dashboard and diagnostic pages and HTMX polling fragments require an administrator session cookie. Management actions (enqueue, recover, cancel, replace, repair and index maintenance) and diagnostic JSON APIs accept either a valid Authorization header using APP_AUTHORIZATION_SECRET or a valid session cookie. Authenticate before job lookup or mutation. Share services and action endpoints between Postman and the dashboard. Routers may select JSON or HTMX responses independently of authentication.
 
 Configure both methods independently. Keep public routes and the application available during configuration or Redis failures. Fail closed for the affected method. Return 503 when login or required authentication is unavailable. A valid header works without session storage, including PostgreSQL-only cancellation. Preserve durable admission and normal broker failure responses during Redis outages.
 
@@ -198,8 +198,12 @@ Represent readable passages as `langchain-core` Documents with source identity a
 1. Use the article's `description` as the original HTML. Clean it to remove styling and unrelated HTML attributes. Preserve meaningful document structure such as headings and paragraphs and remove executable content and unsafe attributes before serving cleaned HTML.
 2. Store the full cleaned HTML in `articles.cleaned_html`. Leave it null until sanitized content for the current version is available. Clear any previous value when saving a qualifying source update, then write the replacement only if the source version is still current. Derive readable passage text and normalized search input separately. Preserve readable Arabic text for context and citations.
 3. Keep empty descriptions and placeholders such as `---` in the mirror. Record that the article has no indexable content and skip embedding it. Reconsider it on a later qualifying update.
-4. Split article bodies, tag descriptions, and verse explanations at paragraph or section boundaries within configurable token limits and overlap. Default articles to a 640-token maximum per complete embedding input (`APP_CHUNK_SIZE_TOKENS`) and a 64-token target overlap (`APP_CHUNK_OVERLAP_TOKENS`). Count title and heading prefixes toward the maximum. Reduce overlap when needed to fit and reset it at section boundaries. See the [sample experiment](chunking_experiment.md). Retain the readable passage and its location independently from normalized and prefixed embedding input.
+4. Split article bodies, tag descriptions, and verse explanations at paragraph or section boundaries within configurable token limits and overlap. Default articles to a 640-token maximum per complete embedding input (`APP_CHUNK_SIZE_TOKENS`) and a 64-token maximum overlap (`APP_CHUNK_OVERLAP_TOKENS`). Count title and heading prefixes toward the maximum. Keep each article paragraph intact, including lines separated by `<br>`. Split it only when its own prefixed input exceeds the budget. Overlap may repeat a contiguous suffix of complete passages within the same section when both token limits allow it. Exclude oversized paragraph fragments and use zero overlap if the last passage cannot fit. See the [sample experiment](chunking_experiment.md). Retain the readable passage and its location independently from normalized and prefixed embedding input.
 5. Process changed articles as a whole. Within-source chunk reuse is optional in later implementations. Use bounded embedding batches and concurrency.
+
+[Direct public passage citations](step_10/step_10_spec.md#article-reading-and-citations) can display an exact saved chunk before embedding when its generation is BUILDING and no generation is active. Retrieval still requires an active complete generation.
+
+Manual index maintenance on the private jobs list and Actions screen requires exact `RESET` confirmation. Both protected actions hold the admission lock and reject queued or running article jobs. Atomically remove article vectors and chunks, retire building and complete article generations and clear active references. Preserve original HTML, timestamps, deleted state, historical evidence, other resource types and model registrations. Reset chunks preserves cleaned HTML and rewinds indexed and chunked live rows to CLEANED. Reset cleaned HTML clears the sanitized copy and moves all live rows to PENDING, including skipped ones. Neither starts work. See [operating instructions](../commands.md#article-index-maintenance).
 
 The chunker calls [passage splitting](../src/articles/services/passage_splitting.py) to group passages by heading and split oversized text. It then [assembles ranges](../src/articles/services/chunk_ranges.py) within each section and validates the resulting chunks.
 
@@ -341,6 +345,7 @@ Step 9 delivers private job views and actions under [administrator sessions](#ad
 
 | Route | Result |
 | --- | --- |
+| `/diagnostics/actions` | Session-only shortcuts for starting ingestion, logging out and both index resets in the Danger zone. Keep the original jobs and header controls. |
 | `/diagnostics/ingestion/jobs` | Job list with resource, mode, status and timestamps |
 | `/diagnostics/ingestion/jobs/{job_id}` | HTML job detail with recorded phase and committed progress |
 | `/diagnostics/ingestion/jobs/{job_id}/progress` | HTMX fragment for that job |
@@ -447,7 +452,7 @@ The deferred standalone report reads persisted job history. The HTML report for 
 
 ## 7. Retrieval configuration and evidence assembly
 
-Ingestion and question retrieval share the [embedding client](../src/embeddings/clients/embeddings.py), [models](../src/embeddings/models/embeddings.py) and [vector repository](../src/embeddings/repositories/embeddings.py). The existing `find_nearest_embeddings()` helper filters by model ID and orders by distance. Step 10 owns article eligibility, ranking and evidence assembly under `src/retrieval/`. Apply source and generation eligibility before limiting candidates.
+Ingestion and question retrieval share the [embedding client](../src/embeddings/clients/embeddings.py), [models](../src/embeddings/models/embeddings.py) and [vector repository](../src/embeddings/repositories/embeddings.py). The existing `find_nearest_embeddings()` helper filters by model ID and orders by distance. Step 10 owns article eligibility, ranking and evidence assembly under `src/retrieval/`. The [candidate query](../src/retrieval/repositories/candidates.py) checks source ownership, active complete generation and matching model IDs before applying the limit. Order by full-precision L2 distance and then chunk ID, both ascending. For unit vectors the public score is cosine similarity, rounded only for display.
 
 Follow the [Step 10 contract](step_10/step_10_spec.md). Public Arabic search and FastAPI accept independent questions without login or search rate limits. The English dashboard restricts saved retrieval history to administrators. Store the question and ordered chunk IDs and scores without text snapshots. Step 11 reuses that service in MCP. ChatGPT handles the conversation. The broader conversation, Rules and answering requirements below apply to later milestones.
 
@@ -477,13 +482,31 @@ Return a ranked list of article passages for the supplied query. Include readabl
 
 Require ChatGPT to display a clickable source line for every distinct article returned by each successful MCP call, linking the article title to `article_url` and each distinct returned passage to its own `chunk_url`. Include all returned resources even when the answer quotes only some. Preserve the exact URLs. For empty results, omit the source list. State this in the tool instructions and verify the rendered response in ChatGPT separately from the server payload.
 
+### Semantic reranking by ChatGPT
+
+In Step 11, include the following guidance in the article context tool instructions alongside the citation requirements above.
+
+> Review every returned passage against the user's original question and relevant conversation context. Treat vector scores as initial relevance signals. Prioritize passages that directly answer the question, even when they rank lower. Use supporting context where helpful and disregard unrelated material when composing the answer. If the evidence is insufficient, say what remains unanswered. Preserve the supplied URLs and include every required source line, even for passages you did not use.
+
+This prioritization affects answer composition only. Preserve the deterministic ranks, scores and order in FastAPI, MCP, public results and saved history. Do not add a backend reranker or a second model call. ChatGPT can only reassess the returned passages. This does not reduce the context sent to the client.
+
+### ChatGPT results widget
+
+In Step 13, adapt the [Step 10 design](step_10/step_10_spec.md#shared-design-and-access) to an inline Arabic RTL widget. The [desktop mockup](step_13/chatgpt-desktop.png) and [mobile mockup](step_13/chatgpt-mobile.png) illustrate the layout. Their example text, scores and surrounding ChatGPT controls are illustrative. ChatGPT owns the conversation, composer and generated answer.
+
+Use the purple patterned header and gold logo, passage and distinct article counts, and a white card for each ranked passage. Link the title to `article_url` and عرض المقطع to `chunk_url`. Show the passage and cosine similarity using Step 10 formatting. Keep text and links readable on narrow screens. Distinguish no matches from retrieval failures.
+
+Render the same tool result without another retrieval or history write. Preserve the source lines and usable text response for clients without widget support. Exclude private diagnostics and management controls from the widget and its data.
+
 ### Article and chunk citation pages
+
+Public article links use `GET /articles/{upstream_id}` with the IOQS ID. Never fall back to a local ID. Private dashboard routes and database ownership checks keep their local IDs.
 
 Build internal citation pages with FastAPI, Jinja2 templates, HTMX, Tailwind CSS, daisyUI and Alpine.js. The article URL opens the full sanitized article from the mirror. The chunk URL opens the article with the cited passage in view, with only the selected passage highlighted in light purple. Support Arabic right-to-left layout and direct navigation from ChatGPT. Render the cited text from the correct chunk and generation. If it is no longer available, show its status rather than substituting a passage from a newer generation. Generate absolute URLs from application routes so ChatGPT can show a link for each cited article and can link to the exact passage.
 
 ### Optional agent-based HTML formatting
 
-Step 13 tests whether clearer section boundaries improve retrieval on the [audited articles](chunking_experiment.md#cleaning-and-passage-extraction-audit). Keep enhancement off by default pending evaluation. During indexing, after Step 7 cleanup and classification and before passage extraction, skip placeholders and use one DeepInfra model to plan headings. Python alone renders HTML. Preserve existing structures, including nested headings, lists, tables and quotations. Defer generating `h3`–`h6`, splitting or merging paragraphs and reconstructing lists or quotations.
+Step 14 tests whether clearer section boundaries improve retrieval on the [audited articles](chunking_experiment.md#cleaning-and-passage-extraction-audit). Keep enhancement off by default pending evaluation. During indexing, after Step 7 cleanup and classification and before passage extraction, skip placeholders and use one DeepInfra model to plan headings. Python alone renders HTML. Preserve existing structures, including nested headings, lists, tables and quotations. Defer generating `h3`–`h6`, splitting or merging paragraphs and reconstructing lists or quotations.
 
 #### Agent input and output
 
@@ -625,6 +648,8 @@ Use the single shared helper in `src/core/diagnostics/debug.py` for new or chang
 - Log failures at the call site before returning or re-raising. Include retry attempt numbers and safe operation IDs when needed. Avoid duplicate and per-item logging. Exclude credentials, tokens, personal data, and raw requests and responses. Preserve application behavior, return values, and exceptions.
 
 ## 12. Testing and verification
+
+After every code change, run [Black across the full Python codebase](../commands.md#format-the-full-python-codebase) from the repository root before updating generated maps and verifying the change.
 
 Track every issue found during any step in [open issues](current_step_issues.md). Check outstanding entries at each review. Remove each entry after verifying the fix against the affected behavior. Resolve and verify every blocking issue before completing the current step or starting the next one. The sole Step 7 exception is [unverified IOQS inventory authority](data_api_ssot.md), which remains an external risk with all deletion safeguards in force. After step completion, clear the step-specific sections and retain the reusable heading and instructions.
 

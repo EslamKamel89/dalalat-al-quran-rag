@@ -66,7 +66,9 @@ def test_coordinator_routes(database, coordinator, monkeypatch, mode, claimed):
     }[mode]
 
     resolver = AsyncMock(wraps=embedding_configuration.resolve_embedding_configuration)
-    monkeypatch.setattr(embedding_configuration, "resolve_embedding_configuration", resolver)
+    monkeypatch.setattr(
+        embedding_configuration, "resolve_embedding_configuration", resolver
+    )
     snapshots = []
 
     def substitute(name):
@@ -95,15 +97,22 @@ def test_coordinator_routes(database, coordinator, monkeypatch, mode, claimed):
         if claimed:
             monkeypatch.setattr(worker, "get_settings", lambda: settings)
             job_id = await jobs.start_ingestion_job(
-                sessions, mode=mode, initial_phase=ingestion.resolve_phases(mode)[0],
-                page_size=settings.ioqs_page_size, queue_only=True,
+                sessions,
+                mode=mode,
+                initial_phase=ingestion.resolve_phases(mode)[0],
+                page_size=settings.ioqs_page_size,
+                queue_only=True,
             )
             # Deliver job 42 twice. Only its first claim may enter the phase plan.
             for _ in range(2):
-                await worker.handle_delivery(sessions, job_id=job_id, source_type=SourceType.ARTICLE)
+                await worker.handle_delivery(
+                    sessions, job_id=job_id, source_type=SourceType.ARTICLE
+                )
         else:
             kwargs = {} if mode == IngestionMode.FULL else {"mode": mode}
-            job_id = await ingestion.run_ingestion(sessions, settings=settings, **kwargs)
+            job_id = await ingestion.run_ingestion(
+                sessions, settings=settings, **kwargs
+            )
         job = await only_job(sessions)
         assert job.attempts == 1
         assert events == expected
@@ -207,8 +216,14 @@ def test_coordinator_errors(database, coordinator, monkeypatch, point):
 @pytest.mark.parametrize(
     "point",
     [
-        "before_creation", "creation", "before_finalization", "finalization",
-        "report", "prepare", "before_transition", "transition",
+        "before_creation",
+        "creation",
+        "before_finalization",
+        "finalization",
+        "report",
+        "prepare",
+        "before_transition",
+        "transition",
     ],
 )
 def test_coordinator_cancellation(database, coordinator, monkeypatch, point):
@@ -267,7 +282,9 @@ def test_coordinator_cancellation(database, coordinator, monkeypatch, point):
             "before_finalization": "synchronize",
             "transition": "chunk",
         }.get(point, "prepare")
-        assert job.inventory_complete == (point not in ("creation", "before_finalization"))
+        assert job.inventory_complete == (
+            point not in ("creation", "before_finalization")
+        )
 
     run(verify())
 
@@ -278,7 +295,9 @@ def test_page_size_mismatch(database, coordinator):
 
     async def verify():
         job_id = await jobs.start_ingestion_job(
-            sessions, mode=IngestionMode.FULL, initial_phase=IngestionPhase.SYNCHRONIZE,
+            sessions,
+            mode=IngestionMode.FULL,
+            initial_phase=IngestionPhase.SYNCHRONIZE,
             page_size=2,
         )
         # A new default of 20 conflicts with the admitted size of 2.

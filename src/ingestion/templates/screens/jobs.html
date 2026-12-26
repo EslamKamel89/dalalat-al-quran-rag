@@ -1,5 +1,5 @@
 {% extends "dashboard/templates/layouts/layout.html" %}
-{% from "ingestion/templates/components/job_submission.html" import submission_script %}
+{% from "ingestion/templates/components/job_submission.html" import submission_script, submission_state %}
 {% set page_title = "Ingestion jobs" %}
 {% from "ingestion/templates/components/job_fields.html" import stamp, duration, mode_label, status_badge with context %}
 
@@ -8,13 +8,7 @@
   {% set list_url = url_for("jobs_page").path %}
   <div
     class="min-w-0 space-y-6"
-    x-data='{
-    mode: "",
-    pending: false,
-    result: null,
-    plans: {{ plans | tojson }},
-    get selectedPhases() { return this.plans[this.mode] || [] }
-}'
+    {{ submission_state(plans) }}
   >
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div
@@ -77,6 +71,7 @@
       Job status reflects saved records. It cannot confirm whether the worker is
       online.
     </p>
+    {% include "ingestion/templates/components/index_maintenance.html" %}
   </div>
   {{ submission_script(json_body=true) }}
 {% endblock %}

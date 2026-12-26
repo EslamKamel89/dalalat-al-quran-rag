@@ -13,13 +13,22 @@ Track the [approved master plan](master_plan.md). Record completion dates as YYY
 | 7 | 2 | Implement cleaning, chunking, and indexing | Complete | 2026-12-19 | All 12 checkpoints verified. Final root `.venv/bin/python -m pytest -q` passed 164 tests and 4 subtests in 153.42s. Disposable migration checks and production corpus replay passed. |
 | 8 | 2 | Test cleaning, chunking, and indexing | Complete | 2026-12-19 | Root `.venv/bin/python -m pytest` passed all 180 tests in 151.14s, including 16 added cases. Disposable Compose PostgreSQL/pgvector and mocked IOQS and embedding traffic. No application changes required. |
 | 9 | 3 | Finish manual repair and close background ingestion | Complete | 2026-12-24 | [Worker, dashboard and manual repair checks passed](step_09/progress.md#913-verification) |
-| 10 | 4 | Public search, question API and private history | In progress | — | [Approved scope and checkpoints](step_10/checkpoints.md) |
-| 11 | 4 | Stateless MCP server | Pending | — | Real client and FastAPI parity |
+| 10 | 4 | Public search, question API and private history | Complete | 2026-12-26 | [Main review, regression and operator acceptance](step_10/progress.md#main-review-and-acceptance) |
+| 11 | 4 | Stateless MCP server | Pending | — | Real client, FastAPI parity and ChatGPT reranking instructions |
 | 12 | 4 | Connect ChatGPT through diagnostics.rag-ai.org | Pending | — | Live tool, links and access checks |
-| 13 | 5 | AI-assisted cleaning | Pending | — | Verbatim preservation and retrieval comparison |
-| 14 | 5 | AWS EC2 release | Pending | — | One-time PostgreSQL transfer and ChatGPT verification on the new host |
+| 13 | 4 | [MCP interface and public ChatGPT app](master_plan.md#13-build-the-mcp-interface-and-publish-the-chatgpt-app) | Pending | — | Verify desktop and mobile UI, then publish and test both access paths |
+| 14 | 5 | AI-assisted cleaning | Pending | — | Verbatim preservation and retrieval comparison |
+| 15 | 5 | AWS EC2 release | Pending | — | One-time PostgreSQL transfer and ChatGPT verification on the new host |
 
 ## Notes
+
+2026-12-26 · [Step 10 completed](step_10/progress.md#main-review-and-acceptance). All six checkpoints passed. The operator confirmed responsive and interactive browser checks. Final regression passed 475 tests and 28 subtests. The review tightened active-generation citation checks and verified minimal history recording and protected maintenance. B24 retained the approved trade-off of greater evidence coverage for more stored context. The development database already had the history migration. Preserve backend ranking and the article 64 case for later ChatGPT evaluation.
+
+2026-12-25 · Step 11 will delegate [semantic reranking](spec.md#semantic-reranking-by-chatgpt) to ChatGPT through the MCP tool instructions. This lets ChatGPT use conversation context without another backend model or changes to B24. Step 11 checks the published tool instructions and payload parity. Step 12 checks actual answers and citation coverage.
+
+2026-12-25 · Step 10B.2 now supports [ranked passage selection](step_10/progress.md#ranked-selection) through the Python service. [B24](step_10/retrieval_b24_validation.md) is now the default for broader evidence coverage. Public search still uses examples.
+
+2026-12-25 · Step 13 adds a visual interface to the existing MCP tool before publishing a public ChatGPT app so readers can browse citations inside ChatGPT while direct MCP access remains available. Keep the [desktop](step_13/chatgpt-desktop.png) and [mobile](step_13/chatgpt-mobile.png) concepts for implementation review. AI-assisted cleaning moves to Step 14 and EC2 deployment to Step 15. Earlier dated notes retain their original numbering.
 
 2026-12-24 · [10A.1](step_10/progress.md) replaces the root redirect with public Arabic navigation and applies the shared purple theme. Search and reader use fixed examples pending Part B.
 

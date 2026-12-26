@@ -11,6 +11,7 @@ Run from the repository root in Bash with Docker running. Define the [shell help
 | Fix a failed database connection or check the schema | [Database checks](#database-checks) |
 | Delete development data and start over | [Reset development data](#reset-development-data) |
 | Run experiments with separate volumes | [Disposable playground](#disposable-playground) |
+| Format all Python code | [Black](#format-the-full-python-codebase) |
 | Install dependencies or run pytest | [Local setup and tests](#local-setup-and-tests) |
 | Create an Alembic revision | [New migrations](#new-migrations) |
 
@@ -93,6 +94,34 @@ After UI review, manually reinitialize the local database before real ingestion.
 
 ## Daily development
 
+### Article context API
+
+Send an anonymous JSON POST to `/retrieval/articles` on the API origin. In Postman select **Body → raw → JSON** and use the following body.
+
+```json
+{"question": "ما الفرق بين منه وفيه؟"}
+```
+
+A live request can incur an embedding charge and save the question. Configure the provider, active embedding model and `APP_PUBLIC_ORIGIN` first. History uses [migration 499fe46250f3](migrations/versions/499fe46250f3_add_retrieval_history.py). Existing active complete generations must match the selected model to return passages.
+
+- **200** returns a list in rank order. Higher cosine score and lower L2 distance mean a closer match. Follow `article_url` for the whole article or `chunk_url` for the highlighted passage. No matches returns `[]`.
+- **422** rejects an invalid question or extra fields. Send one nonblank string of at most 8,192 characters within the model token limit.
+- **503** indicates retrieval is unavailable. A history write failure alone does not change the response.
+
+### Retrieval settings
+
+Edit these API settings in `.env`. After changing them, run `dev up -d --no-deps --force-recreate api` with PostgreSQL and Redis already running. A restart alone retains the old container environment. The worker does not perform question retrieval.
+
+| Variable | B24 default | Meaning |
+| --- | ---: | --- |
+| `APP_RETRIEVAL_CANDIDATE_LIMIT` | 24 | Eligible passages fetched before selection |
+| `APP_RETRIEVAL_TOP_N_CHUNKS` | 8 | Maximum passages returned |
+| `APP_RETRIEVAL_PER_ARTICLE` | 3 | Maximum passages from one article |
+| `APP_RETRIEVAL_TOKEN_BUDGET` | 6800 | Total stored token counts, including titles and sections |
+| `APP_RETRIEVAL_MIN_SIMILARITY` | 0.35 | Inclusive minimum cosine similarity before rounding |
+
+Use integers satisfying `1 <= per_article <= top_n_chunks <= candidate_limit <= 100`, a token budget of 1–100,000 and a finite similarity between −1 and 1. Invalid values fail settings validation. See the [B24 validation](docs/step_10/retrieval_b24_validation.md) for the rationale and limitations. The API and ingestion worker share `APP_ACTIVE_EMBEDDING_MODEL`.
+
 ### Development dashboard access
 
 The development override publishes only `127.0.0.1:8123` on the Mac. Uvicorn listens on port 8000 inside the container. Set `APP_PUBLIC_ORIGIN` in the local `.env` to the exact browser origin used for sign-in.
@@ -104,7 +133,9 @@ The development override publishes only `127.0.0.1:8123` on the Mac. Uvicorn lis
 
 For a connector running on the Mac, the tunnel service URL is `http://127.0.0.1:8123`. After changing the origin, run `dev up -d --wait` to apply it. A login POST from another origin can return 403. The standard development command enables API reload. The worker runs separately.
 
-Open `/diagnostics/ingestion/jobs` on the chosen origin. A signed-out browser receives a 303 to `/login`. The public landing page at `/` links to the protected jobs page. Visit `/search` or submit a question from the homepage to preview fixed results. Open `/preview/article#chunk-2` to preview the second highlight. These examples do not call a provider or write history. After operator sign-in, expect the jobs page. Keep the tunnel token private. For [ChatGPT integration](docs/master_plan.md#12-connect-chatgpt-through-the-existing-hostname), use the dedicated MCP path on the same hostname. Verify anonymous MCP and citation access separately from authenticated dashboard and management access.
+Open `/articles/64` without cookies to read the mirrored article with IOQS upstream ID 64. A missing or unprepared article returns 404. A soft-deleted article returns 410. The protected `/diagnostics/articles/{article_id}` still uses the local ID.
+
+Open `/diagnostics/ingestion/jobs` on the chosen origin. A signed-out browser receives a 303 to `/login`. The public landing page at `/` links to the protected jobs page. Open `/search` for a blank form. Submitting from the homepage or search page runs live retrieval, incurs provider usage and can save a question. See [API prerequisites](#article-context-api). Only the standalone reader at `/preview/article#chunk-2` still shows fixed examples. After operator sign-in, expect the jobs page. Keep the tunnel token private. For [ChatGPT integration](docs/master_plan.md#12-connect-chatgpt-through-the-existing-hostname), use the dedicated MCP path on the same hostname. Verify anonymous MCP and citation access separately from authenticated dashboard and management access.
 
 ### Start an initialized app
 
@@ -256,6 +287,16 @@ python3.13 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt -r requirements-test.txt
 ```
 
+### Format the full Python codebase
+
+Black is the default Python formatter. After every code change, run this from the repository root, including after edits to tests, migrations or scripts.
+
+```bash
+black .
+```
+
+The dot selects the whole repository using Black’s normal exclusions. If Black is unavailable on your PATH, install it with `.venv/bin/python -m pip install black` and run `.venv/bin/python -m black .`. Review the diff before updating maps and running tests. Formatting can move source lines referenced by the ingestion map.
+
 ### Run the full suite
 
 ```bash
@@ -308,6 +349,12 @@ npm run build
 | Alpine.js and Tajawal | `npm run build:dashboard` | `/static/js/alpine.min.js` and `/static/fonts/` files |
 
 Edit the CSS source and rebuild after template class or theme changes. The development bind mount exposes `src/static/` immediately. Refresh the page after rebuilding. The current Dockerfile copies the generated files with `src/`, so build them before building the image. Node.js is only needed at build time.
+
+### CSS and JavaScript cache busting
+
+Use the shared [base layout](src/core/templates/layouts/base.html) macro `{{ asset_url('js/public.js') }}` for every local stylesheet and script. Pass a fixed path relative to `src/static/`. Each full page render appends the compiled file’s modification time in nanoseconds, for example `/static/js/public.js?v=1798119677299374307`. This covers app.css, HTMX, Alpine.js and public.js. A build that rewrites a file can change its timestamp even if its content is identical.
+
+After building, reload the full page to get the new URLs. An HTMX fragment swap leaves the current document head in place. Check that the rebuilt file’s `v` changed and that the CDN includes query parameters in its cache key. Fonts and images keep their existing URLs.
 
 ## Login styling and configuration
 
@@ -377,6 +424,23 @@ await fetch("/logout", { method: "POST", headers: { "X-CSRF-Token": csrf } });
 
 Logout requires the cookie session even for API clients. Expect 204 after revocation. A 503 during logout means revocation is unconfirmed. Retry when Redis is available.
 
+### Dashboard actions
+
+Open **Actions** at `/diagnostics/actions` from the sidebar or mobile menu. **Start ingestion** opens the same five-mode picker and confirmation as the jobs list. Use **Refresh jobs** after submission to check the saved result. A queued or running job disables starting and both resets. Follow its job link to inspect progress and refresh Actions when it finishes. **Log out** revokes the current session without cancelling jobs. The header logout remains available.
+
+### Article index maintenance
+
+Both actions permanently remove article chunks and embeddings. Existing passage links lose their saved content and search remains unavailable until new generations publish. Back up data you need, verify the target environment and wait for active ingestion to finish. Original articles, generation metadata, job history and retrieval records remain.
+
+Open **Actions → Danger zone** or **Ingestion jobs → Index maintenance**. Choose one scope and type `RESET` in its dialog. For Postman use the management header and send JSON `{"confirmation":"RESET"}` to the corresponding POST route.
+
+| Action | Route | Next manual action |
+|---|---|---|
+| Reset chunks | `/ingestion/articles/reset-chunks` | Keep cleaned HTML. Run Chunk, inspect the new passages, then run Embed. |
+| Reset cleaned HTML | `/ingestion/articles/reset-cleaned-html` | Clear sanitized HTML. Run Prepare to recheck all live articles including skipped rows, then Chunk and Embed. |
+
+Check the committed deletion counts. Neither action starts a job. Full can run the entire pipeline when ready. A 409 means ingestion is active. If the response is lost, inspect the articles dashboard before retrying.
+
 ### Repair an abandoned job
 
 Only a technical administrator can confirm that execution has stopped. Elapsed time, a frozen counter or a lost browser connection cannot establish this. Prefer **Cancel job** for live work.
@@ -402,7 +466,7 @@ Only a technical administrator can confirm that execution has stopped. Elapsed t
 
 ### Private retrieval history and manual cleanup
 
-Apply [migration 499fe46250f3](migrations/versions/499fe46250f3_add_retrieval_history.py) through the [existing database upgrade](#upgrade-an-existing-database) before opening **Retrieval history** at `/diagnostics/retrieval/history`. The list starts empty. The public preview never records questions. Automatic recording belongs to 10B.3.
+Apply [migration 499fe46250f3](migrations/versions/499fe46250f3_add_retrieval_history.py) through the [existing database upgrade](#upgrade-an-existing-database) before opening **Retrieval history** at `/diagnostics/retrieval/history`. Validated submissions to `POST /search` and `POST /retrieval/articles` use the public and API channels respectively. Recording is best effort. Opening a page or following a citation does not record a question.
 
 Sign in and select **View** to inspect the submitted question, channel, outcome and saved order. The current title or passage may have changed or disappeared. Keep questions private. To exercise the screens with isolated examples, run `.venv/bin/python -m pytest -q --tb=short src/retrieval/tests/storage/test_history.py`.
 

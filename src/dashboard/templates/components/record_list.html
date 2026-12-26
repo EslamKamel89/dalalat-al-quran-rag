@@ -1,7 +1,7 @@
 {% macro card(heading, title, note) %}
-<section aria-labelledby="{{ heading }}" class="overflow-hidden rounded-2xl border border-base-300 bg-base-100 shadow-sm">
+<section aria-labelledby="{{ heading }}" class="overflow-hidden rounded-2xl border border-primary/10 bg-base-100 shadow-sm shadow-primary/5">
     <div class="flex flex-wrap items-center justify-between gap-2 p-4 sm:p-5">
-        <h2 id="{{ heading }}" class="text-lg font-bold">{{ title }}</h2>
+        <h2 id="{{ heading }}" class="text-lg font-bold text-primary">{{ title }}</h2>
         <span class="text-sm text-base-content/70">{{ note }}</span>
     </div>
     {{ caller() }}
@@ -9,10 +9,10 @@
 {% endmacro %}
 
 {% macro table(heading, caption, columns, descending=false) %}
-<div class="overflow-x-auto border-y border-base-300" role="region" aria-labelledby="{{ heading }}" tabindex="0">
+<div class="overflow-x-auto border-y border-primary/10" role="region" aria-labelledby="{{ heading }}" tabindex="0">
     <table class="table w-full text-start whitespace-nowrap tabular-nums">
         <caption class="sr-only">{{ caption }}</caption>
-        <thead class="bg-base-200 text-sm text-base-content/80">
+        <thead class="bg-base-200 text-xs tracking-wide text-base-content/75 uppercase">
             <tr>
                 {% for column in columns %}
                 <th scope="col"{% if column == descending %} aria-sort="descending"{% endif %}>{{ column }}</th>
@@ -27,13 +27,15 @@
 
 {% macro view(url, label) %}
 <td class="sticky right-0 bg-base-100 text-end">
-    <a class="btn btn-primary btn-soft btn-sm" href="{{ url }}" aria-label="{{ label }}">View</a>
+    <a class="btn btn-primary btn-soft btn-sm rounded-full px-4" href="{{ url }}" aria-label="{{ label }}">View
+        <svg class="size-3.5" viewBox="0 0 16 16" stroke="currentColor" fill="none" aria-hidden="true"><path d="M2 8h12m-5-5 5 5-5 5" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </a>
 </td>
 {% endmacro %}
 
 {% macro empty(id, title, hint) %}
 <div id="{{ id }}" class="border-t border-base-300 px-6 py-14 text-center">
-    <h3 class="text-lg font-bold">{{ title }}</h3>
+    <h3 class="text-lg font-bold text-primary">{{ title }}</h3>
     <p class="mt-2 text-base-content/70">{{ hint }}</p>
 </div>
 {% endmacro %}

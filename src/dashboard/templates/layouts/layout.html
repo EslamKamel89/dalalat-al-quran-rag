@@ -2,61 +2,119 @@
 {% set interactive = true %}
 {% block title %}{{ page_title }} · {{ super() }}{% endblock %}
 
+{% block head %}
+<script>
+    // Restore the desktop rail before the browser lays out the first screen.
+    try {
+        if (localStorage.getItem('dashboard.sidebar.compact') === 'true') {
+            document.documentElement.classList.add('sidebar-compact')
+        }
+    } catch { /* Use the expanded layout when storage is unavailable. */ }
+</script>
+<link rel="preload" as="image" media="(min-width: 1024px)" href="{{ url_for('static', path='images/valley.png') }}">
+<link rel="preload" as="image" media="(min-width: 1024px)" href="{{ url_for('static', path='images/lattice.svg') }}">
+{% endblock %}
+
+{% set sections = [
+    ("jobs_page", "Ingestion jobs", "Start an article job or review previous runs."),
+    ("articles_page", "Articles", "Explore the article library, chunks and embeddings."),
+    ("retrieval_history", "Retrieval history", "Review saved questions and the passages returned in rank order."),
+    ("actions_page", "Actions", "Manage ingestion, your session and the article index.")
+] %}
+{# /diagnostics/ingestion/jobs/42 keeps Ingestion jobs selected in both menus. #}
+{% set active = namespace(route="", label="", path="", hint="") %}
+{% for route, label, hint in sections %}
+    {% set path = url_for(route).path %}
+    {% if request.url.path == path or request.url.path.startswith(path ~ "/") %}
+        {% set active.route = route %}
+        {% set active.label = label %}
+        {% set active.path = path %}
+        {% set active.hint = hint %}
+    {% endif %}
+{% endfor %}
+
+{% macro section_icon(route) %}
+<svg class="size-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+     stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    {% if route == "jobs_page" %}
+    <path d="M3 5h18v14H3z M3 13h5l2 3h4l2-3h5 M12 2v10m-3-3 3 3 3-3"/>
+    {% elif route == "actions_page" %}
+    <path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="17" r="2"/>
+    {% elif route == "articles_page" %}
+    <path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/>
+    {% else %}
+    <circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5M10.5 7v4l3 1.5"/>
+    {% endif %}
+</svg>
+{% endmacro %}
+
 {% macro navigation(mobile=false) %}
-<div class="relative isolate flex min-h-full flex-col overflow-hidden bg-base-content text-base-100">
-    <div class="flex h-20 items-center gap-3 border-b border-base-100/10 px-5">
+<div class="dashboard-rail relative isolate flex min-h-full flex-col overflow-hidden bg-secondary text-secondary-content">
+    <div class="flex items-center gap-2 px-4 py-6">
         <a href="{{ url_for('landing').path }}" aria-label="Dalalat al-Quran home"
-           class="flex shrink-0 items-center gap-3 rounded-lg focus-visible:outline-2">
-            <img src="{{ url_for('static', path='images/logo.png') }}" alt="" class="size-11 object-contain">
-            <strong class="whitespace-nowrap text-xl" {% if not mobile %}x-show="!compact"{% endif %}>Dalalat al-Quran</strong>
+           class="flex min-w-0 items-center gap-3 rounded-lg focus-visible:outline-2" title="Dalalat al-Quran home">
+            <img src="{{ url_for('static', path='images/logo.png') }}" alt="" class="size-12 shrink-0 object-contain">
+            <div class="min-w-0" {% if not mobile %}data-sidebar-label{% endif %}>
+                <strong class="block truncate text-lg">Dalalat al-Quran</strong>
+                <span class="text-xs text-secondary-content/75">Admin dashboard</span>
+            </div>
         </a>
         {% if mobile %}
-        <button type="button" class="btn btn-square ms-auto border-0 bg-base-100/10 text-base-100 shadow-none hover:bg-base-100/20" aria-label="Close menu"
+        <button type="button" class="btn btn-square btn-ghost ms-auto hover:bg-secondary-content/15" aria-label="Close menu"
                 @click="$refs.drawer.close()" autofocus>
             <svg viewBox="0 0 24 24" class="size-5" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 5l14 14M19 5 5 19"/></svg>
         </button>
         {% endif %}
     </div>
-    <nav aria-label="Main navigation" class="p-4 pt-8">
-        <p class="mb-3 px-3 text-sm text-base-100/70" {% if not mobile %}x-show="!compact"{% endif %}>Main navigation</p>
-        {% for route, label in [("jobs_page", "Ingestion jobs"), ("articles_page", "Articles"), ("retrieval_history", "Retrieval history")] %}
-        {% set path = url_for(route).path %}
-        {% set current = request.url.path == path or request.url.path.startswith(path ~ "/") %}
-        <a href="{{ path }}" {% if current %}aria-current="page"{% endif %} aria-label="{{ label }}" title="{{ label }}"
-           class="mb-1 flex h-13 items-center gap-3 rounded-xl px-4 font-bold {% if current %}bg-primary text-primary-content hover:brightness-105{% else %}hover:bg-base-100/10{% endif %}">
-            <svg class="size-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
-                {% if route == "jobs_page" %}
-                <rect x="3" y="4" width="18" height="16" rx="3"/>
-                <path d="M7 9h.1M11 9h6M7 15h.1M11 15h6"/>
-                {% elif route == "retrieval_history" %}
-                <circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/>
-                {% else %}
-                <path d="M5 3h10l4 4v14H5z M14 3v5h5 M9 12h6 M9 16h6"/>
-                {% endif %}
+    <nav aria-label="Main navigation" class="mx-3 space-y-2 border-t border-secondary-content/15 pt-6">
+        <p class="mb-4 px-4 text-xs font-bold tracking-widest text-secondary-content/70 uppercase"
+           {% if not mobile %}data-sidebar-label{% endif %}>Workspace</p>
+        {% for route, label, hint in sections %}
+        {% set current = active.route == route %}
+        <a href="{{ url_for(route).path }}" {% if current %}aria-current="page"{% endif %} aria-label="{{ label }}" title="{{ label }}"
+           class="flex min-h-13 items-center gap-3 rounded-2xl px-4 font-bold motion-safe:transition-colors
+                  {{ 'bg-base-100 text-primary shadow-lg' if current else 'text-secondary-content/90 hover:bg-secondary-content/15 hover:text-secondary-content' }}">
+            {{ section_icon(route) }}
+            <span class="min-w-0 flex-1 truncate" {% if not mobile %}data-sidebar-label{% endif %}>{{ label }}</span>
+            {% if current %}
+            <svg class="size-4 shrink-0" {% if not mobile %}data-sidebar-label{% endif %} viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true">
+                <path d="m6 3 5 5-5 5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
             </svg>
-            <span class="whitespace-nowrap" {% if not mobile %}x-show="!compact"{% endif %}>{{ label }}</span>
+            {% endif %}
         </a>
         {% endfor %}
     </nav>
-    <svg class="pointer-events-none absolute -bottom-12 -start-14 -z-10 size-80 text-primary/20"
-         viewBox="-100 -100 200 200" fill="none" stroke="currentColor" stroke-width=".65" aria-hidden="true">
-        {% for angle in range(0, 360, 30) %}
-        <path transform="rotate({{ angle }})" d="M0 0 23 40 0 96 -23 40Z M0 24 42 73 0 56 -42 73Z"/>
-        {% endfor %}
-    </svg>
+    <div class="mt-auto px-3 pt-28 pb-5">
+        <a href="{{ url_for('landing').path }}" aria-label="Public site" title="Public site"
+           class="flex h-12 items-center gap-3 rounded-2xl border border-secondary-content/20 bg-secondary/75 px-4 backdrop-blur-md hover:bg-primary">
+            <svg class="size-5 shrink-0" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7" fill="none" aria-hidden="true">
+                <path d="M10 5H4v15h15v-6M13 4h7v7M20 4 9 15" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <span class="truncate font-bold" {% if not mobile %}data-sidebar-label{% endif %}>Public site</span>
+        </a>
+    </div>
 </div>
 {% endmacro %}
 
+{% macro logout_button(classes) %}
+<button type="button" class="{{ classes }}"
+                    hx-post="{{ url_for('logout').path }}" hx-swap="none" hx-disabled-elt="this"
+                    hx-on::config-request="event.detail.headers['X-CSRF-Token'] = document.cookie.match(/(?:^|; *)admin_csrf=([^;]+)/)?.[1] || ''"
+                    hx-on::after-request="if ([204, 401].includes(event.detail.xhr.status)) location.replace('/login'); else document.getElementById('logout-error').hidden = false">
+                <svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                     stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5M10 12h11m-4-4 4 4-4 4"/>
+                </svg>
+                Log out
+            </button>
+{% endmacro %}
+
 {% block body %}
-<div class="flex min-h-dvh bg-base-100 font-dashboard"
+<div class="dashboard-shell flex min-h-dvh bg-base-200 font-dashboard"
      x-data="{
-         compact: false,
-         init() {
-             try { this.compact = localStorage.getItem('dashboard.sidebar.compact') === 'true' }
-             catch { /* Storage may be disabled. Keep the default expanded sidebar. */ }
-         },
+         compact: document.documentElement.classList.contains('sidebar-compact'),
          toggleSidebar() {
-             this.compact = !this.compact
+             this.compact = document.documentElement.classList.toggle('sidebar-compact')
              try { localStorage.setItem('dashboard.sidebar.compact', String(this.compact)) }
              catch { /* The toggle still works for this page. */ }
          },
@@ -72,57 +130,65 @@
      }"
      @keydown.meta.b.window="sidebarShortcut($event)"
      @resize.window="if (window.innerWidth >= 1024 && $refs.drawer.open) $refs.drawer.close()">
-    <aside id="sidebar" class="sticky top-0 hidden h-dvh shrink-0 overflow-y-auto transition-[width] motion-reduce:transition-none lg:block"
-           :class="compact ? 'w-21' : 'w-68'">
-        {{ navigation() }}
+    <aside id="sidebar" class="sticky top-0 hidden h-dvh shrink-0 py-3 ps-3 transition-[width] motion-reduce:transition-none lg:block">
+        <div class="h-full overflow-y-auto rounded-3xl bg-secondary shadow-lg shadow-primary/15">{{ navigation() }}</div>
     </aside>
     <dialog x-ref="drawer" id="drawer" aria-label="Main navigation"
-            class="fixed inset-y-0 start-0 end-auto m-0 h-dvh max-h-none w-76 max-w-[88vw] bg-base-content shadow-2xl backdrop:bg-base-content/50 backdrop:backdrop-blur-sm"
+            class="fixed inset-y-0 start-0 end-auto m-0 h-dvh max-h-none w-76 max-w-[88vw] rounded-e-3xl bg-secondary shadow-2xl backdrop:bg-base-content/50 backdrop:backdrop-blur-sm"
             @click.self="$refs.drawer.close()">
         {{ navigation(true) }}
     </dialog>
     <div class="flex min-w-0 flex-1 flex-col">
-        <header class="flex h-20 items-center justify-between gap-2 border-b border-base-300 px-4 sm:px-8">
+        <header class="flex min-h-17 items-center justify-between gap-2 border-b border-primary/10 bg-base-100 px-3 sm:px-7 lg:mx-4 lg:mt-3 lg:rounded-2xl lg:border lg:px-5">
             <div class="flex min-w-0 items-center gap-3">
-                <button type="button" class="btn btn-square btn-ghost hidden lg:inline-flex" aria-controls="sidebar"
+                <button type="button" class="btn btn-square btn-soft btn-primary hidden lg:inline-flex" aria-controls="sidebar"
                         :aria-expanded="!compact" :aria-label="compact ? 'Expand sidebar' : 'Collapse sidebar'" aria-keyshortcuts="Meta+B"
                         :title="compact ? 'Expand sidebar (⌘B)' : 'Collapse sidebar (⌘B)'" @click="toggleSidebar()">
                     <svg class="size-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
                         <rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/>
                     </svg>
                 </button>
-                <button type="button" class="btn btn-square btn-ghost lg:hidden" aria-controls="drawer"
+                <button type="button" class="btn btn-square btn-soft btn-primary lg:hidden" aria-controls="drawer"
                         aria-label="Open menu" aria-keyshortcuts="Meta+B" @click="$refs.drawer.showModal()">
                     <svg class="size-6" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
                         <path d="M3 6h18M3 12h18M3 18h18"/>
                     </svg>
                 </button>
-                <span class="truncate text-base font-bold lg:hidden">Dalalat al-Quran</span>
-                <span class="hidden border-s border-base-300 ps-5 font-bold lg:block">Admin dashboard</span>
+                <span class="truncate font-bold text-primary sm:hidden">Dalalat al-Quran</span>
+                <nav aria-label="Breadcrumb" class="breadcrumbs hidden min-w-0 text-sm font-bold text-primary sm:block">
+                    <ul>
+                        <li class="text-base-content/70">Admin dashboard</li>
+                        {% if request.url.path == active.path %}
+                        <li aria-current="page">{{ active.label }}</li>
+                        {% else %}
+                        <li><a href="{{ active.path }}">{{ active.label }}</a></li>
+                        <li aria-current="page">{{ page_title }}</li>
+                        {% endif %}
+                    </ul>
+                </nav>
             </div>
-            <button type="button" class="btn btn-ghost shrink-0 rounded-xl border-base-300 px-3 hover:bg-error/10 hover:text-error"
-                    hx-post="{{ url_for('logout').path }}" hx-swap="none" hx-disabled-elt="this"
-                    hx-on::config-request="event.detail.headers['X-CSRF-Token'] = document.cookie.match(/(?:^|; *)admin_csrf=([^;]+)/)?.[1] || ''"
-                    hx-on::after-request="if ([204, 401].includes(event.detail.xhr.status)) location.replace('/login'); else document.getElementById('logout-error').hidden = false">
-                <svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
-                     stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5M10 12h11m-4-4 4 4-4 4"/>
-                </svg>
-                Log out
-            </button>
+            {{ logout_button("btn btn-ghost shrink-0 rounded-xl border-primary/15 px-3 text-primary hover:bg-primary/10") }}
         </header>
         <div id="logout-error" role="alert" hidden>
             <p class="alert alert-error alert-soft rounded-none">Could not confirm logout. Reload the page and try again.</p>
         </div>
-        <section class="flex-1 bg-base-200/40 px-5 py-8 sm:p-10" aria-labelledby="page-title">
+        <section class="flex-1 px-4 py-6 sm:px-8 sm:py-8 xl:px-10" aria-labelledby="page-title">
             <div class="mx-auto max-w-6xl">
-                <h1 id="page-title" class="mb-7 flex items-center gap-3 text-2xl font-bold sm:text-3xl">
-                    <span class="h-7 w-1.5 rounded-full bg-primary"></span>{{ page_title }}
-                </h1>
+                <div class="mb-6 flex items-center gap-4">
+                    <span class="hidden size-13 shrink-0 place-items-center rounded-2xl bg-primary text-primary-content shadow-md shadow-primary/20 sm:grid">
+                        {{ section_icon(active.route) }}
+                    </span>
+                    <div class="min-w-0">
+                        <h1 id="page-title" class="wrap-anywhere text-2xl font-bold tracking-tight text-primary sm:text-3xl">{{ page_title }}</h1>
+                        {% if request.url.path == active.path %}
+                        <p class="mt-1 text-sm text-base-content/70">{{ active.hint }}</p>
+                        {% endif %}
+                    </div>
+                </div>
                 {% block content %}{% endblock %}
             </div>
         </section>
-        <footer class="border-t border-base-300 px-6 py-5 text-center text-sm text-base-content/70">
+        <footer class="px-6 py-5 text-center text-xs tracking-wide text-base-content/65">
             Dalalat al-Quran · Admin dashboard
         </footer>
     </div>

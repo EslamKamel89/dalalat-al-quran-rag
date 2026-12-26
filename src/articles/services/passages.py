@@ -43,6 +43,8 @@ class PassageMetadata(TypedDict):
     section: str | None
     start_offset: int
     end_offset: int
+    paragraph_index: NotRequired[int]
+    is_split: NotRequired[bool]
     source_type: NotRequired[str]
     source_id: NotRequired[int]
     upstream_id: NotRequired[int]
@@ -60,18 +62,20 @@ def _normalize_whitespace(text: str) -> str:
 
 def _iter_text_blocks(
     root: Tag,
-) -> Iterator[tuple[str, str]]:
+) -> Iterator[tuple[str, str, int | None]]:
     """Yield readable text blocks in document order without duplicating text."""
 
     buffer: list[str] = []
+    paragraph_index = -1
 
-    def flush(element_type: str) -> Iterator[tuple[str, str]]:
+    def flush(element_type: str) -> Iterator[tuple[str, str, int | None]]:
         text = _normalize_whitespace("".join(buffer))
         buffer.clear()
         if text:
-            yield element_type, text
+            yield element_type, text, paragraph_index if element_type == "p" else None
 
-    def walk(element: Tag, element_type: str) -> Iterator[tuple[str, str]]:
+    def walk(element: Tag, element_type: str) -> Iterator[tuple[str, str, int | None]]:
+        nonlocal paragraph_index
         for child in element.children:
             if isinstance(child, NavigableString):
                 buffer.append(str(child))
@@ -90,6 +94,9 @@ def _iter_text_blocks(
 
             if child.name in BLOCK_TAGS:
                 yield from flush(element_type)
+                # Both lines of <p>نور<br>الحق</p> share one paragraph_index.
+                if child.name == "p":
+                    paragraph_index += 1
                 yield from walk(child, child.name)
                 yield from flush(child.name)
                 continue
@@ -107,7 +114,7 @@ def extract_passages(html: str) -> list[Document]:
     passages: list[Document] = []
     current_section: str | None = None
     current_offset = 0
-    for element_type, text in _iter_text_blocks(root):
+    for element_type, text, paragraph_index in _iter_text_blocks(root):
         if element_type in HEADING_TAGS:
             current_section = text
         start_offset = current_offset
@@ -119,6 +126,8 @@ def extract_passages(html: str) -> list[Document]:
             "start_offset": start_offset,
             "end_offset": end_offset,
         }
+        if paragraph_index is not None:
+            metadata["paragraph_index"] = paragraph_index
         passage = Document(page_content=text, metadata=dict(metadata))
         passages.append(passage)
         current_offset = end_offset + len(PASSAGE_SEPARATOR)

@@ -25,21 +25,43 @@ def postgres_template(tmp_path_factory):
         "APP_PR_DEBUG": "false",
     }
     compose = [
-        "docker", "compose", "--env-file", os.devnull, "-p",
-        f"dalalat-storage-{uuid4().hex}", "-f", "compose.yaml", "-f", str(override),
+        "docker",
+        "compose",
+        "--env-file",
+        os.devnull,
+        "-p",
+        f"dalalat-storage-{uuid4().hex}",
+        "-f",
+        "compose.yaml",
+        "-f",
+        str(override),
     ]
 
     def run(*command):
         result = subprocess.run(
-            command, cwd=root, env=env, capture_output=True, text=True, timeout=180,
+            command,
+            cwd=root,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=180,
         )
         assert result.returncode == 0, result.stderr
         return result.stdout.strip()
 
     def scalar(sql):
         return run(
-            *compose, "exec", "-T", "postgres", "psql", "-U", env["POSTGRES_USER"],
-            "-d", env["POSTGRES_DB"], "-Atc", sql,
+            *compose,
+            "exec",
+            "-T",
+            "postgres",
+            "psql",
+            "-U",
+            env["POSTGRES_USER"],
+            "-d",
+            env["POSTGRES_DB"],
+            "-Atc",
+            sql,
         )
 
     run("docker", "info", "--format", "{{.ServerVersion}}")
@@ -50,10 +72,15 @@ def postgres_template(tmp_path_factory):
         migration = (sys.executable, "-m", "alembic")
         assert scalar("SELECT extname FROM pg_extension WHERE extname = 'vector'") == ""
         run(*migration, "upgrade", "dc7401cb63e0")
-        assert scalar("SELECT extname FROM pg_extension WHERE extname = 'vector'") == "vector"
+        assert (
+            scalar("SELECT extname FROM pg_extension WHERE extname = 'vector'")
+            == "vector"
+        )
         assert scalar("SELECT to_regclass('public.articles') IS NULL") == "t"
         run(*migration, "upgrade", "head")
-        assert scalar("SELECT to_regclass('ingestion_job_items')") == "ingestion_job_items"
+        assert (
+            scalar("SELECT to_regclass('ingestion_job_items')") == "ingestion_job_items"
+        )
         run(*migration, "downgrade", "eea54a68db7d")
         for table in ("ingestion_jobs", "ingestion_job_items", "retrieval_history"):
             assert scalar(f"SELECT to_regclass('{table}') IS NULL") == "t"

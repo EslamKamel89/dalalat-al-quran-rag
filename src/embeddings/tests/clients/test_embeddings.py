@@ -206,7 +206,9 @@ def test_cleanup(settings, configuration, monkeypatch, point):
     asyncio.run(verify())
 
 
-def test_setup_failure_does_not_replace_owned_client(settings, configuration, monkeypatch):
+def test_setup_failure_does_not_replace_owned_client(
+    settings, configuration, monkeypatch
+):
     clients = []
 
     def broken(**kwargs):

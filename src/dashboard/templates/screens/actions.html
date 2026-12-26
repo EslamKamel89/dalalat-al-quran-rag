@@ -1,0 +1,70 @@
+{% extends "dashboard/templates/layouts/layout.html" %}
+{% set page_title = "Actions" %}
+
+{% from "ingestion/templates/components/job_submission.html" import submission_script, submission_state %}
+{% from "ingestion/templates/components/job_fields.html" import mode_label %}
+{% from "ingestion/templates/components/confirmation.html" import reset_control with context %}
+
+{% block content %}
+{% set list_url = url_for("jobs_page").path %}
+<div class="space-y-7" {{ submission_state(plans) }}>
+  {% if active_job_id %}
+    <p class="alert alert-warning">
+      <a class="link" href="{{ list_url }}/{{ active_job_id }}">Job #{{ active_job_id }}</a>
+      is queued or running. Refresh after it finishes to start another job or reset the index.
+    </p>
+  {% else %}
+    {% include "ingestion/templates/components/start_ingestion.html" %}
+  {% endif %}
+  <div class="grid gap-4 md:grid-cols-2">
+    <section class="card border border-base-300 bg-base-100 shadow-sm">
+      <div class="card-body gap-4">
+        <div class="flex items-center gap-3">
+          <span class="grid size-10 place-items-center rounded-xl bg-primary/10 text-primary">
+            <svg class="size-5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 4a1 1 0 0 1 1.5-.86l13 8a1 1 0 0 1 0 1.72l-13 8A1 1 0 0 1 6 20Z"/></svg>
+          </span>
+          <h2 class="card-title">Article ingestion</h2>
+        </div>
+        <p class="text-base-content/75">Choose Sync, Prepare, Chunk, Embed or Full. Review the phases before starting a job.</p>
+        <div class="card-actions"><button type="button" class="btn btn-primary w-full sm:w-auto" {% if active_job_id %}disabled{% else %}@click="mode = ''; $refs.start.showModal()"{% endif %}>Start ingestion</button></div>
+      </div>
+    </section>
+    <section class="card border border-base-300 bg-base-100 shadow-sm">
+      <div class="card-body gap-4">
+        <div class="flex items-center gap-3">
+          <span class="grid size-10 place-items-center rounded-xl bg-primary/10 text-primary">
+            <svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M10 4H4v16h6M10 12h11m-4-4 4 4-4 4"/></svg>
+          </span>
+          <h2 class="card-title">Current session</h2>
+        </div>
+        <p class="text-base-content/75">Sign out of this browser. Any ingestion jobs already running will continue.</p>
+        <div class="card-actions">{{ logout_button("btn btn-outline btn-primary w-full sm:w-auto") }}</div>
+      </div>
+    </section>
+  </div>
+  <section class="overflow-hidden rounded-2xl border border-error/40 bg-base-100" aria-labelledby="danger-title">
+    <header class="bg-error/10 p-5 sm:p-6">
+      <h2 class="flex items-center gap-2 text-lg font-bold" id="danger-title">
+        <svg class="size-6 text-error" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 21h20L12 3Zm0 6v5m0 2v2"/></svg>
+        Danger zone
+      </h2>
+      <p class="mt-2 text-sm">Both resets permanently remove indexed passages. Existing passage links lose their content.
+        Original articles and history are preserved. You must rebuild the index manually.</p>
+    </header>
+    {% for operation, label, detail, next_mode in [
+      ("chunks", "Reset chunks", "Delete all article chunks and embeddings. Keep cleaned HTML.", "Chunk"),
+      ("cleaned", "Reset cleaned HTML", "Clear cleaned HTML, chunks and embeddings. Recheck skipped articles during preparation.", "Prepare")
+    ] %}
+    <div class="flex flex-col gap-4 border-t border-error/20 p-5 sm:p-6 md:flex-row md:items-center md:justify-between" x-data="{ confirmation: '' }">
+      <div>
+        <h3 class="font-bold">{{ label }}</h3>
+        <p class="mt-1 text-sm text-base-content/75">{{ detail }}</p>
+        <p class="mt-2 text-sm">Resume with <strong>{{ next_mode }}</strong> or <strong>Full</strong>.</p>
+      </div>
+      {{ reset_control(operation, label, detail, next_mode, active_job_id, list_url, "shrink-0 md:w-52") }}
+    </div>
+    {% endfor %}
+  </section>
+</div>
+{{ submission_script(json_body=true) }}
+{% endblock %}

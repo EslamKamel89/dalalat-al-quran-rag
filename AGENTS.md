@@ -17,6 +17,10 @@
 
 - Check the plan and progress tracker before beginning a step. Test every feature within its step. Do not close the step or start the next until all required checks pass and results are recorded.
 
+## Required formatting
+
+After every code change, including tests and corrections, run [Black on the full Python codebase](commands.md#format-the-full-python-codebase) with `black .` from the repository root. Format before regenerating maps, running verification or handing off for review. Repeat after any further code edits. Review the formatting diff and preserve unrelated work and the Git index.
+
 ## Checkpoint workflow
 
 Use two discussions sequentially in the same checkout. The user branches the conversation from the main discussion for one checkpoint. The Git index holds accepted work across checkpoints. Only the main discussion may stage or commit.
@@ -46,8 +50,8 @@ Use two discussions sequentially in the same checkout. The user branches the con
 
 ### Operations and progress
 
-- Guide Steps 12 and 14 in manual batches with exact commands, expected results and checks. Review redacted results and file changes before continuing. Use the existing https://diagnostics.rag-ai.org/ hostname for ChatGPT with path-specific protection for the dashboard and management endpoints.
-- Complete AI-assisted cleaning and its retrieval comparison in Step 13 before [EC2 deployment](docs/master_plan.md#14-prepare-production-and-deploy-to-aws-ec2). Transfer verified PostgreSQL data once, preserve production data on later releases and verify ChatGPT on the new host.
+- Guide Steps 12 and 15 in manual batches with exact commands, expected results and checks. Review redacted results and file changes before continuing. Use the existing https://diagnostics.rag-ai.org/ hostname for ChatGPT with path-specific protection for the dashboard and management endpoints.
+- Complete AI-assisted cleaning and its retrieval comparison in Step 14 before [EC2 deployment](docs/master_plan.md#15-prepare-production-and-deploy-to-aws-ec2). Transfer verified PostgreSQL data once, preserve production data on later releases and verify both the direct MCP connection and published ChatGPT app on the new host.
 - Report job progress only from read-only queries against existing PostgreSQL records, including initial scheduled runs. Show all supported safe details and identify unknowns. Add no monitoring columns or tables. Check Docker Compose separately for process availability.
 - Update progress when a step is completed. Record divergences and new decisions in the notes with the date, step, rationale, and impact on later work.
 
@@ -62,4 +66,4 @@ Use two discussions sequentially in the same checkout. The user branches the con
 
 ## Current delivery scope
 
-Deliver IOQS article ingestion, FastAPI context retrieval, and the stateless MCP article context tool. Return ranked chunks with traceable metadata and absolute article and chunk citation URLs. ChatGPT handles conversation and answer generation. Use the local manual ingestion trigger first. Production scheduling is deferred beyond this release.
+Deliver IOQS article ingestion, FastAPI context retrieval, and the stateless MCP article context tool. In Step 13, verify the MCP visual interface before publishing the ChatGPT app. Preserve direct MCP access. Return ranked chunks with traceable metadata and absolute article and chunk citation URLs. ChatGPT handles conversation and answer generation. Use the local manual ingestion trigger first. Production scheduling is deferred beyond this release.

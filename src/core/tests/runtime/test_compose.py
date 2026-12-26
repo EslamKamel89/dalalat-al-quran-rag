@@ -25,19 +25,37 @@ class ComposeTests(unittest.TestCase):
             "POSTGRES_PASSWORD": "disposable-runtime-test",
         }
         self.base = [
-            "docker", "compose", "--env-file", os.devnull,
-            "-p", f"dalalat-test-{uuid4().hex}", "-f", "compose.yaml",
+            "docker",
+            "compose",
+            "--env-file",
+            os.devnull,
+            "-p",
+            f"dalalat-test-{uuid4().hex}",
+            "-f",
+            "compose.yaml",
         ]
 
     def run_docker(self, *command: str, timeout: int = 90) -> str:
         result = subprocess.run(
-            command, cwd=self.root, env=self.env, capture_output=True,
-            text=True, timeout=timeout,
+            command,
+            cwd=self.root,
+            env=self.env,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         return result.stdout
 
     def test_configuration_resolves_in_both_environments(self) -> None:
+        retrieval = {
+            "APP_RETRIEVAL_TOP_N_CHUNKS": "4",
+            "APP_RETRIEVAL_PER_ARTICLE": "1",
+            "APP_RETRIEVAL_TOKEN_BUDGET": "2000",
+            "APP_RETRIEVAL_MIN_SIMILARITY": "0.42",
+            "APP_RETRIEVAL_CANDIDATE_LIMIT": "12",
+        }
+        self.env.update(retrieval)
         for environment, override in (
             ("production", []),
             ("development", ["-f", "compose.dev.yaml"]),
@@ -46,18 +64,27 @@ class ComposeTests(unittest.TestCase):
                 config = json.loads(
                     self.run_docker(*self.base, *override, "config", "--format", "json")
                 )
-                self.assertEqual(set(config["services"]), {"api", "worker", "postgres", "redis"})
+                self.assertEqual(
+                    set(config["services"]), {"api", "worker", "postgres", "redis"}
+                )
                 api = config["services"]["api"]
                 self.assertEqual(api["environment"]["APP_ENVIRONMENT"], environment)
+                for key, value in retrieval.items():
+                    self.assertEqual(api["environment"][key], value, key)
                 self.assertEqual(
-                    {name: dependency["condition"] for name, dependency in api["depends_on"].items()},
+                    {
+                        name: dependency["condition"]
+                        for name, dependency in api["depends_on"].items()
+                    },
                     {"postgres": "service_healthy", "redis": "service_healthy"},
                 )
                 # With API_PORT=0, only development fixes the tunnel origin at 127.0.0.1:8123.
-                port, = api["ports"]
+                (port,) = api["ports"]
                 self.assertEqual(port["host_ip"], "127.0.0.1")
                 self.assertEqual(port["target"], 8000)
-                self.assertEqual(port["published"], "8123" if environment == "development" else "0")
+                self.assertEqual(
+                    port["published"], "8123" if environment == "development" else "0"
+                )
                 if environment == "development":
                     self.assertIn("--reload", api["command"])
                 else:
@@ -65,16 +92,25 @@ class ComposeTests(unittest.TestCase):
 
                 worker = config["services"]["worker"]
                 self.assertFalse(worker.get("profiles"))
-                self.assertEqual(worker["command"], [
-                    "dramatiq", "src.ingestion.workers.worker:broker",
-                    "--processes", "1", "--threads", "1", "--queues", "ingestion",
-                ])
+                self.assertEqual(
+                    worker["command"],
+                    [
+                        "dramatiq",
+                        "src.ingestion.workers.worker:broker",
+                        "--processes",
+                        "1",
+                        "--threads",
+                        "1",
+                        "--queues",
+                        "ingestion",
+                    ],
+                )
                 self.assertEqual(worker["stop_grace_period"], "11m0s")
                 self.assertEqual(worker["depends_on"], api["depends_on"])
                 self.assertEqual(worker["environment"]["APP_ENVIRONMENT"], environment)
                 self.assertFalse(worker.get("ports"))
                 if environment == "development":
-                    mount, = worker["volumes"]
+                    (mount,) = worker["volumes"]
                     self.assertEqual(mount["target"], "/app/src")
                     self.assertTrue(mount["read_only"])
                 else:
@@ -95,24 +131,47 @@ class ComposeTests(unittest.TestCase):
 
         self.run_docker("docker", "info", "--format", "{{.ServerVersion}}")
         self.addCleanup(
-            self.run_docker, *stack, "down", "--volumes", "--remove-orphans",
-            "--rmi", "local",
+            self.run_docker,
+            *stack,
+            "down",
+            "--volumes",
+            "--remove-orphans",
+            "--rmi",
+            "local",
         )
         self.run_docker(
-            *stack, "up", "--build", "--wait", "--wait-timeout", "120",
+            *stack,
+            "up",
+            "--build",
+            "--wait",
+            "--wait-timeout",
+            "120",
             timeout=480,
         )
         running = self.run_docker(*stack, "ps", "--status", "running", "--services")
         self.assertIn("worker", running.splitlines())
         response = self.run_docker(
-            *stack, "exec", "-T", "api", "python", "-c",
+            *stack,
+            "exec",
+            "-T",
+            "api",
+            "python",
+            "-c",
             "from urllib.request import urlopen; "
             "print(urlopen('http://127.0.0.1:8000/health', timeout=5).read().decode())",
         )
         self.assertEqual(json.loads(response), {"status": "ok"})
         extension = self.run_docker(
-            *stack, "exec", "-T", "postgres", "psql",
-            "-U", self.env["POSTGRES_USER"], "-d", self.env["POSTGRES_DB"], "-Atc",
+            *stack,
+            "exec",
+            "-T",
+            "postgres",
+            "psql",
+            "-U",
+            self.env["POSTGRES_USER"],
+            "-d",
+            self.env["POSTGRES_DB"],
+            "-Atc",
             "SELECT name FROM pg_available_extensions WHERE name = 'vector'",
         )
         self.assertEqual(extension.strip(), "vector")
@@ -124,7 +183,12 @@ class ComposeTests(unittest.TestCase):
         # The API container uses Compose DNS. Verify a cached pool and round-trip
         # a synthetic job ID on a queue separate from the running ingestion worker.
         self.run_docker(
-            *stack, "exec", "-T", "api", "python", "-c",
+            *stack,
+            "exec",
+            "-T",
+            "api",
+            "python",
+            "-c",
             """
 from dramatiq import Message
 from src.ingestion.services.dispatch import get_ingestion_broker
@@ -160,9 +224,17 @@ finally:
         self.run_docker(*api, "-m", "alembic", "upgrade", "head")
         self.run_docker(*api, "-m", "src.core.seeders.system")
         self.run_docker(*stack, "stop", "worker")
-        self.assertEqual(self.run_docker(
-            *stack, "ps", "-a", "--format", "{{.ExitCode}}", "worker",
-        ).strip(), "0")
+        self.assertEqual(
+            self.run_docker(
+                *stack,
+                "ps",
+                "-a",
+                "--format",
+                "{{.ExitCode}}",
+                "worker",
+            ).strip(),
+            "0",
+        )
 
         # Production sets Secure cookies. Forward them explicitly over container loopback.
         login = """
@@ -186,15 +258,26 @@ assert "No saved requests" in client.get("/diagnostics/retrieval/history").raise
 jobs = "/diagnostics/ingestion/jobs"
 """
         # An empty local embed_only job needs neither IOQS nor an embedding request.
-        job_id = int(self.run_docker(*api, "-c", login + """
+        job_id = int(
+            self.run_docker(
+                *api,
+                "-c",
+                login
+                + """
 response = client.post("/ingestion/articles", json={"mode": "embed_only"})
 assert response.status_code == 202, response.status_code
 job_id = response.json()["job_id"]
 assert "every 7s" in client.get(f"{jobs}/{job_id}/progress").raise_for_status().text
 print(job_id)
-"""))
+""",
+            )
+        )
         self.run_docker(*stack, "start", "worker")
-        self.run_docker(*api, "-c", login + f"""
+        self.run_docker(
+            *api,
+            "-c",
+            login
+            + f"""
 import time
 for _ in range(80):
     fragment = client.get(jobs + "/{job_id}/progress").raise_for_status().text
@@ -204,10 +287,19 @@ for _ in range(80):
     time.sleep(0.25)
 else:
     raise AssertionError("worker did not finish the queued job")
-""")
+""",
+        )
         saved = self.run_docker(
-            *stack, "exec", "-T", "postgres", "psql", "-U", self.env["POSTGRES_USER"],
-            "-d", self.env["POSTGRES_DB"], "-Atc",
+            *stack,
+            "exec",
+            "-T",
+            "postgres",
+            "psql",
+            "-U",
+            self.env["POSTGRES_USER"],
+            "-d",
+            self.env["POSTGRES_DB"],
+            "-Atc",
             f"SELECT status, attempts, finished_at >= started_at FROM ingestion_jobs WHERE id={job_id}",
         )
         self.assertEqual(saved.strip(), "completed|1|t")

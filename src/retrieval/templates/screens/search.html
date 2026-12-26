@@ -1,40 +1,25 @@
 {% extends "public/templates/layouts/public.html" %}
-{% from "public/templates/components/examples.html" import examples %}
 {% set page_title = "نتائج البحث" %}
 {% block body %}
-<section class="public-sheet" x-data="searchPreview()" x-cloak>
+<section class="public-sheet" x-data="articleSearch()" x-cloak @pagehide.window="remember()">
   <h1 class="page-heading">البحث في دلالات القرآن</h1>
-  <form role="search" class="my-6 flex items-end gap-2" @submit.prevent="submit()">
-    <textarea rows="1" x-model="question" class="textarea field-sizing-content min-w-0 max-h-48 min-h-13 grow resize-none rounded-2xl bg-base-100 text-lg" placeholder="اكتب سؤالك هنا" aria-label="سؤالك"></textarea>
+  <form role="search" method="post" x-ref="form" class="my-6 flex items-end gap-2"
+        hx-post="{{ url_for('search_results').path }}" hx-target="#results" hx-sync="this:drop"
+        hx-disabled-elt="find button" @htmx:before-request="begin($event)" @htmx:after-request="finish($event.detail.xhr.status)">
+    <textarea rows="1" name="question" maxlength="{{ max_chars }}" x-ref="input" :readonly="state === 'loading'"
+      class="textarea field-sizing-content min-w-0 max-h-48 min-h-13 grow resize-none rounded-2xl bg-base-100 text-lg"
+      placeholder="اكتب سؤالك هنا" aria-label="سؤالك"></textarea>
     {% include "public/templates/components/search_button.html" %}
   </form>
   <div role="status" class="text-center">
-    <p x-show="state === 'initial'">اكتب سؤالك لتجربة عرض المقاطع ذات الصلة.</p>
-    <p x-show="state === 'invalid'">اكتب سؤالًا قبل البحث.</p>
-    <p x-show="state === 'loading'">جارٍ تجهيز العرض…</p>
-    <p x-show="state === 'empty'">لم نعثر على نتائج ذات صلة بسؤالك. جرّب إعادة صياغته أو استخدام كلمات أخرى.</p>
-    <p x-show="state === 'error'">تعذّر عرض النتائج. <button class="btn btn-link" @click="submit()">إعادة المحاولة</button></p>
+    <p x-show="state === 'initial'">اكتب سؤالك للبحث في المقالات.</p>
+    <p x-show="state === 'invalid'">اكتب سؤالًا صالحًا أو اختصر السؤال ثم أعد المحاولة.</p>
+    <p x-show="state === 'loading'">جارٍ البحث في المقالات…</p>
+    <p x-show="state === 'error'">تعذّر عرض النتائج. <button class="btn btn-link" @click="$refs.form.requestSubmit()">إعادة المحاولة</button></p>
   </div>
   <div x-show="state === 'loading'" class="mt-6 space-y-4" aria-hidden="true">
     <div class="skeleton h-36"></div><div class="skeleton h-36"></div>
   </div>
-  <div x-show="state === 'results'">
-    <h2 class="text-center text-2xl font-bold text-primary">٣ مقاطع في مقالتين</h2>
-    <p class="mt-2 text-center text-sm">كلما قلّت المسافة كان المقطع أقرب إلى السؤال.</p>
-    <p class="mt-2 text-center whitespace-pre-wrap wrap-anywhere">السؤال المرسل: <bdi x-text="submitted"></bdi></p>
-    {% for title, text, distance in examples %}
-    <a href="{{ url_for('reader_preview').path }}#chunk-{{ loop.index }}" class="reading-card block transition hover:border-primary focus-visible:outline-primary">
-      <h3 class="text-xl font-bold text-primary sm:text-2xl">{{ title }}</h3>
-      <p class="my-3 text-lg leading-9">{{ text }}</p>
-      <span class="font-bold">المسافة <bdi dir="ltr">{{ distance }}</bdi></span>
-    </a>
-    {% endfor %}
-  </div>
-  <aside class="mt-6 text-center text-sm text-base-content/75">عرض تجريبي بمقاطع ثابتة. البحث الفعلي غير متاح بعد.
-    <div class="flex flex-wrap justify-center gap-3">
-      <button class="link" @click="clearTimeout(timer); state='empty'">مثال بلا نتائج</button>
-      <button class="link" @click="clearTimeout(timer); state='error'">مثال تعذّر البحث</button>
-    </div>
-  </aside>
+  <div id="results" x-ref="results" aria-live="polite"></div>
 </section>
 {% endblock %}

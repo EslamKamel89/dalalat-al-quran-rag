@@ -16,11 +16,15 @@ class RecoveryEligibility:
 
 
 def recovery_eligibility(
-    job: IngestionJob, settings: Settings, now: datetime,
+    job: IngestionJob,
+    settings: Settings,
+    now: datetime,
 ) -> RecoveryEligibility:
     """Use the same job evidence for the dashboard and the locked reservation."""
     if job.source_type != SourceType.ARTICLE:
-        return RecoveryEligibility(False, "Only article jobs support delivery recovery.")
+        return RecoveryEligibility(
+            False, "Only article jobs support delivery recovery."
+        )
     if job.status != IngestionJobStatus.QUEUED or job.finished_at is not None:
         return RecoveryEligibility(False, "Only queued jobs can be recovered.")
     if job.attempts != 0 or job.started_at is not None:
@@ -30,10 +34,14 @@ def recovery_eligibility(
 
     # Created at 10:00 with 60s grace → eligible at 10:01. A recovery at
     # 10:01:05 adds its own cooldown, even if publication was rejected.
-    eligible_at = job.created_at + timedelta(seconds=settings.ingestion_recovery_grace_seconds)
+    eligible_at = job.created_at + timedelta(
+        seconds=settings.ingestion_recovery_grace_seconds
+    )
     reason = "Waiting for the initial delivery grace period."
     if job.last_recovery_at is not None:
-        cooldown = job.last_recovery_at + timedelta(seconds=settings.ingestion_recovery_cooldown_seconds)
+        cooldown = job.last_recovery_at + timedelta(
+            seconds=settings.ingestion_recovery_cooldown_seconds
+        )
         if cooldown > eligible_at:
             eligible_at = cooldown
             reason = "Waiting for the recovery cooldown."
@@ -52,10 +60,17 @@ class JobActions:
 
 def job_actions(job: IngestionJob, blocking_job_id: int | None) -> JobActions:
     if job.source_type != SourceType.ARTICLE:
-        return JobActions("Only article jobs support cancellation.", "Only article jobs support replacement.")
+        return JobActions(
+            "Only article jobs support cancellation.",
+            "Only article jobs support replacement.",
+        )
 
     cancel_blocked: str | None = None
-    if job.status not in (IngestionJobStatus.QUEUED, IngestionJobStatus.RUNNING) or job.finished_at or job.cancelled_at:
+    if (
+        job.status not in (IngestionJobStatus.QUEUED, IngestionJobStatus.RUNNING)
+        or job.finished_at
+        or job.cancelled_at
+    ):
         cancel_blocked = "Only queued or running jobs can be cancelled."
     elif job.cancellation_requested_at:
         cancel_blocked = "Cancellation is already pending."
@@ -65,5 +80,7 @@ def job_actions(job: IngestionJob, blocking_job_id: int | None) -> JobActions:
     if job.status != IngestionJobStatus.FAILED:
         replace_blocked = "Only failed jobs can be replaced."
     elif blocking_job_id is not None:
-        replace_blocked = f"Article job #{blocking_job_id} is active. Refresh after it finishes."
+        replace_blocked = (
+            f"Article job #{blocking_job_id} is active. Refresh after it finishes."
+        )
     return JobActions(cancel_blocked, replace_blocked)

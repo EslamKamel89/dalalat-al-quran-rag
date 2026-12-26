@@ -120,7 +120,9 @@ def test_populated_registry_migration(postgres_settings):
 
             async def blocked(reason="Downgrade would lose embedding registry history"):
                 # A blocked downgrade must leave the database at its starting revision.
-                before_revision = await db.fetchval("SELECT version_num FROM alembic_version")
+                before_revision = await db.fetchval(
+                    "SELECT version_num FROM alembic_version"
+                )
                 assert before_revision is not None
                 await asyncio.to_thread(
                     migrate, "downgrade", "071b7cb014c1", blocked=reason
@@ -135,13 +137,17 @@ def test_populated_registry_migration(postgres_settings):
             await blocked("Downgrade would lose measured chunk token counts")
             assert await db.fetchval("SELECT token_count FROM document_chunks") == 14
             await db.execute("UPDATE document_chunks SET token_count=NULL")
-            await db.execute("""
+            await db.execute(
+                """
                 INSERT INTO ingestion_job_items(job_id, source_type, upstream_id, source_id, title,
                     local_only, failed, failed_phase, incompatible_generation_id)
                 SELECT id, 'article', 17, 17, 'fixture', true, true, 'embed', 73 FROM ingestion_jobs
-            """)
+            """
+            )
             await blocked("Downgrade would lose incompatible generation history")
-            await db.execute("DELETE FROM ingestion_job_items WHERE incompatible_generation_id=73")
+            await db.execute(
+                "DELETE FROM ingestion_job_items WHERE incompatible_generation_id=73"
+            )
             # Isolate each downgrade guard from the selector guard.
             await blocked()
             await db.execute("UPDATE embedding_models SET configuration_key=NULL")
@@ -162,7 +168,10 @@ def test_populated_registry_migration(postgres_settings):
             await blocked()
             await db.execute("UPDATE document_generations SET source_ingested_at=NULL")
             # The seeder must not silently claim an unkeyed configuration.
-            migrate(module="src.core.seeders.system", blocked="Conflicting embedding configuration")
+            migrate(
+                module="src.core.seeders.system",
+                blocked="Conflicting embedding configuration",
+            )
             await db.execute("DELETE FROM embedding_models WHERE id=$1", seed["id"])
             migrate("downgrade", "071b7cb014c1")
             assert await db.fetchval("SELECT count(*) FROM embedding_models") == 1
@@ -187,11 +196,18 @@ def test_populated_registry_migration(postgres_settings):
             )
             # With the legacy row missing, a keyed conflict rolls back its insertion.
             await db.execute("DELETE FROM chunk_embeddings")
-            await db.execute("DELETE FROM embedding_models WHERE configuration_key IS NULL")
+            await db.execute(
+                "DELETE FROM embedding_models WHERE configuration_key IS NULL"
+            )
             await db.execute("UPDATE embedding_models SET version='changed'")
-            migrate(module="src.core.seeders.system", blocked="Conflicting embedding configuration")
+            migrate(
+                module="src.core.seeders.system",
+                blocked="Conflicting embedding configuration",
+            )
             assert await db.fetchval("SELECT count(*) FROM embedding_models") == 1
-            assert await db.fetchval("SELECT version FROM embedding_models") == "changed"
+            assert (
+                await db.fetchval("SELECT version FROM embedding_models") == "changed"
+            )
         finally:
             # The Compose fixture removes the entire isolated cluster at teardown.
             await db.close()

@@ -12,7 +12,10 @@ from src.articles.services.reconciliation import (
     complete_article_synchronization,
     fail_article_synchronization,
 )
-from src.articles.services.scan_reports import ArticleScanResult, get_article_scan_result
+from src.articles.services.scan_reports import (
+    ArticleScanResult,
+    get_article_scan_result,
+)
 from src.core.config.settings import Settings
 from src.core.diagnostics.debug import pr
 from src.core.persistence.dependencies import SessionFactory

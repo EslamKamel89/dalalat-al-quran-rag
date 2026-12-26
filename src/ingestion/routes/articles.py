@@ -5,8 +5,12 @@ from src.core.diagnostics.debug import pr
 from src.core.persistence.dependencies import SessionFactoryDep
 from src.ingestion.models.jobs import IngestionMode
 from src.ingestion.repositories.jobs import ArticleIngestionBusyError
+from src.ingestion.routes.index_reset import router as index_reset_router
 from src.ingestion.routes.job_control import router as job_control_router
-from src.ingestion.schemas.articles import ArticleIngestionAccepted, ArticleIngestionRequest
+from src.ingestion.schemas.articles import (
+    ArticleIngestionAccepted,
+    ArticleIngestionRequest,
+)
 from src.ingestion.services.delivery import reserve_article_recovery
 from src.ingestion.services.jobs import failed_article_mode
 from src.ingestion.services.publication import admit_and_publish, publish_article_job
@@ -16,6 +20,7 @@ router = APIRouter(
     tags=["Ingestion"],
 )
 router.include_router(job_control_router)
+router.include_router(index_reset_router)
 
 
 @router.post(

@@ -27,26 +27,46 @@ def test_redis_login(tmp_path, monkeypatch):
 
     def compose(*args):
         return subprocess.run(
-            ["docker", "compose", "--env-file", os.devnull, "-p", project,
-             "-f", "compose.yaml", "-f", str(override), *args],
+            [
+                "docker",
+                "compose",
+                "--env-file",
+                os.devnull,
+                "-p",
+                project,
+                "-f",
+                "compose.yaml",
+                "-f",
+                str(override),
+                *args,
+            ],
             cwd=Path(__file__).resolve().parents[3],
             env={**os.environ, "POSTGRES_PASSWORD": "disposable"},
-            check=True, capture_output=True, text=True, timeout=90,
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=90,
         ).stdout.strip()
 
     try:
         compose("up", "-d", "--wait", "redis")
         port = int(compose("port", "redis", "6379").rsplit(":", 1)[1])
         settings = Settings(
-            _env_file=None, ADMIN_EMAIL="admin@example.com",
+            _env_file=None,
+            ADMIN_EMAIL="admin@example.com",
             ADMIN_PASSWORD_HASH=PasswordHasher(memory_cost=1024).hash("example"),
-            SESSION_TTL_SECONDS=2, authorization_secret="test-only",
+            SESSION_TTL_SECONDS=2,
+            authorization_secret="test-only",
         )
         with (
             Redis(host="127.0.0.1", port=port) as store,
             patch("src.main.get_settings", return_value=settings),
-            patch("src.auth.services.sessions.Redis", side_effect=lambda **options:
-                  AsyncRedis(**{**options, "host": "127.0.0.1", "port": port})),
+            patch(
+                "src.auth.services.sessions.Redis",
+                side_effect=lambda **options: AsyncRedis(
+                    **{**options, "host": "127.0.0.1", "port": port}
+                ),
+            ),
             TestClient(create_app(), follow_redirects=False) as client,
         ):
             client.headers["Origin"] = "https://dashboard.example.com"
@@ -69,7 +89,10 @@ def test_redis_login(tmp_path, monkeypatch):
             assert client.post("/logout").status_code == 403
             assert store.exists(backend.session_key(second))
             assert client.post("/logout", headers=headers).status_code == 204
-            assert "admin_session" not in client.cookies and "admin_csrf" not in client.cookies
+            assert (
+                "admin_session" not in client.cookies
+                and "admin_csrf" not in client.cookies
+            )
             assert not store.exists(backend.session_key(second))
             assert store.exists(key)
             # A saved cookie cannot reopen the revoked session.
@@ -80,7 +103,7 @@ def test_redis_login(tmp_path, monkeypatch):
                 assert client.post("/login", data=data).status_code == 401
                 data = {**credentials(client), "password": "wrong"}
             assert client.post("/login", data=data).status_code == 429
-            counter, = store.scan_iter("dalalat:auth:attempts:*")
+            (counter,) = store.scan_iter("dalalat:auth:attempts:*")
             assert 0 < store.ttl(counter) <= 23
             # With IP limits off, the same address can log in despite the existing block.
             unlimited = settings.model_copy(update={"ip_rate_limit_enabled": False})
@@ -104,7 +127,13 @@ def test_redis_login(tmp_path, monkeypatch):
             assert client.post("/login", data=data).status_code == 503
             assert "admin_session" not in client.cookies
             assert client.get("/health").status_code == 200
-            assert client.post("/ingestion/articles", json={},
-                               headers={"Authorization": "test-only"}).status_code == 422
+            assert (
+                client.post(
+                    "/ingestion/articles",
+                    json={},
+                    headers={"Authorization": "test-only"},
+                ).status_code
+                == 422
+            )
     finally:
         compose("down", "--volumes")

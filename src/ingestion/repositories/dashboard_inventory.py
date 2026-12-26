@@ -8,7 +8,12 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from sqlmodel.sql.expression import Select
 
 from src.articles.services.lifecycle import MirrorAction
-from src.ingestion.models.jobs import IngestionJob, IngestionJobItem, IngestionMode, IngestionPhase
+from src.ingestion.models.jobs import (
+    IngestionJob,
+    IngestionJobItem,
+    IngestionMode,
+    IngestionPhase,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -31,7 +36,9 @@ async def read_job_inventory(session: AsyncSession, job: IngestionJob) -> JobInv
     item = IngestionJobItem
     query = (
         Select[MirrorAction | None, IngestionPhase | None, int, int, int, int](
-            col(item.action), col(item.failed_phase), func.count(),
+            col(item.action),
+            col(item.failed_phase),
+            func.count(),
             func.count().filter(col(item.is_missing)),
             func.count().filter(col(item.local_only)),
             func.count().filter(col(item.failed)),
@@ -59,13 +66,22 @@ async def read_job_inventory(session: AsyncSession, job: IngestionJob) -> JobInv
     coverage: float | None = None
     if (
         job.mode != IngestionMode.EMBED_ONLY
-        and expected is not None and expected > 0 and observed <= expected
+        and expected is not None
+        and expected > 0
+        and observed <= expected
         and (not job.inventory_complete or observed == expected)
     ):
         remaining = expected - observed
         coverage = 100 * observed / expected
     return JobInventory(
-        total=total, actions=actions, no_action=total - sum(actions.values()),
-        missing=missing, local_only=local_only, failed=sum(failures_by_phase.values()),
-        failures_by_phase=failures_by_phase, observed=observed, remaining=remaining, coverage=coverage,
+        total=total,
+        actions=actions,
+        no_action=total - sum(actions.values()),
+        missing=missing,
+        local_only=local_only,
+        failed=sum(failures_by_phase.values()),
+        failures_by_phase=failures_by_phase,
+        observed=observed,
+        remaining=remaining,
+        coverage=coverage,
     )

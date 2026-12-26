@@ -34,7 +34,10 @@ class JobItemPage:
 
 
 async def read_job_items(
-    session: AsyncSession, job: IngestionJob, filters: ItemFilters, page: int,
+    session: AsyncSession,
+    job: IngestionJob,
+    filters: ItemFilters,
+    page: int,
 ) -> JobItemPage:
     if filters.error:
         return JobItemPage()
@@ -62,18 +65,26 @@ async def read_job_items(
     # #17 to #38, the outer join keeps #17 visible without linking to #38.
     query = (
         Select[IngestionJobItem, int | None](item, col(Article.id))
-        .outerjoin(Article, and_(
-            col(item.source_type) == SourceType.ARTICLE,
-            col(item.source_id) == Article.id,
-            col(item.upstream_id) == Article.upstream_id,
-        ))
+        .outerjoin(
+            Article,
+            and_(
+                col(item.source_type) == SourceType.ARTICLE,
+                col(item.source_id) == Article.id,
+                col(item.upstream_id) == Article.upstream_id,
+            ),
+        )
         .where(*criteria)
         .order_by(col(item.upstream_id))
-        .offset(offset).limit(PAGE_SIZE)
+        .offset(offset)
+        .limit(PAGE_SIZE)
     )
     rows = (await session.exec(query)).all()
     return JobItemPage(
-        rows=rows, total=total, page=page, pages=pages,
-        first=offset + 1 if total else 0, last=offset + len(rows),
+        rows=rows,
+        total=total,
+        page=page,
+        pages=pages,
+        first=offset + 1 if total else 0,
+        last=offset + len(rows),
         numbers=page_numbers(page, pages),
     )

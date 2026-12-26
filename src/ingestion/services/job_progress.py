@@ -4,13 +4,24 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Literal
 
-from src.ingestion.models.jobs import IngestionJob, IngestionJobStatus as Status, IngestionPhase
+from src.ingestion.models.jobs import (
+    IngestionJob,
+    IngestionJobStatus as Status,
+    IngestionPhase,
+)
 from src.ingestion.repositories.dashboard import execution_duration
 from src.ingestion.services.ingestion import resolve_phases
 
 PhaseState = Literal[
-    "Not applicable", "Pending", "Current", "Complete", "Failed",
-    "Cancelled", "Not started", "Not reached", "Unknown",
+    "Not applicable",
+    "Pending",
+    "Current",
+    "Complete",
+    "Failed",
+    "Cancelled",
+    "Not started",
+    "Not reached",
+    "Unknown",
 ]
 
 RECORDED_STATE: dict[Status, PhaseState] = {
@@ -39,14 +50,16 @@ class JobProgress:
 
 
 def cancelled_before_start(job: IngestionJob) -> bool:
-    return job.status == Status.CANCELLED and job.attempts == 0 and job.started_at is None
+    return (
+        job.status == Status.CANCELLED and job.attempts == 0 and job.started_at is None
+    )
 
 
 def phase_indicators(job: IngestionJob) -> list[PhaseIndicator]:
     # Job 42 in chunk_only can advance from Prepare to Chunk. Embed is
     # outside the plan, even when the job finishes successfully.
     plan = resolve_phases(job.mode)
-    previous = plan[:plan.index(job.phase)] if job.phase in plan else ()
+    previous = plan[: plan.index(job.phase)] if job.phase in plan else ()
     never_started = cancelled_before_start(job)
     indicators: list[PhaseIndicator] = []
     for phase in IngestionPhase:
@@ -98,5 +111,7 @@ def job_progress(job: IngestionJob) -> JobProgress:
         queue_wait=wait,
         elapsed=execution_duration(job, refreshed_at),
         timeline=timeline,
-        dispatch=outcome if outcome in ("confirmed", "rejected", "unconfirmed") else None,
+        dispatch=(
+            outcome if outcome in ("confirmed", "rejected", "unconfirmed") else None
+        ),
     )

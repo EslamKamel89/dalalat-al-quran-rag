@@ -357,7 +357,9 @@ def test_activation_rollback_and_cached_retry(database, vector_run, monkeypatch)
         return [EmbeddingResult(0, [1.0] * 3072)]
 
     async def verify():
-        monkeypatch.setattr(generation_activation, "set_processing_item_failure", interrupt)
+        monkeypatch.setattr(
+            generation_activation, "set_processing_item_failure", interrupt
+        )
         with pytest.raises(RuntimeError, match="publication interrupted"):
             await vector_run(sessions, embed, IngestionMode.FULL, 1)
         async with sessions() as session:
@@ -375,7 +377,9 @@ def test_activation_rollback_and_cached_retry(database, vector_run, monkeypatch)
             assert (
                 await session.exec(select(ChunkEmbedding))
             ).one().chunk_id == citation["id"]
-        monkeypatch.setattr(generation_activation, "set_processing_item_failure", update)
+        monkeypatch.setattr(
+            generation_activation, "set_processing_item_failure", update
+        )
         activate = embedding.activate_generation
 
         async def retry(factory, job_id, configuration, work):
@@ -458,8 +462,7 @@ def test_earlier_chunk_must_still_match_citation(database, vector_run, monkeypat
                 content=first.content,
             )
             assert (
-                count_tokens(text, encoding=configuration.encoding)
-                == first.token_count
+                count_tokens(text, encoding=configuration.encoding) == first.token_count
             )
         await activate(factory, job_id, configuration, work)
 
@@ -498,7 +501,7 @@ def test_saved_corpus_publication(database, vector_run):
     async def verify():
         report = await vector_run(sessions, embed, IngestionMode.FULL, records=records)
         assert report.observed == 20 and report.failed == 0
-        assert submitted == 397
+        assert submitted == 370
         async with sessions() as session:
             rows = (
                 await session.exec(

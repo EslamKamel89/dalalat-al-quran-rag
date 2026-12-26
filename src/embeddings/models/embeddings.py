@@ -9,7 +9,9 @@ from sqlmodel import Field, SQLModel
 class EmbeddingModel(SQLModel, table=True):
     __tablename__ = "embedding_models"  # type: ignore
     __table_args__ = (
-        UniqueConstraint("configuration_key", name="uq_embedding_models_configuration_key"),
+        UniqueConstraint(
+            "configuration_key", name="uq_embedding_models_configuration_key"
+        ),
         UniqueConstraint(
             "provider",
             "model_name",

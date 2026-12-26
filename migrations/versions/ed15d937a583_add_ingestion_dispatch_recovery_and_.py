@@ -106,7 +106,8 @@ def downgrade() -> None:
 
     # Job 42 with even one recorded dispatch or recovery cannot
     # be represented completely by the previous schema.
-    op.execute("""
+    op.execute(
+        """
         DO $$
         BEGIN
             IF EXISTS (
@@ -126,7 +127,8 @@ def downgrade() -> None:
                     'Downgrade would lose ingestion dispatch, recovery or cancellation history';
             END IF;
         END $$;
-        """)
+        """
+    )
 
     op.drop_column("ingestion_jobs", "cancelled_at")
     op.drop_column("ingestion_jobs", "cancellation_requested_at")
@@ -139,25 +141,31 @@ def downgrade() -> None:
     # Restore the original four-value PostgreSQL enum.
     # Existing QUEUED, RUNNING, COMPLETED and FAILED rows retain
     # their exact status through the text conversion.
-    op.execute("""
+    op.execute(
+        """
         ALTER TYPE ingestion_job_status
         RENAME TO ingestion_job_status_with_cancelled
-        """)
+        """
+    )
 
-    op.execute("""
+    op.execute(
+        """
         CREATE TYPE ingestion_job_status AS ENUM (
             'queued',
             'running',
             'completed',
             'failed'
         )
-        """)
+        """
+    )
 
-    op.execute("""
+    op.execute(
+        """
         ALTER TABLE ingestion_jobs
         ALTER COLUMN status
         TYPE ingestion_job_status
         USING status::text::ingestion_job_status
-        """)
+        """
+    )
 
     op.execute("DROP TYPE ingestion_job_status_with_cancelled")

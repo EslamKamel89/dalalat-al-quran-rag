@@ -8,7 +8,11 @@ from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from src.articles.models.storage import (
-    Article, DocumentChunk, DocumentGeneration, DocumentGenerationStatus, SourceType,
+    Article,
+    DocumentChunk,
+    DocumentGeneration,
+    DocumentGenerationStatus,
+    SourceType,
 )
 from src.retrieval.models.history import RetrievalRecord, SavedMatch
 
@@ -26,9 +30,15 @@ async def read_history(db: AsyncSession, page: int) -> HistoryPage:
     pages = max(1, (total + 19) // 20)
     page = min(page, pages)
     # Equal timestamps still put request 42 ahead of 41 across the page boundary.
-    query = select(RetrievalRecord).order_by(
-        col(RetrievalRecord.created_at).desc(), col(RetrievalRecord.id).desc(),
-    ).offset((page - 1) * 20).limit(20)
+    query = (
+        select(RetrievalRecord)
+        .order_by(
+            col(RetrievalRecord.created_at).desc(),
+            col(RetrievalRecord.id).desc(),
+        )
+        .offset((page - 1) * 20)
+        .limit(20)
+    )
     return HistoryPage((await db.exec(query)).all(), page, pages, total)
 
 
@@ -38,7 +48,9 @@ class Passage:
     content: str
 
 
-async def current_passages(db: AsyncSession, matches: list[SavedMatch]) -> dict[int, Passage]:
+async def current_passages(
+    db: AsyncSession, matches: list[SavedMatch]
+) -> dict[int, Passage]:
     if not matches:
         return {}
     # If 91 has disappeared, only 17 resolves. The template still renders both saved ranks.
@@ -57,4 +69,8 @@ async def current_passages(db: AsyncSession, matches: list[SavedMatch]) -> dict[
             col(Article.deleted_at).is_(None),
         )
     )
-    return {key: Passage(title, content) for key, title, content in await db.exec(query) if key is not None}
+    return {
+        key: Passage(title, content)
+        for key, title, content in await db.exec(query)
+        if key is not None
+    }

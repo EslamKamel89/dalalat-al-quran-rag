@@ -13,7 +13,11 @@ from src.ingestion.models.jobs import IngestionMode, IngestionPhase
 from src.ingestion.repositories.dashboard import PAGE_SIZE, page_numbers, read_job_page
 from src.ingestion.repositories.dashboard_detail import read_job_detail
 from src.ingestion.repositories.dashboard_items import read_job_items
-from src.ingestion.routes.dashboard_params import history_page_number, job_item_filters, positive_id
+from src.ingestion.routes.dashboard_params import (
+    history_page_number,
+    job_item_filters,
+    positive_id,
+)
 from src.ingestion.services.ingestion import resolve_phases
 from src.ingestion.services.job_actions import job_actions, recovery_eligibility
 from src.ingestion.services.job_progress import job_progress, phase_indicators
@@ -24,7 +28,9 @@ templates = Jinja2Templates(directory=Path(__file__).resolve().parents[2])
 
 @router.get("/jobs", response_class=HTMLResponse)
 async def jobs_page(
-    request: Request, session_factory: SessionFactoryDep, page: str = "1",
+    request: Request,
+    session_factory: SessionFactoryDep,
+    page: str = "1",
 ) -> HTMLResponse:
     # 1. A bookmarked ?page=bad falls back to 1. The repository clamps large pages.
     number = history_page_number(page)
@@ -55,7 +61,10 @@ async def jobs_page(
 
 @router.get("/jobs/{job_id}", response_class=HTMLResponse)
 async def job_detail(
-    job_id: str, request: Request, session_factory: SessionFactoryDep, settings: SettingsDep,
+    job_id: str,
+    request: Request,
+    session_factory: SessionFactoryDep,
+    settings: SettingsDep,
 ) -> HTMLResponse:
     # A history restore needs the complete shell. A filter submission only
     # needs the detail body, with its newly selected items and totals.
@@ -64,22 +73,37 @@ async def job_detail(
         and request.headers.get("HX-History-Restore-Request") != "true"
     )
     return await render_job_detail(
-        job_id, request, session_factory, settings, fragment=fragment,
+        job_id,
+        request,
+        session_factory,
+        settings,
+        fragment=fragment,
     )
 
 
 @router.get("/jobs/{job_id}/progress", response_class=HTMLResponse)
 async def job_progress_fragment(
-    job_id: str, request: Request, session_factory: SessionFactoryDep, settings: SettingsDep,
+    job_id: str,
+    request: Request,
+    session_factory: SessionFactoryDep,
+    settings: SettingsDep,
 ) -> HTMLResponse:
     # A final poll for job 42 renders its terminal state without another timer.
     return await render_job_detail(
-        job_id, request, session_factory, settings, fragment=True,
+        job_id,
+        request,
+        session_factory,
+        settings,
+        fragment=True,
     )
 
 
 async def render_job_detail(
-    job_id: str, request: Request, session_factory: SessionFactory, settings: Settings, fragment: bool,
+    job_id: str,
+    request: Request,
+    session_factory: SessionFactory,
+    settings: Settings,
+    fragment: bool,
 ) -> HTMLResponse:
     # 1. /jobs/42?page=2 always opens job 42, even if job 48 is now running.
     headers = {"Cache-Control": "no-store"}
@@ -88,9 +112,12 @@ async def render_job_detail(
     async with session_factory() as session:
         # Keep job 42's checkpoint, item counts and current article data on
         # the same snapshot even if a worker commits between reads.
-        await session.connection(execution_options={
-            "isolation_level": "REPEATABLE READ", "postgresql_readonly": True,
-        })
+        await session.connection(
+            execution_options={
+                "isolation_level": "REPEATABLE READ",
+                "postgresql_readonly": True,
+            }
+        )
         detail = await read_job_detail(session, number)
         if detail is None:
             return HTMLResponse("Job not found.", status_code=404, headers=headers)

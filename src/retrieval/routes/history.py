@@ -14,7 +14,10 @@ from src.retrieval.repositories.history import current_passages, read_history
 
 router = APIRouter(prefix="/diagnostics/retrieval/history", include_in_schema=False)
 templates = Jinja2Templates(directory=Path(__file__).resolve().parents[2])
-PRIVATE = {"Cache-Control": "no-store", "Vary": "HX-Request, HX-History-Restore-Request"}
+PRIVATE = {
+    "Cache-Control": "no-store",
+    "Vary": "HX-Request, HX-History-Restore-Request",
+}
 
 
 def page_number(request: Request) -> int:
@@ -23,7 +26,9 @@ def page_number(request: Request) -> int:
 
 
 @router.get("")
-async def retrieval_history(request: Request, sessions: SessionFactoryDep) -> HTMLResponse:
+async def retrieval_history(
+    request: Request, sessions: SessionFactoryDep
+) -> HTMLResponse:
     # A boosted click on page 2 replaces just the list. Browser history needs the shell.
     fragment = (
         request.headers.get("HX-Request") == "true"
@@ -34,25 +39,37 @@ async def retrieval_history(request: Request, sessions: SessionFactoryDep) -> HT
     pr({"page": history.page, "rows": len(history.rows)}, "Retrieval.history")
     folder = "partials" if fragment else "screens"
     return templates.TemplateResponse(
-        request=request, name=f"retrieval/templates/{folder}/history.html",
-        context={"history": history, "utc": UTC}, headers=PRIVATE,
+        request=request,
+        name=f"retrieval/templates/{folder}/history.html",
+        context={"history": history, "utc": UTC},
+        headers=PRIVATE,
     )
 
 
 @router.get("/{record_id}")
 async def retrieval_detail(
-    request: Request, record_id: str, sessions: SessionFactoryDep,
+    request: Request,
+    record_id: str,
+    sessions: SessionFactoryDep,
 ) -> HTMLResponse:
     # Never bind an unbounded URL integer to PostgreSQL bigint.
     number = int(record_id) if len(record_id) <= 19 and record_id.isdecimal() else 0
     async with sessions() as db:
         record = await db.get(RetrievalRecord, number) if 0 < number < 2**63 else None
         if record is None:
-            return HTMLResponse("Retrieval not found.", status_code=404, headers=PRIVATE)
+            return HTMLResponse(
+                "Retrieval not found.", status_code=404, headers=PRIVATE
+            )
         passages = await current_passages(db, record.matches)
     pr({"record_id": number, "matches": len(record.matches)}, "Retrieval.detail")
     return templates.TemplateResponse(
-        request=request, name="retrieval/templates/screens/history_detail.html",
-        context={"record": record, "passages": passages, "page": page_number(request), "utc": UTC},
+        request=request,
+        name="retrieval/templates/screens/history_detail.html",
+        context={
+            "record": record,
+            "passages": passages,
+            "page": page_number(request),
+            "utc": UTC,
+        },
         headers=PRIVATE,
     )

@@ -19,6 +19,35 @@ class SettingsTests(unittest.TestCase):
         self.assertFalse(settings.ip_rate_limit_enabled)
         self.assertFalse(settings.pr_debug)
 
+    def test_retrieval_limits(self) -> None:
+        with patch.dict(os.environ, clear=True):
+            settings = Settings(_env_file=None)
+            self.assertEqual(
+                (
+                    settings.retrieval_top_n_chunks,
+                    settings.retrieval_per_article,
+                    settings.retrieval_token_budget,
+                    settings.retrieval_min_similarity,
+                    settings.retrieval_candidate_limit,
+                ),
+                (8, 3, 6800, 0.35, 24),
+            )
+            for key, value in (
+                ("top_n_chunks", 0),
+                ("per_article", 9),
+                ("candidate_limit", 7),
+                ("candidate_limit", 101),
+                ("token_budget", 100001),
+                ("min_similarity", -1.1),
+                ("min_similarity", 1.1),
+                ("min_similarity", True),
+                ("top_n_chunks", True),
+            ):
+                with self.subTest(key=key, value=value), self.assertRaises(
+                    ValidationError
+                ):
+                    Settings(_env_file=None, **{f"retrieval_{key}": value})
+
     def test_environment_overrides_dotenv(self) -> None:
         with TemporaryDirectory() as directory:
             dotenv = Path(directory) / ".env"
@@ -27,9 +56,7 @@ class SettingsTests(unittest.TestCase):
                 "APP_PR_DEBUG=false\nUNRELATED_VALUE=ignored\n",
                 encoding="utf-8",
             )
-            with patch.dict(
-                os.environ, {"APP_ENVIRONMENT": "production"}, clear=True
-            ):
+            with patch.dict(os.environ, {"APP_ENVIRONMENT": "production"}, clear=True):
                 settings = Settings(_env_file=dotenv)
 
         self.assertEqual(settings.environment, "production")
@@ -52,7 +79,9 @@ class SettingsTests(unittest.TestCase):
         self.assertEqual(defaults.embedding_batch_size, 32)
         self.assertEqual(defaults.embedding_concurrency, 2)
         self.assertEqual(defaults.embedding_timeout_seconds, 60)
-        self.assertEqual((defaults.chunk_size_tokens, defaults.chunk_overlap_tokens), (640, 64))
+        self.assertEqual(
+            (defaults.chunk_size_tokens, defaults.chunk_overlap_tokens), (640, 64)
+        )
 
         overrides = {
             "APP_INDEXING_BATCH_SIZE": "500",
@@ -67,7 +96,9 @@ class SettingsTests(unittest.TestCase):
         with patch.dict(os.environ, overrides, clear=True):
             settings = Settings(_env_file=None)
         self.assertEqual(settings.indexing_batch_size, 500)
-        self.assertEqual((settings.chunk_size_tokens, settings.chunk_overlap_tokens), (64, 63))
+        self.assertEqual(
+            (settings.chunk_size_tokens, settings.chunk_overlap_tokens), (64, 63)
+        )
         self.assertEqual(settings.active_embedding_model, "fixture-v2")
         self.assertEqual(settings.embedding_batch_size, 1)
         self.assertEqual(settings.embedding_concurrency, 8)
@@ -107,5 +138,7 @@ class SettingsTests(unittest.TestCase):
                 key = f"APP_{name.upper()}"
                 with patch.dict(os.environ, {key: str(value + 1)}):
                     self.assertEqual(getattr(Settings(_env_file=None), name), value + 1)
-                with patch.dict(os.environ, {key: "0"}), self.assertRaises(ValidationError):
+                with patch.dict(os.environ, {key: "0"}), self.assertRaises(
+                    ValidationError
+                ):
                     Settings(_env_file=None)

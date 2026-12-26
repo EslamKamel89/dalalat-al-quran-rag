@@ -11,7 +11,10 @@ from src.articles.repositories.articles import (
     lock_article_identity,
 )
 from src.articles.repositories.generations import retire_article_chunks
-from src.articles.services.mirroring import ArticleSnapshotConflict, validate_article_snapshot
+from src.articles.services.mirroring import (
+    ArticleSnapshotConflict,
+    validate_article_snapshot,
+)
 from src.articles.services.scan_reports import ArticleScanItem
 from src.core.diagnostics.debug import pr
 from src.core.persistence.dependencies import SessionFactory

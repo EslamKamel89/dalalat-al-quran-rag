@@ -41,7 +41,7 @@ IOQS **64**, chunks **5, 7 and 8** (indices 2, 4 and 5), all have empty section 
 - Chunk 5 contains «أولًا: الفرق الجوهري بين «منه» و«فيه»» within the body.
 - Chunk 7 ends with «ثانيًا: سياق سورة آل عمران يحدد طرفي علاقة التشابه». Chunk 8 repeats that line in its overlap before the explanation.
 
-For Step 13, compare heading enhancement off and on. Ask «ما الفرق بين منه وفيه؟» and check whether the returned passage contains the explanation and cites the correct section. Count a missing section as a review signal. Some passages have no heading by design.
+For Step 14, compare heading enhancement off and on. Ask «ما الفرق بين منه وفيه؟» and check whether the returned passage contains the explanation and cites the correct section. Count a missing section as a review signal. Some passages have no heading by design.
 
 ### Quranic quotation boundaries
 
@@ -90,3 +90,27 @@ Use the [12 verified examples across six articles](heading_only_chunks.md) to co
 2. Run [extract_passages](../src/articles/services/passages.py#L104) once per article. Join passage text using `PASSAGE_SEPARATOR`. Check `text[start:end] == content`, compare starts and ends with passage offsets, and check for non-whitespace before, between and after covered ranges. A mid-word start has non-whitespace characters on both sides.
 3. Initialize `previous_end = 0` per article. Compare the full body with `text[max(start, previous_end):end]` for the bracket counts, then set `previous_end = end`. For an introduction, check whether the next range covers the entire phrase. Review [overlap selection](../src/articles/services/chunk_ranges.py#L99) when investigating differences.
 4. Treat the counts as a dated baseline. On changed inputs, verify coverage, offsets, source order and token limits first. Compare the same Arabic queries, ranked evidence and citation ranges before deciding whether changed boundaries improve retrieval.
+
+## Paragraph boundaries · 2026-12-25
+
+The original assessment above describes stored generations. For new builds, [passage preparation](../src/articles/services/passage_splitting.py) keeps the lines of a single paragraph together, including internal `<br>` breaks. A paragraph can split only if its own embedding input, with title and section, exceeds the limit. [Range assembly](../src/articles/services/chunk_ranges.py) repeats only complete passages within the section. The default 64-token overlap is a ceiling. If the last passage cannot fit, the next chunk starts without overlap.
+
+In article 64, generation 2, chunk 11 starts at character 4923 inside the paragraph at [4845, 5014). The in-memory run placed the full paragraph in [4845, 5396), starting with «ومن هنا يتبين» and using 442 tokens. Repacking earlier paragraphs can change subsequent chunk indices. Stored citations still refer to the original ranges.
+
+### Read-only verification
+
+Read active, complete article generations and their cleaned HTML in a read-only PostgreSQL transaction. Order by upstream ID. Shuffle row indices using Python `random.Random(642011)`, accepting a row only when its position, local ID and upstream ID each differ by more than one from every previously selected row. Stop at 50, then check the remaining rows separately. The sample is reproducible for this snapshot.
+
+| Measurement | Random sample | All active articles including sample |
+|---|---:|---:|
+| Articles | 50 | 267 |
+| Nonempty HTML paragraphs | 5,283 | 27,303 |
+| Existing chunk slices verified | 1,218 | 6,482 |
+| In-memory ranges | 1,118 | 5,952 |
+| Ranges with overlap | 428 | 2,223 |
+| Oversized paragraphs split | 8 | 49 |
+| Splits inside paragraphs that fit | 0 | 0 |
+
+Compare each stored slice and each proposed range with the reconstructed readable text. For each range verify progress, coverage, title and section formatting, tokenizer counts and overlap. Independently walk the HTML text nodes and locate paragraph boundaries by counting non-whitespace characters. Check the complete prefixed token count of every paragraph with an internal boundary. No coverage, offset or token violations were found. No development records were changed. The effect on retrieval quality remains unmeasured.
+
+The [permanent tests](../src/articles/tests/ingestion/test_chunking.py) also check the fixed 20-article fixture. The new policy yields 370 ranges, 198,020 input tokens and 125 overlaps. The [original experiment](chunking_experiment.md) records the earlier word-based policy.

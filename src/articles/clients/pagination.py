@@ -71,8 +71,7 @@ def validate_page_metadata(
         )
 
         raise IOQSPaginationError(
-            f"Page {expected_page} exceeds inventory bounds "
-            f"1–{result.last_page}"
+            f"Page {expected_page} exceeds inventory bounds " f"1–{result.last_page}"
         )
 
     for field, (expected, actual) in checks.items():
@@ -113,8 +112,7 @@ def validate_inventory_page(
     """Return this page's IDs only after all inventory checks pass."""
     if result.total != expected_total:
         raise IOQSPaginationError(
-            f"Inventory total changed from "
-            f"{expected_total} to {result.total}"
+            f"Inventory total changed from " f"{expected_total} to {result.total}"
         )
 
     id_counts = Counter(article.id for article in result.data)

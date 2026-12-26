@@ -6,11 +6,23 @@ from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 
 from src.articles.schemas.dashboard import (
-    ArticleFilters, ChunkPage, ContentPanel, GenerationPage, HistoryPage,
+    ArticleFilters,
+    ChunkPage,
+    ContentPanel,
+    GenerationPage,
+    HistoryPage,
 )
 from src.articles.models.storage import ArticleIndexingStatus
-from src.articles.repositories.dashboard import read_article_detail, read_article_history, read_article_page
-from src.articles.repositories.dashboard_indexing import read_index_page, read_input_source, read_vector
+from src.articles.repositories.dashboard import (
+    read_article_detail,
+    read_article_history,
+    read_article_page,
+)
+from src.articles.repositories.dashboard_indexing import (
+    read_index_page,
+    read_input_source,
+    read_vector,
+)
 from src.articles.services.inspection import inspect_content, inspect_embedding_input
 from src.core.diagnostics.debug import pr
 from src.core.persistence.dependencies import SessionFactoryDep
@@ -53,13 +65,20 @@ async def articles_page(
     page, filters = parameters
     async with session_factory() as session:
         context = await read_article_page(session, page, filters)
-    view = "partials/article_list.html" if is_fragment(request) else "screens/articles.html"
+    view = (
+        "partials/article_list.html"
+        if is_fragment(request)
+        else "screens/articles.html"
+    )
     pr({"page": context["page"], "rows": len(context["rows"])}, "Articles.dashboard")
     return templates.TemplateResponse(
         request=request,
         name=f"articles/templates/{view}",
         context={**context, "filters": filters},
-        headers={"Cache-Control": "no-store", "Vary": "HX-Request, HX-History-Restore-Request"},
+        headers={
+            "Cache-Control": "no-store",
+            "Vary": "HX-Request, HX-History-Restore-Request",
+        },
     )
 
 
@@ -71,7 +90,15 @@ async def article_detail(
     parameters: ListParametersDep,
 ) -> HTMLResponse:
     tab = request.query_params.get("tab", "overview")
-    if tab not in {"generations", "overview", "original", "cleaned", "comparison", "passages", "history"}:
+    if tab not in {
+        "generations",
+        "overview",
+        "original",
+        "cleaned",
+        "comparison",
+        "passages",
+        "history",
+    }:
         raise HTTPException(404, "Section unavailable")
     content: HistoryPage | GenerationPage | ChunkPage | ContentPanel | None = None
     async with session_factory() as session:
@@ -81,7 +108,10 @@ async def article_detail(
         if tab == "history":
             # /42?tab=history&part=2&page=4 keeps list page 4 for the return link.
             content = await read_article_history(
-                session, article_id, article["upstream_id"], index_parameter(request, "part") or 1,
+                session,
+                article_id,
+                article["upstream_id"],
+                index_parameter(request, "part") or 1,
             )
             if content is None:
                 raise HTTPException(404, "Ingestion history page not found")
@@ -93,19 +123,33 @@ async def article_detail(
             if content is None:
                 raise HTTPException(404, "Indexing data not found")
 
-            content["versions_page"] = (index_parameter(request, "versions_page") or 1) if generation else part
+            content["versions_page"] = (
+                (index_parameter(request, "versions_page") or 1) if generation else part
+            )
 
     if content is None:
         content = inspect_content(article, tab)
     # From /42?q=تفسير&page=2&tab=original keep only q and page for the list.
     page, filters = parameters
-    view = "partials/article_panel.html" if is_fragment(request) else "screens/article_detail.html"
+    view = (
+        "partials/article_panel.html"
+        if is_fragment(request)
+        else "screens/article_detail.html"
+    )
     pr({"article_id": article_id, "tab": tab}, "Articles.detail")
     return templates.TemplateResponse(
         request=request,
         name=f"articles/templates/{view}",
-        context={"article": article, "tab": tab, "params": {**filters, "page": page}, **content},
-        headers={"Cache-Control": "no-store", "Vary": "HX-Request, HX-History-Restore-Request"},
+        context={
+            "article": article,
+            "tab": tab,
+            "params": {**filters, "page": page},
+            **content,
+        },
+        headers={
+            "Cache-Control": "no-store",
+            "Vary": "HX-Request, HX-History-Restore-Request",
+        },
     )
 
 
@@ -123,8 +167,11 @@ def index_parameter(request: Request, key: str) -> int | None:
     response_class=HTMLResponse,
 )
 async def article_embedding_input(
-    article_id: int, generation_id: int, chunk_id: int,
-    request: Request, session_factory: SessionFactoryDep,
+    article_id: int,
+    generation_id: int,
+    chunk_id: int,
+    request: Request,
+    session_factory: SessionFactoryDep,
 ) -> HTMLResponse:
     # Chunk 91 in version 73 uses that version's pin, even if the active model changed.
     async with session_factory() as session:
@@ -134,15 +181,24 @@ async def article_embedding_input(
         config = None
         if source["embedding_model_id"] is not None:
             try:
-                config = await resolve_embedding_configuration(session, model_id=source["embedding_model_id"])
+                config = await resolve_embedding_configuration(
+                    session, model_id=source["embedding_model_id"]
+                )
             except (LookupError, ValueError):
                 # Older registry rows may predate the supported input format.
                 pass
-    context = {**inspect_embedding_input(source, config)} if config else {"config": None}
-    pr({"chunk_id": chunk_id, "supported": config is not None}, "Articles.embedding_input")
+    context = (
+        {**inspect_embedding_input(source, config)} if config else {"config": None}
+    )
+    pr(
+        {"chunk_id": chunk_id, "supported": config is not None},
+        "Articles.embedding_input",
+    )
     return templates.TemplateResponse(
-        request=request, name="articles/templates/partials/embedding_input.html",
-        context=context, headers={"Cache-Control": "no-store"},
+        request=request,
+        name="articles/templates/partials/embedding_input.html",
+        context=context,
+        headers={"Cache-Control": "no-store"},
     )
 
 
@@ -151,18 +207,26 @@ async def article_embedding_input(
     response_class=HTMLResponse,
 )
 async def article_vector(
-    article_id: int, generation_id: int, chunk_id: int, model_id: int,
-    request: Request, session_factory: SessionFactoryDep,
+    article_id: int,
+    generation_id: int,
+    chunk_id: int,
+    model_id: int,
+    request: Request,
+    session_factory: SessionFactoryDep,
 ) -> HTMLResponse:
     # Chunk 91 can have several vectors. Request only the row for model 2.
     async with session_factory() as session:
-        vector = await read_vector(session, article_id, generation_id, chunk_id, model_id)
+        vector = await read_vector(
+            session, article_id, generation_id, chunk_id, model_id
+        )
     if vector is None:
         raise HTTPException(404, "Vector not found")
     pr({"chunk_id": chunk_id, "model_id": model_id}, "Articles.vector")
     return templates.TemplateResponse(
-        request=request, name="articles/templates/partials/article_vector.html",
-        context={"vector": vector}, headers={"Cache-Control": "no-store"},
+        request=request,
+        name="articles/templates/partials/article_vector.html",
+        context={"vector": vector},
+        headers={"Cache-Control": "no-store"},
     )
 
 

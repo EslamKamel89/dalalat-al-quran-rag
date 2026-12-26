@@ -992,10 +992,10 @@
     "summary": "Full protected job detail screen. Keeps confirmation and submission state outside refresh and filter swaps."
   },
   "src/dashboard/templates/layouts/layout.html": {
-    "summary": "Shared English LTR dashboard with active Jobs, Articles and Retrieval history navigation, Command+B sidebar toggle, browser-local compact preference, mobile drawer, HTMX logout and footer."
+    "summary": "Shared English LTR dashboard with a branded sidebar, mobile drawer, active section breadcrumbs, page headings, Command+B compact preference and HTMX logout."
   },
   "src/core/templates/layouts/base.html": {
-    "summary": "Shared document shell with English LTR defaults, accessibility landmarks and frontend assets."
+    "summary": "Shared document shell with English LTR defaults, accessibility landmarks and per-file CSS and JavaScript versioning on rebuild."
   },
   "src/core/templates/layouts/page.html": {
     "summary": "Shared responsive page layout with heading, actions, notices and content."
@@ -1102,7 +1102,7 @@
     ]
   },
   "src/main.py": {
-    "summary": "Builds the FastAPI app, manages settings, PostgreSQL and the Redis login backend during its lifespan, serves src/static/ at /static and registers the public landing, search and article previews, public login, the cookie-only jobs, article and retrieval history dashboards, protected ingestion routes and the health endpoint.",
+    "summary": "Builds the FastAPI app, manages settings, PostgreSQL and the Redis login backend during its lifespan, serves src/static/ at /static and registers the public landing, live search and article preview, the public retrieval API, public article citations, public login, the cookie-only jobs, article and retrieval history dashboards, protected ingestion routes and the health endpoint.",
     "namespace": "src.main",
     "classes": [
       {
@@ -1136,7 +1136,7 @@
     ]
   },
   "src/core/tests/config/test_settings.py": {
-    "summary": "Tests settings defaults, environment precedence, ingestion limits and credential redaction.",
+    "summary": "Tests defaults, environment precedence, ingestion and retrieval limits, and credential redaction.",
     "namespace": "src.core.tests.config.test_settings",
     "classes": [
       {
@@ -1172,7 +1172,7 @@
     ]
   },
   "src/core/tests/runtime/test_compose.py": {
-    "summary": "Checks Compose configuration, packaged previews and assets, private history access, graceful worker stop, Redis delivery and authenticated polling.",
+    "summary": "Checks Compose configuration and retrieval overrides, packaged previews and assets, private history access, graceful worker stop, Redis delivery and authenticated polling.",
     "namespace": "src.core.tests.runtime.test_compose",
     "classes": [
       {
@@ -1383,7 +1383,7 @@
     ]
   },
   "src/articles/repositories/generations.py": {
-    "summary": "Reads ordered generation chunks, retires derived article content and locks builds incompatible with the pinned embedding model.",
+    "summary": "Reads generation chunks, retires article data individually or in bulk, resets indexing milestones and locates incompatible builds.",
     "namespace": "src.articles.repositories.generations",
     "functions": [
       {
@@ -1421,6 +1421,40 @@
         "returns": "None"
       },
       {
+        "name": "reset_article_index",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session",
+            "kind": "positional_or_keyword",
+            "type": "AsyncSession"
+          },
+          {
+            "name": "clear_html",
+            "kind": "keyword_only",
+            "type": "bool"
+          }
+        ],
+        "returns": "tuple[int, int]"
+      },
+      {
+        "name": "_retire_index_rows",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session",
+            "kind": "positional_or_keyword",
+            "type": "AsyncSession"
+          },
+          {
+            "name": "article_id",
+            "kind": "keyword_only",
+            "type": "int | None"
+          }
+        ],
+        "returns": "tuple[int, int]"
+      },
+      {
         "name": "get_incompatible_builds",
         "async": true,
         "parameters": [
@@ -1455,6 +1489,12 @@
     "classes": [
       {
         "name": "EmbeddingResult"
+      },
+      {
+        "name": "EmbeddingInputTooLong",
+        "bases": [
+          "ValueError"
+        ]
       },
       {
         "name": "EmbeddingResponseError",
@@ -4711,6 +4751,19 @@
             "kind": "positional_or_keyword"
           }
         ]
+      },
+      {
+        "name": "test_actions_page",
+        "parameters": [
+          {
+            "name": "dashboard",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "monkeypatch",
+            "kind": "positional_or_keyword"
+          }
+        ]
       }
     ]
   },
@@ -6064,7 +6117,7 @@
             "type": "Tag"
           }
         ],
-        "returns": "Iterator[tuple[str, str]]"
+        "returns": "Iterator[tuple[str, str, int | None]]"
       },
       {
         "name": "extract_passages",
@@ -6262,7 +6315,7 @@
     ]
   },
   "src/articles/services/passage_splitting.py": {
-    "summary": "Groups passages by heading and splits oversized text while preserving offsets and Unicode grapheme clusters.",
+    "summary": "Rejoins lines within paragraphs, respects headings and splits oversized text while preserving offsets and Unicode grapheme clusters.",
     "namespace": "src.articles.services.passage_splitting",
     "functions": [
       {
@@ -6290,6 +6343,17 @@
           }
         ],
         "returns": "list[list[Document]]"
+      },
+      {
+        "name": "_whole_paragraphs",
+        "parameters": [
+          {
+            "name": "passages",
+            "kind": "positional_or_keyword",
+            "type": "list[Document]"
+          }
+        ],
+        "returns": "Iterator[Document]"
       },
       {
         "name": "_split_oversized_passage",
@@ -6393,7 +6457,7 @@
     ]
   },
   "src/articles/services/chunk_ranges.py": {
-    "summary": "Combines passages into section-local ranges with bounded token overlap and room for the embedding prefix.",
+    "summary": "Combines section-local ranges and repeats only complete passages within both overlap and prefixed input budgets.",
     "namespace": "src.articles.services.chunk_ranges",
     "classes": [
       {
@@ -6544,7 +6608,7 @@
     ]
   },
   "src/articles/tests/ingestion/test_chunking.py": {
-    "summary": "Checks sanitized Arabic HTML, Word markup, corpus measurements, encoding isolation, grapheme safety, token budgets, sections and citation identities.",
+    "summary": "Checks Arabic extraction, paragraph boundaries, whole-passage overlap, oversized splits, encoding, corpus totals, sections and citation offsets.",
     "namespace": "src.articles.tests.ingestion.test_chunking",
     "functions": [
       {
@@ -6656,6 +6720,89 @@
             "kind": "positional_or_keyword"
           }
         ]
+      },
+      {
+        "name": "test_whole_overlap_budgets",
+        "decorators": [
+          "pytest.mark.parametrize('overlap,remaining,expected', [(0, 12, ''), (2, 12, ''), (3, 12, 'c c c'), (5, 12, 'c c c'), (6, 12, 'b b\\n\\nc c c'), (12, 7, 'b b\\n\\nc c c'), (12, 6, 'c c c'), (12, 3, '')])"
+        ],
+        "parameters": [
+          {
+            "name": "configuration",
+            "kind": "positional_or_keyword",
+            "type": "EmbeddingConfiguration"
+          },
+          {
+            "name": "overlap",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          },
+          {
+            "name": "remaining",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          },
+          {
+            "name": "expected",
+            "kind": "positional_or_keyword",
+            "type": "str"
+          }
+        ],
+        "returns": "None"
+      },
+      {
+        "name": "test_article_64_paragraph_boundary",
+        "parameters": [
+          {
+            "name": "configuration",
+            "kind": "positional_or_keyword",
+            "type": "EmbeddingConfiguration"
+          }
+        ],
+        "returns": "None"
+      },
+      {
+        "name": "test_paragraph_with_breaks_and_section_prefix",
+        "decorators": [
+          "pytest.mark.parametrize('extra', [-1, 0, 1, 90])"
+        ],
+        "parameters": [
+          {
+            "name": "configuration",
+            "kind": "positional_or_keyword",
+            "type": "EmbeddingConfiguration"
+          },
+          {
+            "name": "extra",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          }
+        ],
+        "returns": "None"
+      },
+      {
+        "name": "test_mixed_paragraph_coverage",
+        "decorators": [
+          "pytest.mark.parametrize('size,overlap', [(64, 0), (64, 63), (128, 32), (640, 64)])"
+        ],
+        "parameters": [
+          {
+            "name": "configuration",
+            "kind": "positional_or_keyword",
+            "type": "EmbeddingConfiguration"
+          },
+          {
+            "name": "size",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          },
+          {
+            "name": "overlap",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          }
+        ],
+        "returns": "None"
       }
     ]
   },
@@ -7744,10 +7891,10 @@
     ]
   },
   "src/dashboard/templates/components/record_list.html": {
-    "summary": "Shared article and job list card, scrollable table, sticky View link, empty state and pagination with optional HTMX navigation."
+    "summary": "Shared article, job and retrieval history list card, scrollable table, sticky View link, empty state and pagination with optional HTMX navigation."
   },
   "src/public/routes/pages.py": {
-    "summary": "Serves the public Arabic landing page and fixture-only search and reading previews without database access.",
+    "summary": "Serves the landing page, empty search form, public HTMX results and standalone reader preview.",
     "namespace": "src.public.routes.pages",
     "functions": [
       {
@@ -7766,7 +7913,7 @@
         "returns": "HTMLResponse"
       },
       {
-        "name": "search_preview",
+        "name": "search_page",
         "async": true,
         "decorators": [
           "router.get('/search')"
@@ -7794,16 +7941,63 @@
           }
         ],
         "returns": "HTMLResponse"
+      },
+      {
+        "name": "search_results",
+        "async": true,
+        "decorators": [
+          "router.post('/search')"
+        ],
+        "parameters": [
+          {
+            "name": "request",
+            "kind": "positional_or_keyword",
+            "type": "Request"
+          },
+          {
+            "name": "settings",
+            "kind": "positional_or_keyword",
+            "type": "SettingsDep"
+          },
+          {
+            "name": "sessions",
+            "kind": "positional_or_keyword",
+            "type": "SessionFactoryDep"
+          },
+          {
+            "name": "question",
+            "kind": "positional_or_keyword",
+            "type": "Annotated[str, Form()]",
+            "default": "''"
+          }
+        ],
+        "returns": "HTMLResponse"
       }
     ]
   },
   "src/public/tests/test_pages.py": {
-    "summary": "Checks anonymous previews, static assets and links from ordered example cards to exact passages.",
+    "summary": "Checks anonymous search form, standalone reader preview, shared assets and cache versions.",
     "namespace": "src.public.tests.test_pages",
     "functions": [
       {
         "name": "test_public_previews",
         "parameters": [],
+        "returns": "None"
+      },
+      {
+        "name": "test_asset_versions_track_rebuild",
+        "parameters": [
+          {
+            "name": "tmp_path",
+            "kind": "positional_or_keyword",
+            "type": "Path"
+          },
+          {
+            "name": "monkeypatch",
+            "kind": "positional_or_keyword",
+            "type": "pytest.MonkeyPatch"
+          }
+        ],
         "returns": "None"
       }
     ]
@@ -7812,7 +8006,7 @@
     "summary": "Shared Arabic RTL navigation, logo, public script and footer with protected jobs link."
   },
   "src/public/templates/components/examples.html": {
-    "summary": "Illustrative Arabic passages and distances shared between results and reader previews."
+    "summary": "Illustrative Arabic passages for the standalone reader preview."
   },
   "src/public/templates/components/search_button.html": {
     "summary": "Accessible Arabic search action with compact phone variant."
@@ -7821,10 +8015,10 @@
     "summary": "Illustrated public homepage with tab-local question handoff."
   },
   "src/articles/templates/screens/reader_preview.html": {
-    "summary": "Fixture reader with selected passage highlighting, font controls and copying."
+    "summary": "Shared Arabic reader for full articles, selected live passages, unavailable states and static previews."
   },
   "src/retrieval/templates/screens/search.html": {
-    "summary": "Editable question, illustrative search states and ordered full passage cards."
+    "summary": "Public question form with HTMX submission, validation, loading, retry and live result region."
   },
   "src/retrieval/models/history.py": {
     "summary": "Private retrieval records with ordered chunk IDs and scores independent of current content.",
@@ -8028,5 +8222,858 @@
   },
   "src/retrieval/templates/screens/history_detail.html": {
     "summary": "Saved request and scores with separately labeled current passage text."
+  },
+  "src/articles/routes/citations.py": {
+    "summary": "Serves public articles and exact active or pre-embedding chunks by IOQS ID, rejecting mismatched, deleted and superseded evidence. Builds absolute links from the configured public origin.",
+    "namespace": "src.articles.routes.citations",
+    "functions": [
+      {
+        "name": "article_citation",
+        "async": true,
+        "decorators": [
+          "router.get('/{upstream_id}')"
+        ],
+        "parameters": [
+          {
+            "name": "request",
+            "kind": "positional_or_keyword",
+            "type": "Request"
+          },
+          {
+            "name": "upstream_id",
+            "kind": "positional_or_keyword",
+            "type": "str"
+          },
+          {
+            "name": "session_factory",
+            "kind": "positional_or_keyword",
+            "type": "SessionFactoryDep"
+          }
+        ],
+        "returns": "HTMLResponse"
+      },
+      {
+        "name": "chunk_citation",
+        "async": true,
+        "decorators": [
+          "router.get('/{upstream_id}/generations/{generation_id}/chunks/{chunk_id}')"
+        ],
+        "parameters": [
+          {
+            "name": "request",
+            "kind": "positional_or_keyword",
+            "type": "Request"
+          },
+          {
+            "name": "upstream_id",
+            "kind": "positional_or_keyword",
+            "type": "str"
+          },
+          {
+            "name": "generation_id",
+            "kind": "positional_or_keyword",
+            "type": "str"
+          },
+          {
+            "name": "chunk_id",
+            "kind": "positional_or_keyword",
+            "type": "str"
+          },
+          {
+            "name": "session_factory",
+            "kind": "positional_or_keyword",
+            "type": "SessionFactoryDep"
+          }
+        ],
+        "returns": "HTMLResponse"
+      },
+      {
+        "name": "citation_id",
+        "parameters": [
+          {
+            "name": "raw",
+            "kind": "positional_or_keyword",
+            "type": "str"
+          }
+        ],
+        "returns": "int"
+      },
+      {
+        "name": "render_reader",
+        "parameters": [
+          {
+            "name": "request",
+            "kind": "positional_or_keyword",
+            "type": "Request"
+          },
+          {
+            "name": "status",
+            "kind": "positional_or_keyword",
+            "type": "int"
+          },
+          {
+            "name": "title",
+            "kind": "positional_or_keyword",
+            "type": "str"
+          },
+          {
+            "name": "body",
+            "kind": "positional_or_keyword",
+            "type": "str",
+            "default": "''"
+          },
+          {
+            "name": "selected",
+            "kind": "keyword_only",
+            "type": "bool",
+            "default": "False"
+          }
+        ],
+        "returns": "HTMLResponse"
+      },
+      {
+        "name": "citation_urls",
+        "parameters": [
+          {
+            "name": "settings",
+            "kind": "positional_or_keyword",
+            "type": "Settings"
+          },
+          {
+            "name": "upstream_id",
+            "kind": "keyword_only",
+            "type": "int"
+          },
+          {
+            "name": "generation_id",
+            "kind": "keyword_only",
+            "type": "int"
+          },
+          {
+            "name": "chunk_id",
+            "kind": "keyword_only",
+            "type": "int"
+          }
+        ],
+        "returns": "CitationURLs"
+      }
+    ],
+    "classes": [
+      {
+        "name": "CitationURLs",
+        "bases": []
+      }
+    ]
+  },
+  "src/articles/tests/test_citations.py": {
+    "summary": "Checks upstream identity, deletion, anonymous access before and after embedding, generation and chunk ownership, text ranges and highlights across markup. Verifies absolute links and same-index replacements.",
+    "namespace": "src.articles.tests.test_citations",
+    "functions": [
+      {
+        "name": "test_article_citation_by_upstream_id",
+        "parameters": [
+          {
+            "name": "dashboard",
+            "kind": "positional_or_keyword",
+            "type": "Dashboard"
+          }
+        ],
+        "returns": "None"
+      },
+      {
+        "name": "test_exact_chunk_citation",
+        "parameters": [
+          {
+            "name": "indexed",
+            "kind": "positional_or_keyword",
+            "type": "Dashboard"
+          }
+        ],
+        "returns": "None"
+      },
+      {
+        "name": "test_public_chunk_before_embedding",
+        "parameters": [
+          {
+            "name": "indexed",
+            "kind": "positional_or_keyword",
+            "type": "Dashboard"
+          }
+        ],
+        "returns": "None"
+      },
+      {
+        "name": "test_citation_url_boundaries",
+        "parameters": [],
+        "returns": "None"
+      }
+    ]
+  },
+  "src/articles/services/citations.py": {
+    "summary": "Validates stored offsets against extracted text and marks the matching text nodes in the sanitized article.",
+    "namespace": "src.articles.services.citations",
+    "functions": [
+      {
+        "name": "highlight_passage",
+        "parameters": [
+          {
+            "name": "html",
+            "kind": "positional_or_keyword",
+            "type": "str"
+          },
+          {
+            "name": "start",
+            "kind": "positional_or_keyword",
+            "type": "int | None"
+          },
+          {
+            "name": "end",
+            "kind": "positional_or_keyword",
+            "type": "int | None"
+          },
+          {
+            "name": "content",
+            "kind": "positional_or_keyword",
+            "type": "str"
+          }
+        ],
+        "returns": "str | None"
+      }
+    ]
+  },
+  "src/ingestion/routes/index_reset.py": {
+    "summary": "Confirms protected article resets and serializes cleanup with ingestion admission.",
+    "namespace": "src.ingestion.routes.index_reset",
+    "classes": [
+      {
+        "name": "ResetConfirmation",
+        "bases": [
+          "BaseModel"
+        ]
+      },
+      {
+        "name": "ResetResult",
+        "bases": [
+          "BaseModel"
+        ]
+      }
+    ],
+    "functions": [
+      {
+        "name": "reset_article_chunks",
+        "async": true,
+        "decorators": [
+          "router.post('/reset-chunks')"
+        ],
+        "parameters": [
+          {
+            "name": "payload",
+            "kind": "positional_or_keyword",
+            "type": "ResetConfirmation"
+          },
+          {
+            "name": "session_factory",
+            "kind": "positional_or_keyword",
+            "type": "SessionFactoryDep"
+          }
+        ],
+        "returns": "ResetResult"
+      },
+      {
+        "name": "reset_cleaned_html",
+        "async": true,
+        "decorators": [
+          "router.post('/reset-cleaned-html')"
+        ],
+        "parameters": [
+          {
+            "name": "payload",
+            "kind": "positional_or_keyword",
+            "type": "ResetConfirmation"
+          },
+          {
+            "name": "session_factory",
+            "kind": "positional_or_keyword",
+            "type": "SessionFactoryDep"
+          }
+        ],
+        "returns": "ResetResult"
+      },
+      {
+        "name": "_reset_index",
+        "async": true,
+        "parameters": [
+          {
+            "name": "session_factory",
+            "kind": "positional_or_keyword",
+            "type": "SessionFactoryDep"
+          },
+          {
+            "name": "operation",
+            "kind": "positional_or_keyword",
+            "type": "Literal['chunks', 'cleaned']"
+          }
+        ],
+        "returns": "ResetResult"
+      }
+    ]
+  },
+  "src/ingestion/tests/storage/test_index_reset.py": {
+    "summary": "Checks reset access, isolation, rollback, admission locking and unchanged article rebuilds on disposable PostgreSQL.",
+    "namespace": "src.ingestion.tests.storage.test_index_reset",
+    "functions": [
+      {
+        "name": "test_index_reset",
+        "decorators": [
+          "pytest.mark.parametrize('path', [CHUNKS, CLEANED])",
+          "pytest.mark.parametrize('screen', [JOBS, '/diagnostics/actions'])"
+        ],
+        "parameters": [
+          {
+            "name": "indexed",
+            "kind": "positional_or_keyword",
+            "type": "Dashboard"
+          },
+          {
+            "name": "path",
+            "kind": "positional_or_keyword",
+            "type": "str"
+          },
+          {
+            "name": "screen",
+            "kind": "positional_or_keyword",
+            "type": "str"
+          }
+        ],
+        "returns": "None"
+      },
+      {
+        "name": "test_reset_access_and_confirmation",
+        "decorators": [
+          "pytest.mark.parametrize('path', [CHUNKS, CLEANED])"
+        ],
+        "parameters": [
+          {
+            "name": "indexed",
+            "kind": "positional_or_keyword",
+            "type": "Dashboard"
+          },
+          {
+            "name": "path",
+            "kind": "positional_or_keyword",
+            "type": "str"
+          }
+        ],
+        "returns": "None"
+      },
+      {
+        "name": "test_busy_reset",
+        "decorators": [
+          "pytest.mark.parametrize('status', [Status.QUEUED, Status.RUNNING])"
+        ],
+        "parameters": [
+          {
+            "name": "indexed",
+            "kind": "positional_or_keyword",
+            "type": "Dashboard"
+          },
+          {
+            "name": "status",
+            "kind": "positional_or_keyword",
+            "type": "Status"
+          }
+        ],
+        "returns": "None"
+      },
+      {
+        "name": "test_reset_rollback_and_lock",
+        "decorators": [
+          "pytest.mark.parametrize('path', [CHUNKS, CLEANED])"
+        ],
+        "parameters": [
+          {
+            "name": "indexed",
+            "kind": "positional_or_keyword",
+            "type": "Dashboard"
+          },
+          {
+            "name": "path",
+            "kind": "positional_or_keyword",
+            "type": "str"
+          },
+          {
+            "name": "monkeypatch",
+            "kind": "positional_or_keyword",
+            "type": "pytest.MonkeyPatch"
+          }
+        ],
+        "returns": "None"
+      },
+      {
+        "name": "test_manual_rebuild_after_reset",
+        "decorators": [
+          "pytest.mark.parametrize('path', [CHUNKS, CLEANED])"
+        ],
+        "parameters": [
+          {
+            "name": "dashboard",
+            "kind": "positional_or_keyword",
+            "type": "Dashboard"
+          },
+          {
+            "name": "vector_run",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "path",
+            "kind": "positional_or_keyword",
+            "type": "str"
+          }
+        ],
+        "returns": "None"
+      }
+    ]
+  },
+  "src/ingestion/templates/components/index_maintenance.html": {
+    "summary": "Offers two scoped, typed confirmations for article index maintenance."
+  },
+  "src/dashboard/routes/actions.py": {
+    "summary": "Loads the active article job ID and production mode plans for the session-only Actions screen.",
+    "namespace": "src.dashboard.routes.actions",
+    "functions": [
+      {
+        "name": "actions_page",
+        "async": true,
+        "decorators": [
+          "router.get('/actions', response_class=HTMLResponse)"
+        ],
+        "parameters": [
+          {
+            "name": "request",
+            "kind": "positional_or_keyword",
+            "type": "Request"
+          },
+          {
+            "name": "session_factory",
+            "kind": "positional_or_keyword",
+            "type": "SessionFactoryDep"
+          }
+        ],
+        "returns": "HTMLResponse"
+      }
+    ]
+  },
+  "src/dashboard/templates/screens/actions.html": {
+    "summary": "Shares ingestion, logout and confirmed index maintenance controls with the jobs screen and header."
+  },
+  "src/retrieval/services/search.py": {
+    "summary": "Snapshots environment limits and the active model, embeds one question and selects whole passages from eligible candidates.",
+    "namespace": "src.retrieval.services.search",
+    "classes": [
+      {
+        "name": "InvalidQuestion",
+        "bases": [
+          "ValueError"
+        ]
+      },
+      {
+        "name": "RetrievalConfig",
+        "bases": []
+      }
+    ],
+    "functions": [
+      {
+        "name": "search_candidates",
+        "async": true,
+        "parameters": [
+          {
+            "name": "question",
+            "kind": "positional_or_keyword",
+            "type": "str"
+          },
+          {
+            "name": "settings",
+            "kind": "keyword_only",
+            "type": "Settings"
+          },
+          {
+            "name": "sessions",
+            "kind": "keyword_only",
+            "type": "SessionFactory"
+          }
+        ],
+        "returns": "tuple[RetrievalConfig, list[ArticleCandidate]]"
+      },
+      {
+        "name": "search_articles",
+        "async": true,
+        "parameters": [
+          {
+            "name": "question",
+            "kind": "positional_or_keyword",
+            "type": "str"
+          },
+          {
+            "name": "settings",
+            "kind": "keyword_only",
+            "type": "Settings"
+          },
+          {
+            "name": "sessions",
+            "kind": "keyword_only",
+            "type": "SessionFactory"
+          }
+        ],
+        "returns": "tuple[RetrievalConfig, list[ArticleCandidate]]"
+      }
+    ]
+  },
+  "src/retrieval/repositories/candidates.py": {
+    "summary": "Filters live article vectors by exact generation and model before bounded L2 ordering. Derives cosine similarity for display.",
+    "namespace": "src.retrieval.repositories.candidates",
+    "classes": [
+      {
+        "name": "ArticleCandidate",
+        "bases": []
+      }
+    ],
+    "functions": [
+      {
+        "name": "cosine_similarity",
+        "parameters": [
+          {
+            "name": "distance",
+            "kind": "positional_or_keyword",
+            "type": "float"
+          }
+        ],
+        "returns": "float"
+      },
+      {
+        "name": "find_article_candidates",
+        "async": true,
+        "parameters": [
+          {
+            "name": "db",
+            "kind": "positional_or_keyword",
+            "type": "AsyncSession"
+          },
+          {
+            "name": "model",
+            "kind": "keyword_only",
+            "type": "EmbeddingConfiguration"
+          },
+          {
+            "name": "query",
+            "kind": "keyword_only",
+            "type": "list[float]"
+          },
+          {
+            "name": "limit",
+            "kind": "keyword_only",
+            "type": "int"
+          }
+        ],
+        "returns": "list[ArticleCandidate]"
+      }
+    ]
+  },
+  "src/retrieval/tests/storage/test_candidates.py": {
+    "summary": "Checks candidate lookup, eligibility, deterministic ranking, overlap, diversity, relevance, token budgets and failures on disposable PostgreSQL.",
+    "namespace": "src.retrieval.tests.storage.test_candidates",
+    "functions": [
+      {
+        "name": "test_cosine_similarity",
+        "parameters": [],
+        "returns": "None"
+      },
+      {
+        "name": "test_search_candidates",
+        "parameters": [
+          {
+            "name": "indexed",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "postgres_settings",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "monkeypatch",
+            "kind": "positional_or_keyword"
+          },
+          {
+            "name": "tmp_path",
+            "kind": "positional_or_keyword"
+          }
+        ],
+        "returns": "None"
+      },
+      {
+        "name": "test_selection_boundaries",
+        "parameters": [],
+        "returns": "None"
+      },
+      {
+        "name": "test_selection_global_limit",
+        "parameters": [],
+        "returns": "None"
+      }
+    ]
+  },
+  "src/retrieval/services/selection.py": {
+    "summary": "Selects whole passages by similarity, article diversity, overlap and token budget in database order.",
+    "namespace": "src.retrieval.services.selection",
+    "classes": [
+      {
+        "name": "SelectionLimits",
+        "bases": []
+      }
+    ],
+    "functions": [
+      {
+        "name": "select_passages",
+        "parameters": [
+          {
+            "name": "candidates",
+            "kind": "positional_or_keyword",
+            "type": "list[ArticleCandidate]"
+          },
+          {
+            "name": "limits",
+            "kind": "positional_or_keyword",
+            "type": "SelectionLimits"
+          }
+        ],
+        "returns": "list[ArticleCandidate]"
+      },
+      {
+        "name": "_near_duplicate",
+        "parameters": [
+          {
+            "name": "row",
+            "kind": "positional_or_keyword",
+            "type": "ArticleCandidate"
+          },
+          {
+            "name": "item",
+            "kind": "positional_or_keyword",
+            "type": "ArticleCandidate"
+          }
+        ],
+        "returns": "bool"
+      }
+    ]
+  },
+  "src/retrieval/routes/articles.py": {
+    "summary": "Accepts a single public question and returns ranked evidence or a safe HTTP error.",
+    "namespace": "src.retrieval.routes.articles",
+    "classes": [
+      {
+        "name": "ArticleQuestion",
+        "bases": [
+          "BaseModel"
+        ]
+      }
+    ],
+    "functions": [
+      {
+        "name": "article_context",
+        "async": true,
+        "decorators": [
+          "router.post('/retrieval/articles')"
+        ],
+        "parameters": [
+          {
+            "name": "body",
+            "kind": "positional_or_keyword",
+            "type": "ArticleQuestion"
+          },
+          {
+            "name": "response",
+            "kind": "positional_or_keyword",
+            "type": "Response"
+          },
+          {
+            "name": "settings",
+            "kind": "positional_or_keyword",
+            "type": "SettingsDep"
+          },
+          {
+            "name": "sessions",
+            "kind": "positional_or_keyword",
+            "type": "SessionFactoryDep"
+          }
+        ],
+        "returns": "list[ArticleEvidence]"
+      }
+    ]
+  },
+  "src/retrieval/services/context.py": {
+    "summary": "Builds reusable article evidence and records one minimal history row in an independent transaction.",
+    "namespace": "src.retrieval.services.context",
+    "classes": [
+      {
+        "name": "ArticleEvidence",
+        "bases": [
+          "BaseModel"
+        ]
+      }
+    ],
+    "functions": [
+      {
+        "name": "retrieve_articles",
+        "async": true,
+        "parameters": [
+          {
+            "name": "question",
+            "kind": "positional_or_keyword",
+            "type": "str"
+          },
+          {
+            "name": "channel",
+            "kind": "keyword_only",
+            "type": "Channel"
+          },
+          {
+            "name": "settings",
+            "kind": "keyword_only",
+            "type": "Settings"
+          },
+          {
+            "name": "sessions",
+            "kind": "keyword_only",
+            "type": "SessionFactory"
+          }
+        ],
+        "returns": "list[ArticleEvidence]"
+      },
+      {
+        "name": "record_history",
+        "async": true,
+        "parameters": [
+          {
+            "name": "sessions",
+            "kind": "positional_or_keyword",
+            "type": "SessionFactory"
+          },
+          {
+            "name": "channel",
+            "kind": "positional_or_keyword",
+            "type": "Channel"
+          },
+          {
+            "name": "question",
+            "kind": "positional_or_keyword",
+            "type": "str"
+          },
+          {
+            "name": "results",
+            "kind": "positional_or_keyword",
+            "type": "list[ArticleEvidence] | None"
+          }
+        ],
+        "returns": "None"
+      }
+    ]
+  },
+  "src/retrieval/tests/storage/test_context.py": {
+    "summary": "Checks API and public search parity, expandable cards, escaped content, citation links, history outcomes and failure isolation.",
+    "namespace": "src.retrieval.tests.storage.test_context",
+    "functions": [
+      {
+        "name": "test_article_context",
+        "parameters": [
+          {
+            "name": "indexed",
+            "kind": "positional_or_keyword",
+            "type": "Dashboard"
+          },
+          {
+            "name": "postgres_settings",
+            "kind": "positional_or_keyword",
+            "type": "Settings"
+          },
+          {
+            "name": "monkeypatch",
+            "kind": "positional_or_keyword",
+            "type": "MonkeyPatch"
+          }
+        ],
+        "returns": "None"
+      },
+      {
+        "name": "test_article_context_errors",
+        "parameters": [
+          {
+            "name": "dashboard",
+            "kind": "positional_or_keyword",
+            "type": "Dashboard"
+          },
+          {
+            "name": "monkeypatch",
+            "kind": "positional_or_keyword",
+            "type": "MonkeyPatch"
+          }
+        ],
+        "returns": "None"
+      },
+      {
+        "name": "test_independent_questions",
+        "parameters": [
+          {
+            "name": "dashboard",
+            "kind": "positional_or_keyword",
+            "type": "Dashboard"
+          },
+          {
+            "name": "monkeypatch",
+            "kind": "positional_or_keyword",
+            "type": "MonkeyPatch"
+          }
+        ],
+        "returns": "None"
+      },
+      {
+        "name": "test_public_search_states",
+        "parameters": [
+          {
+            "name": "dashboard",
+            "kind": "positional_or_keyword",
+            "type": "Dashboard"
+          },
+          {
+            "name": "monkeypatch",
+            "kind": "positional_or_keyword",
+            "type": "MonkeyPatch"
+          }
+        ],
+        "returns": "None"
+      },
+      {
+        "name": "test_public_card_content",
+        "parameters": [
+          {
+            "name": "dashboard",
+            "kind": "positional_or_keyword",
+            "type": "Dashboard"
+          },
+          {
+            "name": "postgres_settings",
+            "kind": "positional_or_keyword",
+            "type": "Settings"
+          },
+          {
+            "name": "monkeypatch",
+            "kind": "positional_or_keyword",
+            "type": "MonkeyPatch"
+          }
+        ],
+        "returns": "None"
+      }
+    ]
+  },
+  "src/retrieval/templates/partials/results.html": {
+    "summary": "Escaped submitted question, passage and article counts, expandable three-line previews with dedicated exact citation links and cosine scores, or empty feedback."
   }
 }

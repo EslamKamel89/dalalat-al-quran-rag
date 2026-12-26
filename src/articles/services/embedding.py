@@ -89,7 +89,7 @@ async def embed_articles(
                 )
                 for batch in batches
             ),
-            return_exceptions=True
+            return_exceptions=True,
         )
         # 3. Request-local indices never cross batches, even if batch 2 finished first.
         for batch, vectors in zip(batches, results, strict=True):

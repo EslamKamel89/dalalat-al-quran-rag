@@ -1,23 +1,80 @@
 {% extends "public/templates/layouts/public.html" %}
-{% from "public/templates/components/examples.html" import examples %}
-{% set page_title = "قراءة المقال" %}
+{% set preview = preview | default(false) %}
+{% if preview %}{% from "public/templates/components/examples.html" import examples %}{% endif %}
+{% set page_title = article_title | default("قراءة المقال") %}
 {% block navigation %}
-<a class="font-bold" href="{{ url_for('search_preview').path }}" x-data @click="if (history.length > 1 && document.referrer === $el.href) { $event.preventDefault(); history.back() }">العودة إلى النتائج ←</a>
+<a class="font-bold" href="{{ url_for('search_page').path }}" x-data @click="if (history.length > 1 && document.referrer === $el.href) { $event.preventDefault(); history.back() }">العودة إلى النتائج ←</a>
 {% endblock %}
 {% block body %}
-<section class="public-sheet" x-data="readerPreview()" x-cloak @hashchange.window="select()">
-  <article class="reading-card">
+<section class="w-full px-2 py-3 sm:px-4" {% if preview %}x-data="readerPreview()" x-cloak @hashchange.window="select()"{% else %}x-data="articleReader()"{% endif %}
+         {% if selected %}x-init="highlight = true; $nextTick(() => $refs.body.querySelector('.cited-passage').scrollIntoView({block: 'center'}))"{% endif %}>
+  <article class="reading-card mt-0 px-3 sm:px-5">
+    {% if preview %}
     <h1 class="page-heading" x-text="chunk === 3 ? '{{ examples[2][0] }}' : '{{ examples[0][0] }}'"></h1>
+    {% else %}
+    <h1 class="page-heading wrap-anywhere">{{ article_title }}</h1>
+    {% endif %}
+    {% if preview or article_html %}
     <div class="ornament text-primary" aria-hidden="true">۞</div>
-    <div class="my-5 flex flex-wrap items-center justify-center gap-2 rounded-2xl bg-base-200 p-2">
-      <button class="btn btn-ghost" aria-label="تصغير الخط" :disabled="size===0" @click="size--">أ−</button>
-      <button class="btn btn-ghost" aria-label="تكبير الخط" :disabled="size===2" @click="size++">أ+</button>
-      <label x-show="chunk" class="flex items-center gap-2"><input type="checkbox" class="toggle toggle-primary" x-model="highlight">إظهار التحديد</label>
-      <button x-show="chunk" class="btn btn-ghost" @click="copyLink()">نسخ رابط المقطع</button>
-      <span role="status" x-text="notice"></span>
+    <div class="sticky top-0 z-20 mt-4 mb-7 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 border-y border-primary/10 bg-base-100 py-3 md:flex md:gap-5">
+      <div class="flex min-w-0 items-center gap-3 md:me-auto md:shrink-0">
+        <span class="hidden text-sm font-bold text-base-content/70 lg:inline">حجم الخط</span>
+        <div role="group" aria-label="حجم الخط" dir="ltr"
+             class="grid w-full max-w-60 grid-cols-5 md:w-60 rounded-2xl bg-primary/5 p-1">
+          {% for label, scale in [('صغير', 'text-base'), ('متوسط', 'text-lg'), ('عادي', 'text-xl'), ('كبير', 'text-2xl'), ('كبير جدًا', 'text-3xl')] %}
+          <button type="button" aria-label="حجم الخط {{ label }}" title="{{ label }}"
+                  class="grid h-10 cursor-pointer place-items-center rounded-xl font-bold focus-visible:outline-2 focus-visible:outline-primary motion-safe:transition-colors"
+                  :class="size === {{ loop.index0 }} ? 'bg-primary text-primary-content shadow-sm' : 'text-primary hover:bg-primary/10'"
+                  :aria-pressed="size === {{ loop.index0 }}" @click="size = {{ loop.index0 }}">
+            <span aria-hidden="true" class="{{ scale }} leading-none">ع</span>
+          </button>
+          {% endfor %}
+        </div>
+      </div>
+      {% if preview or selected %}
+      <label {% if preview %}x-show="chunk"{% endif %} class="col-span-2 row-start-2 flex min-h-10 cursor-pointer items-center justify-between gap-3 text-sm font-bold text-base-content/80 md:border-e md:border-primary/15 md:pe-5">
+        إظهار التحديد
+        <input type="checkbox" class="toggle toggle-sm toggle-primary" x-model="highlight">
+      </label>
+      {% endif %}
+      <details class="group relative col-start-2 row-start-1" x-ref="copyMenu" @click.outside="$el.open = false"
+               @keydown.escape="$el.open = false; $refs.copyButton.focus()">
+        <summary class="btn btn-soft btn-primary h-12 list-none rounded-2xl px-0 max-sm:w-12 sm:px-4"
+                 aria-label="نسخ ومشاركة" x-ref="copyButton" @click="notice = ''">
+          <svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+            <circle cx="6" cy="12" r="3"/><circle cx="18" cy="5" r="3"/><circle cx="18" cy="19" r="3"/>
+            <path d="m9 10 6-4m-6 8 6 4"/>
+          </svg>
+          <span class="hidden sm:inline">نسخ ومشاركة</span>
+          <svg class="hidden size-4 sm:block group-open:rotate-180 motion-safe:transition-transform" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m5 8 5 5 5-5"/></svg>
+        </summary>
+        <div class="absolute end-0 z-10 mt-2 grid w-60 max-w-[calc(100vw-4rem)] gap-1 rounded-2xl border border-primary/10 bg-base-100 p-1.5 shadow-lg shadow-primary/10">
+          {% for action, icon, label in [
+            ('shareLink()', 'M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-2 2 M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l2-2', 'مشاركة الرابط'),
+            ('shareArticle()', 'M21 3 3 10l7 4 4 7 7-18ZM10 14 21 3', 'مشاركة نص المقال'),
+            ('copyText($refs.body.innerText)', 'M9 9h12v12H9z M15 6V3H3v12h3', 'نسخ نص المقال')
+          ] %}
+          <button type="button" class="btn btn-ghost h-auto min-h-12 justify-start gap-3 rounded-xl px-3 py-1 text-start text-base font-medium hover:bg-primary/5 hover:text-primary"
+                  @click="{{ action }}">
+            <svg class="size-5 shrink-0 text-primary" viewBox="0 0 24 24" fill="none"
+                 stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ icon }}"/></svg>
+            {% if loop.first %}
+            <span x-show="typeof navigator.share === 'function'">{{ label }}</span>
+            <span x-show="typeof navigator.share !== 'function'">{{ "نسخ رابط المقطع" if preview or selected else "نسخ رابط المقال" }}</span>
+            {% else %}
+            {{ label }}
+            {% endif %}
+          </button>
+          {% endfor %}
+        </div>
+      </details>
     </div>
+    <p role="status" class="mb-3 text-center text-sm font-bold text-primary empty:hidden" x-text="notice"></p>
+    {% if preview %}
     <p class="text-sm text-base-content/70">مقال تجريبي لتوضيح طريقة العرض</p>
-    <div class="article-reading public-article" :class="[ ['reader-small','reader-normal','reader-large'][size], highlight ? 'highlighted' : '' ]">
+    {% endif %}
+    <div x-ref="body" class="article-reading public-article" :class="[ ['reader-small','reader-medium','reader-normal','reader-large','reader-xl'][size], highlight ? 'highlighted' : '' ]">
+      {% if preview %}
       <h2>تمهيد</h2>
       <p>كيف نتبيّن معنى كلمة تتكرر في مواضع مختلفة؟ يمكن أن نبدأ بقراءة العبارة كاملة، ثم نعود إلى الكلمات التي نريد فهمها.</p>
       <div x-show="chunk !== 3">
@@ -32,7 +89,11 @@
         <blockquote>ابدأ بالعبارة، ثم اقرأ الفقرة كاملة، ثم عُد إلى العبارة الأولى.</blockquote>
       </div>
       <p>بهذه الطريقة يمكن للقارئ أن يراجع المقطع في موضعه وأن يقارن بين دلالته الأولى وما اتّضح له بعد قراءة النص كاملًا.</p>
+      {% else %}
+      {{ article_html | safe }}
+      {% endif %}
     </div>
+    {% endif %}
   </article>
 </section>
 {% endblock %}

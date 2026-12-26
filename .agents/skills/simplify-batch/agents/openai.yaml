@@ -1,0 +1,4 @@
+interface:
+  display_name: "Simplify Batch"
+  short_description: "Simplify the last batch of code and database queries"
+  default_prompt: "Use $simplify-batch to simplify the code and database queries you generated in the last batch and split long files where responsibilities separate naturally."

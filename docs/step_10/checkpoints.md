@@ -32,7 +32,7 @@ Pause after each batch. Preserve the approved public screens and follow new call
 
 Wire the approved reader to public article and chunk routes. Verify exact generation ownership, absolute URLs, complete sanitized HTML, direct article access, selected-only highlighting across markup, scroll targeting and reading controls. Test missing, deleted, mismatched and superseded evidence without exposing private diagnostics.
 
-**Playground** — Look up IOQS 64 by upstream ID. Inspect its local ID, active generation and one chunk’s ID, offsets and text excerpt. Generate both URLs and open them to compare the displayed passage with the stored text.
+**Playground** — Open `/articles/64` for IOQS upstream ID 64. Verify that a different article with local ID 64 cannot be substituted. Inspect its local ID, active generation and one chunk’s ID, offsets and text excerpt. Generate both URLs and open them to compare the displayed passage with the stored text.
 
 **Pass when** — Follow both links without cookies. Verify correct Arabic text, safe rendering and absolute URLs. Test mismatched identities, missing IDs, deleted articles and superseded generations, including a replacement with the same chunk index. Verify private article pages still require login.
 
@@ -40,7 +40,7 @@ Wire the approved reader to public article and chunk routes. Verify exact genera
 
 **Entry point** — Call the retrieval service directly with one question. Review in two batches if needed, first the query embedding and eligible candidate search, then ranked selection.
 
-- Validate the question and load one versioned retrieval configuration. Evaluate and record the result count, candidate and token limits. Reject invalid counts, booleans and excessive values. Configure the maximum via an environment variable after corpus evaluation.
+- Validate the question and load one versioned retrieval configuration. Evaluate and record the result count, candidate and token limits. Reject invalid counts, booleans and excessive values. Configure all [five limits](../../commands.md#retrieval-settings) through the environment and tune the defaults after corpus evaluation.
 - Embed plain query text using the shared client and resolved model configuration. Search PostgreSQL by exact model ID. Check article ownership, live status and active complete generation **before** limiting candidates. The [existing vector helper](../../src/embeddings/repositories/embeddings.py) alone only checks model compatibility.
 - Bound candidate expansion, order ties deterministically, remove overlapping near-duplicates and apply relevance, diversity and context limits. Keep whole passages and allow distinct useful chunks from one article. Return fewer results or an empty list when appropriate.
 
@@ -70,6 +70,6 @@ Connect the landing submission and `/search` to the same service. Replace fixtur
 
 **Playground** — Compare ordered IDs and scores with the API and public cards using identical fixtures.
 
-**Pass when** — Verify anonymous search, no double submission, score and count accuracy, repeated articles, full Arabic text, errors, empty results and private recording. Follow a card to the exact highlight and return with the original scroll position without another provider call or record. Verify search and citation links reveal no private history.
+**Pass when** — Verify anonymous search, no double submission, score and count accuracy, repeated articles, full Arabic text, errors, empty results and private recording. Check that each three-line preview expands independently with the mouse or keyboard. Follow the dedicated article link to the exact highlight. Return to the same draft, results, expanded cards and scroll position without another provider call or record. Verify search and citation links reveal no private history.
 
 Before closing Step 10, inspect representative questions against the [indexed corpus](../chunking_quality.md) without re-ingesting or rebuilding vectors. Record observed relevance, misses, citation accuracy and chosen limits. Run the frontend build, full regression and applicable map checks. Record results in [Step 10 progress](progress.md) and update [project progress](../progress.md) only after all required checks pass and open issues are resolved.

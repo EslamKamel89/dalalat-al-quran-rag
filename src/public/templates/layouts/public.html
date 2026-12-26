@@ -4,7 +4,7 @@
 {% set skip_label = "انتقل إلى المحتوى" %}
 {% set interactive = true %}
 {% block title %}{{ page_title }} · دلالات القرآن{% endblock %}
-{% block head %}<script src="{{ url_for('static', path='js/public.js') }}"></script>{% endblock %}
+{% block head %}<script src="{{ asset_url('js/public.js') }}"></script>{% endblock %}
 {% block header %}
 <header class="public-header {{ 'hero-header' if landing }}">
   <div class="mx-auto flex max-w-screen-2xl items-center justify-between px-5 py-3 sm:px-10">
@@ -20,7 +20,7 @@
   <div class="mx-auto flex max-w-screen-2xl flex-col items-center justify-between gap-3 px-6 py-4 text-center md:flex-row md:text-start">
     <div><strong>دلالات القرآن</strong><p class="text-sm">البحث في مقالات دلالات القرآن</p></div>
     <small>© 2026 دلالات القرآن</small>
-    <nav class="flex gap-6"><a class="link link-hover" href="{{ url_for('search_preview').path }}">البحث</a>
+    <nav class="flex gap-6"><a class="link link-hover" href="{{ url_for('search_page').path }}">البحث</a>
       <a class="link link-hover" href="{{ url_for('jobs_page').path }}">لوحة التحكم</a></nav>
   </div>
 </footer>

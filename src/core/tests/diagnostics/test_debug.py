@@ -16,7 +16,10 @@ class DebugTests(unittest.TestCase):
         stdout = io.StringIO()
         with (
             patch.dict(os.environ, clear=True),
-            patch("src.core.diagnostics.debug.get_settings", return_value=Settings(_env_file=None)),
+            patch(
+                "src.core.diagnostics.debug.get_settings",
+                return_value=Settings(_env_file=None),
+            ),
             patch("src.core.diagnostics.debug.pformat") as formatter,
             redirect_stderr(stderr),
             redirect_stdout(stdout),
@@ -33,7 +36,10 @@ class DebugTests(unittest.TestCase):
         stdout = io.StringIO()
         with (
             patch.dict(os.environ, {"APP_PR_DEBUG": "true"}, clear=True),
-            patch("src.core.diagnostics.debug.get_settings", return_value=Settings(_env_file=None)),
+            patch(
+                "src.core.diagnostics.debug.get_settings",
+                return_value=Settings(_env_file=None),
+            ),
             redirect_stderr(stderr),
             redirect_stdout(stdout),
         ):
@@ -43,7 +49,9 @@ class DebugTests(unittest.TestCase):
         header, location, first, second, *_ = stderr.getvalue().splitlines()
         self.assertIs(result, value)
         self.assertIn("Runtime.test.success", header)
-        self.assertEqual(location.strip(), f"src/core/tests/diagnostics/test_debug.py:{line}")
+        self.assertEqual(
+            location.strip(), f"src/core/tests/diagnostics/test_debug.py:{line}"
+        )
         self.assertEqual(first, " " * 17 + "first line")
         self.assertEqual(second, " " * 17 + "second line")
         self.assertNotIn("\x1b[", stderr.getvalue())
@@ -55,7 +63,10 @@ class DebugTests(unittest.TestCase):
                 stderr = io.StringIO()
                 with (
                     patch.dict(os.environ, environment, clear=True),
-                    patch("src.core.diagnostics.debug.get_settings", return_value=Settings(_env_file=None, pr_debug=True)),
+                    patch(
+                        "src.core.diagnostics.debug.get_settings",
+                        return_value=Settings(_env_file=None, pr_debug=True),
+                    ),
                     patch.object(stderr, "isatty", return_value=True),
                     redirect_stderr(stderr),
                 ):

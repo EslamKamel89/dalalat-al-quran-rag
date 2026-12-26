@@ -9,40 +9,103 @@ function beginSearch(form) {
   location.assign(form.action);
 }
 
-function searchPreview() {
+function articleSearch() {
   return {
-    question: "", submitted: "", state: "initial", timer: null,
-    init() {
+    state: "initial",
+    async init() {
+      // Wait for Alpine refs and HTMX listeners before submitting the landing question.
+      await this.$nextTick();
       let pending;
       try {
         pending = sessionStorage.getItem("pendingQuestion");
         sessionStorage.removeItem("pendingQuestion");
-      } catch {}
-      // Returning from #chunk-2 restores this history entry without resubmission.
-      this.question = pending || history.state?.submitted || "";
-      if (pending) this.submit();
-      else if (this.question) {
-        this.submitted = this.question;
-        this.state = "results";
+      } catch {
+        // Storage may be disabled. Returning from a citation still uses history.
       }
+      if (pending) {
+        this.$refs.input.value = pending;
+        this.$refs.form.requestSubmit();
+        return;
+      }
+
+      const saved = history.state?.articleSearch;
+      if (!saved) return;
+      this.$refs.input.value = saved.draft;
+      this.$refs.results.innerHTML = saved.cards;
+      this.state = "results";
+      // Arabic fonts can change line wrapping and the position of the selected card.
+      await document.fonts.ready;
+      requestAnimationFrame(() => scrollTo(0, saved.y));
     },
-    submit() {
-      clearTimeout(this.timer);
-      if (!this.question.trim()) {
+    begin(event) {
+      // hx-sync="this:drop" discards duplicate requests before this event.
+      this.$refs.results.replaceChildren();
+      history.replaceState(null, "");
+      if (!this.$refs.input.value.trim()) {
+        event.preventDefault();
         this.state = "invalid";
         return;
       }
-      this.submitted = this.question;
-      history.replaceState({submitted: this.submitted}, "");
       this.state = "loading";
-      this.timer = setTimeout(() => { this.state = "results"; }, 350);
+    },
+    finish(status) {
+      if (status !== 200) {
+        this.state = status === 422 ? "invalid" : "error";
+        return;
+      }
+      this.state = "results";
+      this.remember();
+    },
+    remember() {
+      if (this.state !== "results") return;
+      // A reader can edit the draft before opening a passage. Keep both versions.
+      const articleSearch = {
+        draft: this.$refs.input.value, cards: this.$refs.results.innerHTML, y: scrollY,
+      };
+      history.replaceState({articleSearch}, "");
+    },
+  };
+}
+
+function articleReader() {
+  return {
+    size: 2, highlight: false, notice: "",
+    shareLink() {
+      // Keep #chunk-2 when sharing a passage from the preview.
+      return this.share({url: location.href}, "تم نسخ الرابط");
+    },
+    shareArticle() {
+      // innerText skips the hidden preview article and preserves visible line breaks.
+      return this.share({text: this.$refs.body.innerText}, "المشاركة غير متاحة. تم نسخ نص المقال.");
+    },
+    async share(data, fallback) {
+      if (!navigator.share || (navigator.canShare && !navigator.canShare(data))) {
+        return this.copyText(data.url ?? data.text, fallback);
+      }
+      this.$refs.copyMenu.open = false;
+      this.$refs.copyButton.focus();
+      try {
+        await navigator.share(data);
+      } catch (error) {
+        if (error.name !== "AbortError") this.notice = "تعذّرت المشاركة. جرّب النسخ بدلًا منها.";
+      }
+    },
+    async copyText(text, message = "تم نسخ نص المقال") {
+      this.$refs.copyMenu.open = false;
+      this.$refs.copyButton.focus();
+      try {
+        await navigator.clipboard.writeText(text);
+        this.notice = message;
+      } catch {
+        this.notice = "تعذّر النسخ. تحقّق من إذن الحافظة.";
+      }
     },
   };
 }
 
 function readerPreview() {
   return {
-    chunk: 0, highlight: true, size: 1, notice: "",
+    ...articleReader(), chunk: 0, highlight: true,
     init() { this.select(); },
     select() {
       this.chunk = Number(/^#chunk-([123])$/.exec(location.hash)?.[1] || 0);
@@ -50,14 +113,6 @@ function readerPreview() {
       this.$nextTick(() => {
         document.getElementById("chunk-" + this.chunk)?.scrollIntoView({block: "center"});
       });
-    },
-    async copyLink() {
-      try {
-        await navigator.clipboard.writeText(location.href);
-        this.notice = "تم نسخ الرابط";
-      } catch {
-        this.notice = "تعذّر النسخ. انسخ الرابط من شريط العنوان.";
-      }
     },
   };
 }

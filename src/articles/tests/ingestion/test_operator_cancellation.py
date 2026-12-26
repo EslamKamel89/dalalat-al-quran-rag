@@ -5,17 +5,32 @@ import asyncio
 import pytest
 from sqlmodel import select
 
-from src.articles.models.storage import Article, ArticleIndexingStatus as State, DocumentGeneration
-from src.articles.services import chunk_processing, embedding, preparation, synchronization
+from src.articles.models.storage import (
+    Article,
+    ArticleIndexingStatus as State,
+    DocumentGeneration,
+)
+from src.articles.services import (
+    chunk_processing,
+    embedding,
+    preparation,
+    synchronization,
+)
 from src.articles.tests.ingestion.ioqs import client_for, pages, record
 from src.articles.tests.ingestion.test_vector_storage import vector_run  # noqa: F401
 from src.core.config.settings import Settings
 from src.ingestion.models.jobs import (
-    IngestionJob, IngestionJobStatus as Status, IngestionMode as Mode, IngestionPhase as Phase,
+    IngestionJob,
+    IngestionJobStatus as Status,
+    IngestionMode as Mode,
+    IngestionPhase as Phase,
 )
 from src.ingestion.services import embedding_configuration, ingestion
 from src.ingestion.services.job_control import request_article_cancellation
-from src.ingestion.tests.storage.database import database, postgres_settings  # noqa: F401
+from src.ingestion.tests.storage.database import (
+    database,
+    postgres_settings,
+)  # noqa: F401
 from src.embeddings.clients.embeddings import EmbeddingResult
 from src.embeddings.models.embeddings import ChunkEmbedding
 
@@ -80,7 +95,10 @@ def test_scan_boundaries(database, monkeypatch, standalone, stop_page):
         assert report.observed == min(2 * stop_page, 3) and not report.missing
         async with sessions() as session:
             rows = (await session.exec(select(Article))).all()
-            assert {a.upstream_id for a in rows} == {99, *range(17, 17 + report.observed)}
+            assert {a.upstream_id for a in rows} == {
+                99,
+                *range(17, 17 + report.observed),
+            }
             assert all(a.indexing_status == State.PENDING for a in rows)
 
     run(verify())
@@ -110,13 +128,16 @@ def test_finish_current_article(database, monkeypatch, phase):
         async with sessions() as session:
             rows = (await session.exec(select(Article).order_by(Article.id))).all()
             # Both candidates were selected together. Only the first advances.
-            expected = ([State.CLEANED, State.PENDING] if phase == Phase.PREPARE
-                        else [State.CHUNKED, State.CLEANED])
+            expected = (
+                [State.CLEANED, State.PENDING]
+                if phase == Phase.PREPARE
+                else [State.CHUNKED, State.CLEANED]
+            )
             assert [a.indexing_status for a in rows] == expected
             assert all(a.active_generation_id is None for a in rows)
             builds = (await session.exec(select(DocumentGeneration))).all()
             if phase == Phase.CHUNK:
-                build, = builds
+                (build,) = builds
                 assert build.expected_chunk_count == build.persisted_chunk_count == 1
             else:
                 assert not builds
@@ -168,17 +189,25 @@ def test_embedding_window(database, vector_run, monkeypatch, point, mode):
         async with sessions() as session:
             vectors = (await session.exec(select(ChunkEmbedding))).all()
             assert len(vectors) == sum(requests)
-            assert all(a.active_generation_id is None for a in (await session.exec(select(Article))).all())
+            assert all(
+                a.active_generation_id is None
+                for a in (await session.exec(select(Article))).all()
+            )
         if submitted:
             # The exception for submitted work ends once the job is terminal.
-            with pytest.raises(RuntimeError, match="Inactive or mismatched embedding job"):
+            with pytest.raises(
+                RuntimeError, match="Inactive or mismatched embedding job"
+            ):
                 await store(*submitted[0])
         if point == "in_flight":
             # The next job reuses four committed vectors and requests only the final two.
             resumed = await vector_run(sessions, embed)
             assert resumed.status == Status.COMPLETED and requests == [2, 2, 2]
             async with sessions() as session:
-                assert all(a.active_generation_id for a in (await session.exec(select(Article))).all())
+                assert all(
+                    a.active_generation_id
+                    for a in (await session.exec(select(Article))).all()
+                )
 
     run(verify())
 
@@ -203,7 +232,9 @@ def test_cancel_between_local_reports(database, vector_run, monkeypatch):
         async with sessions.begin() as session:
             for build in (await session.exec(select(DocumentGeneration))).all():
                 build.embedding_model_id = None
-        monkeypatch.setattr(embedding_configuration, "get_incompatible_builds", one_build)
+        monkeypatch.setattr(
+            embedding_configuration, "get_incompatible_builds", one_build
+        )
         monkeypatch.setattr(embedding_configuration, "get_article_job", before_lock)
         report = await vector_run(sessions, None)
         assert report.status == Status.CANCELLED

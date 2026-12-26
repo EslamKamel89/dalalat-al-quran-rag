@@ -1,3 +1,13 @@
+{% macro submission_state(plans) -%}
+x-data='{
+    mode: "",
+    pending: false,
+    result: null,
+    plans: {{ plans | tojson }},
+    get selectedPhases() { return this.plans[this.mode] || [] }
+}'
+{%- endmacro %}
+
 {% macro submission_script(json_body=false) %}
   <script>
     {% if json_body %}
@@ -18,6 +28,9 @@
       if (xhr.status === 401) return { message: "Session expired. Sign in again." };
       if (xhr.status === 403)
         return { message: "Security check failed. Refresh before trying again." };
+      const reset = operation === "chunks" || operation === "cleaned";
+      if (reset && xhr.status === 409) return { message: "An article job is active. Refresh the jobs list." };
+      if (reset && xhr.status === 422) return { message: "Type RESET to confirm the selected action." };
       if (xhr.status === 409) {
         const conflict = {
           start: "Another article job is already queued or running.",
@@ -37,6 +50,13 @@
         body = JSON.parse(xhr.responseText);
       } catch {
         return unknown;
+      }
+      if (reset) {
+        if (xhr.status !== 200 || body?.operation !== operation ||
+            ![body.chunks, body.embeddings].every(n => Number.isSafeInteger(n) && n >= 0))
+          return unknown;
+        const next = operation === "chunks" ? "Chunk" : "Prepare";
+        return { message: `Removed ${body.chunks} chunks and ${body.embeddings} embeddings. Run ${next} or Full when ready.` };
       }
       // Job 42 must come back as 42 for recovery or cancellation. A
       // replacement for 42 must have a different saved ID, even on 503.

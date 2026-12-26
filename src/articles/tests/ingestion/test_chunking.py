@@ -119,7 +119,7 @@ def test_saved_corpus(database):
         sum(counts),
         max(counts),
         overlapping,
-    ) == (1865, 35, 397, 216875, 640, 360)
+    ) == (1865, 35, 370, 198020, 640, 125)
 
 
 def test_encoding_isolation_and_boundaries(configuration, monkeypatch):
@@ -170,7 +170,7 @@ def test_encoding_isolation_and_boundaries(configuration, monkeypatch):
         assert all(c.token_count == len(c.embedding_input) <= 64 for c in split)
         with pytest.raises(ValueError, match="grapheme"):
             chunks("ب" + "ِ" * 70)
-        # Only the final word fits with the next passage, reducing overlap below 8.
+        # "def" would fit, but repeating it would cut the paragraph.
         pair = chunks(
             "<p>"
             + "x" * (available - 8)
@@ -178,9 +178,9 @@ def test_encoding_isolation_and_boundaries(configuration, monkeypatch):
             + "y" * (available - 5)
             + "</p>"
         )
-        assert len(pair) == 2 and pair[1].content.startswith("def\n\n")
-        assert pair[0].end_offset - pair[1].start_offset == 3
-        assert all(c.token_count == 64 for c in pair)
+        assert len(pair) == 2 and pair[1].content == "y" * (available - 5)
+        assert pair[1].start_offset == pair[0].end_offset + 2
+        assert [c.token_count for c in pair] == [64, 59]
         assert calls == ["characters", "cl100k_base"]
     finally:
         get_tokenizer.cache_clear()
@@ -366,3 +366,196 @@ def test_mixed_passage_identity_rejected(configuration, metadata, reason):
             settings=Settings(_env_file=None),
             configuration=configuration,
         )
+
+
+@pytest.mark.parametrize(
+    "overlap,remaining,expected",
+    [
+        (0, 12, ""),  # Disabled even when there is space.
+        (2, 12, ""),  # Last paragraph alone exceeds overlap.
+        (3, 12, "c c c"),  # Exact overlap limit.
+        (5, 12, "c c c"),  # Separator between paragraphs also counts.
+        (6, 12, "b b\n\nc c c"),  # Two complete paragraphs.
+        (12, 7, "b b\n\nc c c"),  # Exact complete input limit.
+        (12, 6, "c c c"),  # Drop the older paragraph first.
+        (12, 3, ""),  # No room for the final separator.
+    ],
+)
+def test_whole_overlap_budgets(
+    configuration: EmbeddingConfiguration, overlap: int, remaining: int, expected: str
+) -> None:
+    tokenizer = tiktoken.get_encoding(configuration.encoding)
+    prefix = "عنوان المقال: س\n\n"
+    capacity = 64 - len(tokenizer.encode_ordinary(prefix))
+    first = " ".join(["a"] * (capacity - 7))
+    last = " ".join(["d"] * (capacity - remaining))
+    html = f"<p>{first}</p><p>b b</p><p>c c c</p><p>{last}</p>"
+    chunks = chunk_article(
+        configuration=configuration,
+        passages=extract_passages(html),
+        article_title="س",
+        settings=Settings(
+            _env_file=None, chunk_size_tokens=64, chunk_overlap_tokens=overlap
+        ),
+    )
+    assert [c.content for c in chunks] == [
+        first + "\n\nb b\n\nc c c",
+        expected + "\n\n" + last if expected else last,
+    ]
+    assert chunks[0].token_count == 64
+    assert chunks[1].token_count <= 64
+
+
+def test_article_64_paragraph_boundary(configuration: EmbeddingConfiguration) -> None:
+    # Short reproduction of the opening fragment previously repeated by chunk 11.
+    paragraph = (
+        "ومن هنا يتبين أن التشابه لا ينفي الإحكام، ولا يعني أن الآيات المتشابهات "
+        "غامضة أو غير قابلة للفهم. فالآيات المتشابهات داخلة في الإحكام الذي قرره "
+        "الله لآيات الكتاب جميعها."
+    )
+    following = "وعندما قال تعالى: " + "نص " * 30
+    html = f'<p dir="RTL">{paragraph}</p><p>{following}</p>'
+    chunks = chunk_article(
+        configuration=configuration,
+        passages=extract_passages(html),
+        article_title="الإحكام",
+        settings=Settings(
+            _env_file=None, chunk_size_tokens=150, chunk_overlap_tokens=64
+        ),
+    )
+    assert [c.content for c in chunks] == [paragraph, following.strip()]
+    assert chunks[1].start_offset == len(paragraph) + 2
+
+
+@pytest.mark.parametrize("extra", [-1, 0, 1, 90])
+def test_paragraph_with_breaks_and_section_prefix(
+    configuration: EmbeddingConfiguration, extra: int
+) -> None:
+    tokenizer = tiktoken.get_encoding(configuration.encoding)
+    prefix = "عنوان المقال: س\nالقسم: النور\n\n"
+    first_line = "نور الحق"
+    fixed = prefix + first_line + "\n\n"
+    last_line = " ".join(["x"] * (64 - len(tokenizer.encode_ordinary(fixed)) + extra))
+    paragraph = first_line + "\n\n" + last_line
+    assert len(tokenizer.encode_ordinary(prefix + paragraph)) == 64 + extra
+    intro = " ".join(["y"] * 25)
+    html = (
+        f"<h2>النور</h2><p>{intro}</p>"
+        f"<p><strong>نور <i>الحق</i><br></strong><br>{last_line}</p>"
+        "<h2>النور</h2><p>الخاتمة</p>"
+    )
+    passages = extract_passages(clean_article_html(html).html)
+    assert [p.page_content for p in passages] == [
+        "النور",
+        intro,
+        first_line,
+        last_line,
+        "النور",
+        "الخاتمة",
+    ]
+    text = "\n\n".join(p.page_content for p in passages)
+    start = text.index(paragraph)
+    end = start + len(paragraph)
+    settings = Settings(_env_file=None, chunk_size_tokens=64, chunk_overlap_tokens=32)
+    chunks = chunk_article(
+        configuration=configuration,
+        passages=passages,
+        article_title="س",
+        settings=settings,
+    )
+    assert chunks == chunk_article(
+        configuration=configuration,
+        passages=passages,
+        article_title="س",
+        settings=settings,
+    )
+    assert chunks[-1].start_offset == end + 2
+    covering = [c for c in chunks if c.start_offset < end and c.end_offset > start]
+    if extra <= 0:
+        assert [c.content for c in covering] == [paragraph]
+    else:
+        assert len(covering) > 1
+        assert (
+            "".join(
+                text[max(c.start_offset, start) : min(c.end_offset, end)]
+                for c in covering
+            )
+            == paragraph
+        )
+    for c in chunks:
+        assert c.content == text[c.start_offset : c.end_offset]
+        assert c.embedding_input == prefix + c.content
+        assert len(tokenizer.encode_ordinary(c.embedding_input)) == c.token_count <= 64
+
+
+@pytest.mark.parametrize("size,overlap", [(64, 0), (64, 63), (128, 32), (640, 64)])
+def test_mixed_paragraph_coverage(
+    configuration: EmbeddingConfiguration, size: int, overlap: int
+) -> None:
+    """Check source boundaries independently of passage metadata and grouping."""
+    tokenizer = tiktoken.get_encoding(configuration.encoding)
+    title = "دلالات النور"
+    prefix = f"عنوان المقال: {title}\n\n"
+    # Repeated text prevents substring search from identifying the right paragraph.
+    paragraphs = [
+        " ".join(["نُورٌ"] * words)
+        for words in (1, 2, 4, 7, 15, 3, 90, 1, 2, 3, 240, 9, 5, 1, 3, 8, 12, 2)
+    ]
+    paragraphs[5] = "قال تعالى:\n\n﴿نُورٌ عَلَى نُورٍ﴾"
+    paragraphs[7] = "أول\n\nثان\n\nثالث"
+    paragraphs[10] = "بِ" * 500
+    html = "".join("<p>" + p.replace("\n\n", "<br>") + "</p>" for p in paragraphs)
+    text = "\n\n".join(paragraphs)
+    chunks = _chunk_prepared_article(
+        cleaned_html=clean_article_html(html).html,
+        candidate=IndexingCandidate(
+            817, ArticleSnapshot(17, title, datetime.now(UTC), None)
+        ),
+        settings=Settings(
+            _env_file=None, chunk_size_tokens=size, chunk_overlap_tokens=overlap
+        ),
+        configuration=configuration,
+    )
+    previous = 0
+    for index, chunk in enumerate(chunks):
+        left, right = chunk.start_offset, chunk.end_offset
+        assert (chunk.chunk_index, chunk.source_id, chunk.upstream_id) == (
+            index,
+            17,
+            817,
+        )
+        assert 0 <= left < right <= len(text) and previous < right
+        assert text[left:right] == chunk.content and not text[previous:left].strip()
+        assert chunk.embedding_input == prefix + chunk.content
+        assert (
+            len(tokenizer.encode_ordinary(chunk.embedding_input))
+            == chunk.token_count
+            <= size
+        )
+        if left < previous:
+            repeated = text[left:previous]
+            assert len(tokenizer.encode_ordinary(repeated)) <= overlap
+            assert chunks[index - 1].content.endswith(repeated)
+        previous = right
+    assert previous == len(text)
+
+    start = 0
+    for paragraph in paragraphs:
+        end = start + len(paragraph)
+        covering = [c for c in chunks if c.start_offset < end and c.end_offset > start]
+        assert covering
+        if len(tokenizer.encode_ordinary(prefix + paragraph)) <= size:
+            assert all(
+                c.start_offset <= start and c.end_offset >= end for c in covering
+            )
+        else:
+            assert len(covering) > 1
+            # Oversized pieces must reconstruct the paragraph exactly once.
+            assert (
+                "".join(
+                    text[max(c.start_offset, start) : min(c.end_offset, end)]
+                    for c in covering
+                )
+                == paragraph
+            )
+        start = end + 2

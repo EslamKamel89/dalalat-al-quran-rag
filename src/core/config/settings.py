@@ -53,6 +53,38 @@ class Settings(BaseSettings):
         min_length=1,
     )
 
+    retrieval_top_n_chunks: int = Field(8, ge=1, le=100)
+    retrieval_per_article: int = Field(3, ge=1, le=100)
+    retrieval_token_budget: int = Field(6800, ge=1, le=100_000)
+    retrieval_min_similarity: float = Field(0.35, ge=-1, le=1, allow_inf_nan=False)
+    retrieval_candidate_limit: int = Field(24, ge=1, le=100)
+
+    @field_validator(
+        "retrieval_top_n_chunks",
+        "retrieval_per_article",
+        "retrieval_token_budget",
+        "retrieval_min_similarity",
+        "retrieval_candidate_limit",
+        mode="before",
+    )
+    @classmethod
+    def reject_boolean_limits(cls, value: object) -> object:
+        if isinstance(value, bool):
+            raise ValueError("Retrieval limits cannot be booleans")
+        return value
+
+    @model_validator(mode="after")
+    def validate_retrieval_limits(self) -> Self:
+        if (
+            not self.retrieval_per_article
+            <= self.retrieval_top_n_chunks
+            <= self.retrieval_candidate_limit
+        ):
+            raise ValueError(
+                "Expected retrieval per_article <= top_n_chunks <= candidate_limit"
+            )
+        return self
+
     embedding_batch_size: int = Field(
         default=32,
         ge=1,
@@ -70,7 +102,9 @@ class Settings(BaseSettings):
         allow_inf_nan=False,
     )
     admin_email: str = Field("", validation_alias="ADMIN_EMAIL")
-    admin_password_hash: SecretStr | None = Field(None, validation_alias="ADMIN_PASSWORD_HASH")
+    admin_password_hash: SecretStr | None = Field(
+        None, validation_alias="ADMIN_PASSWORD_HASH"
+    )
     session_ttl_seconds: int = Field(86400, validation_alias="SESSION_TTL_SECONDS")
 
     public_origin: str = ""
@@ -79,7 +113,10 @@ class Settings(BaseSettings):
     login_max_attempts: int = 5
 
     @field_validator(
-        "session_ttl_seconds", "login_window_seconds", "login_max_attempts", mode="before"
+        "session_ttl_seconds",
+        "login_window_seconds",
+        "login_max_attempts",
+        mode="before",
     )
     @classmethod
     def parse_login_integer(cls, value: object) -> int:

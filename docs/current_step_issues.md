@@ -1,6 +1,3 @@
 # Current step issues
 
 Review this file before every step and checkpoint. Add each issue when found, with the date, step, affected area, impact and a check that demonstrates resolution. Update an existing entry if the same issue recurs while open. Remove it after verifying the fix. Keep unresolved entries across checkpoints within this step. Do not complete the step or start the next one until every blocking issue is resolved and verified. Only the Step 7 IOQS inventory authority dependency is exempt. Preserve it in project progress and the API observations when resetting this tracker. After step completion, remove all step-specific sections and retain this heading and instructions. Record lasting decisions in [progress](progress.md).
-
-- 2026-12-24 · Step 10A.1 visual acceptance. Rendered HTML and script checks do not establish browser layout. Compare the landing, search and reader with the [approved references](step_10/step_10_spec.md) at desktop, tablet and phone widths. Confirm long input, selected-only highlighting, return scroll position and the protected jobs link before acceptance.
-- 2026-12-24 · Step 10A.2 visual acceptance. Check the private history list, detail, mobile and desktop navigation and effects of the shared theme on login and existing dashboards using disposable records.

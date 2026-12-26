@@ -39,10 +39,16 @@ from src.ingestion.models.jobs import (
 )
 from src.ingestion.repositories.job_items import set_processing_item_failure
 from src.ingestion.repositories.jobs import ArticleIngestionBusyError
-from src.ingestion.services.delivery import record_dispatch_outcome, reserve_article_recovery
+from src.ingestion.services.delivery import (
+    record_dispatch_outcome,
+    reserve_article_recovery,
+)
 from src.ingestion.services.dispatch import ArticleDispatchError
 from src.ingestion.services.ingestion import resolve_phases
-from src.ingestion.services.job_lifecycle import fail_ingestion_job, finish_processing_phase
+from src.ingestion.services.job_lifecycle import (
+    fail_ingestion_job,
+    finish_processing_phase,
+)
 from src.ingestion.services.jobs import claim_delivery, start_ingestion_job
 from src.ingestion.tests.storage.database import (
     database,
@@ -67,20 +73,27 @@ def test_job_start_by_mode(database, mode, queue_only):
     async def verify():
         initial = resolve_phases(mode)[0]
         assert initial == (
-            IngestionPhase.EMBED if mode == IngestionMode.EMBED_ONLY
+            IngestionPhase.EMBED
+            if mode == IngestionMode.EMBED_ONLY
             else IngestionPhase.SYNCHRONIZE
         )
         for phase in IngestionPhase:
             if phase != initial:
                 with pytest.raises(ValueError, match="Initial ingestion phase"):
                     await start_ingestion_job(
-                        sessions, mode=mode, initial_phase=phase, page_size=13,
-                        queue_only=queue_only
+                        sessions,
+                        mode=mode,
+                        initial_phase=phase,
+                        page_size=13,
+                        queue_only=queue_only,
                     )
         assert await latest(sessions) is None
         job_id = await start_ingestion_job(
-            sessions, mode=mode, initial_phase=initial, page_size=13,
-            queue_only=queue_only
+            sessions,
+            mode=mode,
+            initial_phase=initial,
+            page_size=13,
+            queue_only=queue_only,
         )
         async with sessions() as session:
             job = await session.get(IngestionJob, job_id)
@@ -113,14 +126,16 @@ def test_queued_job_admission(database, source):
         # A committed QUEUED article blocks a new scan before its first attempt.
         # A queued tag or verse explanation leaves article admission available.
         async with sessions.begin() as session:
-            session.add(IngestionJob(
-                source_type=source,
-                mode=IngestionMode.SYNC_ONLY,
-                phase=IngestionPhase.SYNCHRONIZE,
-                status=IngestionJobStatus.QUEUED,
-                page_size=10,
-                created_at=datetime.now(UTC),
-            ))
+            session.add(
+                IngestionJob(
+                    source_type=source,
+                    mode=IngestionMode.SYNC_ONLY,
+                    phase=IngestionPhase.SYNCHRONIZE,
+                    status=IngestionJobStatus.QUEUED,
+                    page_size=10,
+                    created_at=datetime.now(UTC),
+                )
+            )
         if source == SourceType.ARTICLE:
             with pytest.raises(ArticleIngestionBusyError):
                 await start_article_scan(sessions, 10)
@@ -130,7 +145,7 @@ def test_queued_job_admission(database, source):
         async with sessions() as session:
             jobs = (await session.exec(select(IngestionJob))).all()
             assert len(jobs) == (1 if source == SourceType.ARTICLE else 2)
-            queued, = [job for job in jobs if job.source_type == source]
+            (queued,) = [job for job in jobs if job.source_type == source]
             assert queued.status == IngestionJobStatus.QUEUED
             assert queued.attempts == 0 and queued.started_at is None
 
@@ -144,8 +159,10 @@ def test_competing_job_starts(database):
         results = await asyncio.gather(
             start_article_scan(sessions, 10),
             start_ingestion_job(
-                sessions, mode=IngestionMode.EMBED_ONLY,
-                initial_phase=IngestionPhase.EMBED, page_size=10,
+                sessions,
+                mode=IngestionMode.EMBED_ONLY,
+                initial_phase=IngestionPhase.EMBED,
+                page_size=10,
             ),
             return_exceptions=True,
         )
@@ -174,7 +191,9 @@ def test_synchronization_handoff(database, mode):
 
         async def write(number):
             await mirror_page(
-                sessions, job_id=job_id, inventory=inventory,
+                sessions,
+                job_id=job_id,
+                inventory=inventory,
                 page=page.model_copy(update={"current_page": number}),
             )
 
@@ -199,7 +218,9 @@ def test_synchronization_handoff(database, mode):
             assert job.phase == IngestionPhase.SYNCHRONIZE
         else:
             assert job.status == IngestionJobStatus.RUNNING and job.finished_at is None
-            assert job.phase == (IngestionPhase.EMBED if local else IngestionPhase.PREPARE)
+            assert job.phase == (
+                IngestionPhase.EMBED if local else IngestionPhase.PREPARE
+            )
         report = await get_article_scan_result(sessions, job_id)
         assert report.missing_count == report.observed == (0 if local else 1)
         async with sessions() as session:
@@ -243,7 +264,8 @@ def test_existing_job_synchronization(database, mode):
             else:
                 assert job.status == IngestionJobStatus.RUNNING
                 assert job.phase == (
-                    IngestionPhase.EMBED if mode == IngestionMode.EMBED_ONLY
+                    IngestionPhase.EMBED
+                    if mode == IngestionMode.EMBED_ONLY
                     else IngestionPhase.PREPARE
                 )
 
@@ -381,9 +403,13 @@ def test_nonempty_inventory_deletes_once_and_reappearance_inserts(database):
                 assert await get_article_by_upstream_id(session, identity) is None
         assert not (await scan(sessions, record(3))).missing
         new = await scan(sessions, record(1), record(3))
-        assert new.inserted == 1 and new.items[0].article_id != first.items[0].article_id
+        assert (
+            new.inserted == 1 and new.items[0].article_id != first.items[0].article_id
+        )
         async with client_for([]) as client:
-            assert await scan_articles(sessions, client, job_id=missing.job_id) == missing
+            assert (
+                await scan_articles(sessions, client, job_id=missing.job_id) == missing
+            )
         async with sessions() as session:
             assert await get_article_by_upstream_id(session, 1) is not None
 
@@ -439,7 +465,7 @@ def test_resource_scoped_identity_failure_and_history(database):
             source_type=SourceType.TAG,
             source_id=91,
             title="tag",
-            action=MirrorAction.UPDATE
+            action=MirrorAction.UPDATE,
         )
         async with sessions.begin() as session:
             session.add(IngestionJobItem(**tag))
@@ -454,7 +480,7 @@ def test_resource_scoped_identity_failure_and_history(database):
                         IngestionJobItem(
                             **key,
                             source_type=SourceType.VERSE_EXPLANATION,
-                            title="invalid"
+                            title="invalid",
                         )
                     )
                     await session.flush()
@@ -482,8 +508,11 @@ def test_resource_scoped_identity_failure_and_history(database):
         async with sessions.begin() as session:
             with pytest.raises(ValueError, match="phase mismatch"):
                 await set_processing_item_failure(
-                    session, **key, source_type=SourceType.ARTICLE,
-                    phase=IngestionPhase.CHUNK, failed=False,
+                    session,
+                    **key,
+                    source_type=SourceType.ARTICLE,
+                    phase=IngestionPhase.CHUNK,
+                    failed=False,
                     expected_source_id=article_id,
                 )
         # A replacement article with the same upstream ID cannot clear this failure.
@@ -544,14 +573,23 @@ def test_local_embedding_failure_and_retry(database):
             session.add(job)
             await session.flush()
             key = dict(job_id=job.id, source_type=SourceType.ARTICLE, upstream_id=817)
-            session.add(IngestionJobItem(
-                **key, title=original.items[0].title, source_id=source_id, local_only=True
-            ))
+            session.add(
+                IngestionJobItem(
+                    **key,
+                    title=original.items[0].title,
+                    source_id=source_id,
+                    local_only=True,
+                )
+            )
 
         async def update(phase, failed, identity=source_id):
             async with sessions.begin() as session:
                 await set_processing_item_failure(
-                    session, **key, phase=phase, failed=failed, expected_source_id=identity
+                    session,
+                    **key,
+                    phase=phase,
+                    failed=failed,
+                    expected_source_id=identity,
                 )
 
         async def check(failed):
@@ -570,7 +608,11 @@ def test_local_embedding_failure_and_retry(database):
 
         await check(False)
         await update(IngestionPhase.EMBED, True)
-        for phase in (IngestionPhase.PREPARE, IngestionPhase.CHUNK, IngestionPhase.SYNCHRONIZE):
+        for phase in (
+            IngestionPhase.PREPARE,
+            IngestionPhase.CHUNK,
+            IngestionPhase.SYNCHRONIZE,
+        ):
             with pytest.raises(ValueError):
                 await update(phase, False)
         with pytest.raises(ValueError, match="identity mismatch"):
@@ -682,8 +724,14 @@ def test_ingestion_fixture_preserves_registry(database):
     async def verify():
         async with sessions() as session:
             models = (await session.exec(select(EmbeddingModel))).all()
-            plain, = [m for m in models if m.configuration.get("document_input") == "plain_chunk_text"]
-            selected, = [m for m in models if m.configuration_key == "openai-large-v1"]
+            (plain,) = [
+                m
+                for m in models
+                if m.configuration.get("document_input") == "plain_chunk_text"
+            ]
+            (selected,) = [
+                m for m in models if m.configuration_key == "openai-large-v1"
+            ]
             assert plain.configuration_key is None and plain.id != selected.id
             assert selected.configuration["input_format_version"] == "v1"
 
@@ -695,10 +743,12 @@ def test_article_route_dispatch(database, postgres_settings, confirmed):
     from src.main import create_app
 
     run, sessions = database
-    settings = postgres_settings.model_copy(update={
-        "authorization_secret": SecretStr("test-only"),
-        "ioqs_page_size": 13,
-    })
+    settings = postgres_settings.model_copy(
+        update={
+            "authorization_secret": SecretStr("test-only"),
+            "ioqs_page_size": 13,
+        }
+    )
     path = "/ingestion/articles"
     body = {"mode": "embed_only"}
 
@@ -715,8 +765,10 @@ def test_article_route_dispatch(database, postgres_settings, confirmed):
 
     with (
         patch("src.main.get_settings", return_value=settings),
-        patch("src.ingestion.services.publication.dispatch_article_ingestion",
-              side_effect=publish) as dispatch,
+        patch(
+            "src.ingestion.services.publication.dispatch_article_ingestion",
+            side_effect=publish,
+        ) as dispatch,
         TestClient(create_app(), follow_redirects=False) as client,
     ):
         assert client.post(path, json=body).status_code == 401
@@ -729,7 +781,9 @@ def test_article_route_dispatch(database, postgres_settings, confirmed):
         job = run(latest(sessions))
         assert job.mode == IngestionMode.EMBED_ONLY and job.attempts == 0
         assert job.dispatch_attempts == 1
-        assert job.last_dispatch_outcome == ("confirmed" if confirmed else "unconfirmed")
+        assert job.last_dispatch_outcome == (
+            "confirmed" if confirmed else "unconfirmed"
+        )
         if confirmed:
             assert response.status_code == 202 and response.json() == {"job_id": job.id}
         else:
@@ -749,8 +803,11 @@ def test_dispatch_result_ordering(database, outcome):
 
     async def verify():
         job_id = await start_ingestion_job(
-            sessions, mode=IngestionMode.SYNC_ONLY,
-            initial_phase=IngestionPhase.SYNCHRONIZE, page_size=10, queue_only=True,
+            sessions,
+            mode=IngestionMode.SYNC_ONLY,
+            initial_phase=IngestionPhase.SYNCHRONIZE,
+            page_size=10,
+            queue_only=True,
         )
         # Recovery reserved attempt 2 and a worker started before Redis replied.
         async with sessions.begin() as session:
@@ -763,17 +820,24 @@ def test_dispatch_result_ordering(database, outcome):
             job.attempts = 1
         before = (await latest(sessions)).model_dump()
         await record_dispatch_outcome(
-            sessions, job_id=job_id, dispatch_attempt=1, outcome="rejected",
+            sessions,
+            job_id=job_id,
+            dispatch_attempt=1,
+            outcome="rejected",
         )
         assert (await latest(sessions)).model_dump() == before
 
         # Only the first result for attempt 2 can fill the empty outcome.
         for result in (outcome, "rejected", "confirmed"):
             await record_dispatch_outcome(
-                sessions, job_id=job_id, dispatch_attempt=2, outcome=result,
+                sessions,
+                job_id=job_id,
+                dispatch_attempt=2,
+                outcome=result,
             )
             assert (await latest(sessions)).model_dump() == {
-                **before, "last_dispatch_outcome": outcome,
+                **before,
+                "last_dispatch_outcome": outcome,
             }
 
     run(verify())
@@ -781,25 +845,35 @@ def test_dispatch_result_ordering(database, outcome):
 
 def test_recovery_reservation_boundaries(database, postgres_settings):
     run, sessions = database
-    settings = postgres_settings.model_copy(update={
-        "ingestion_recovery_grace_seconds": 17,
-        "ingestion_recovery_cooldown_seconds": 29,
-    })
+    settings = postgres_settings.model_copy(
+        update={
+            "ingestion_recovery_grace_seconds": 17,
+            "ingestion_recovery_cooldown_seconds": 29,
+        }
+    )
 
     async def verify():
         job_id = await start_ingestion_job(
-            sessions, mode=IngestionMode.EMBED_ONLY,
-            initial_phase=IngestionPhase.EMBED, page_size=13, queue_only=True,
+            sessions,
+            mode=IngestionMode.EMBED_ONLY,
+            initial_phase=IngestionPhase.EMBED,
+            page_size=13,
+            queue_only=True,
         )
         await record_dispatch_outcome(
-            sessions, job_id=job_id, dispatch_attempt=1, outcome="unconfirmed",
+            sessions,
+            job_id=job_id,
+            dispatch_attempt=1,
+            outcome="unconfirmed",
         )
         before = (await latest(sessions)).model_dump()
         eligible = before["created_at"] + timedelta(seconds=17)
         tick = timedelta(microseconds=1)
 
         async def reserve():
-            return await reserve_article_recovery(sessions, settings=settings, job_id=job_id)
+            return await reserve_article_recovery(
+                sessions, settings=settings, job_id=job_id
+            )
 
         with patch("src.ingestion.services.delivery.datetime") as clock:
             clock.now.return_value = eligible - tick
@@ -811,14 +885,20 @@ def test_recovery_reservation_boundaries(database, postgres_settings):
             results = await asyncio.gather(reserve(), reserve())
             assert results.count(2) == results.count(None) == 1
             assert (await latest(sessions)).model_dump() == {
-                **before, "dispatch_attempts": 2, "recovery_attempts": 1,
-                "last_recovery_at": eligible, "last_dispatch_at": eligible,
+                **before,
+                "dispatch_attempts": 2,
+                "recovery_attempts": 1,
+                "last_recovery_at": eligible,
+                "last_dispatch_at": eligible,
                 "last_dispatch_outcome": None,
             }
 
             # Rejection by Redis still consumes the full 29-second cooldown.
             await record_dispatch_outcome(
-                sessions, job_id=job_id, dispatch_attempt=2, outcome="rejected",
+                sessions,
+                job_id=job_id,
+                dispatch_attempt=2,
+                outcome="rejected",
             )
             saved = (await latest(sessions)).model_dump()
             boundary = eligible + timedelta(seconds=29)
@@ -828,31 +908,53 @@ def test_recovery_reservation_boundaries(database, postgres_settings):
             clock.now.return_value = boundary
             assert await reserve() == 3
             assert (await latest(sessions)).model_dump() == {
-                **before, "dispatch_attempts": 3, "recovery_attempts": 2,
-                "last_recovery_at": boundary, "last_dispatch_at": boundary,
+                **before,
+                "dispatch_attempts": 3,
+                "recovery_attempts": 2,
+                "last_recovery_at": boundary,
+                "last_dispatch_at": boundary,
                 "last_dispatch_outcome": None,
             }
 
     run(verify())
 
 
-@pytest.mark.parametrize("reason", [
-    "missing", "foreign", "running", "failed", "completed", "cancelled",
-    "attempts", "started_at", "finished_at", "cancellation_requested_at", "cancelled_at",
-])
+@pytest.mark.parametrize(
+    "reason",
+    [
+        "missing",
+        "foreign",
+        "running",
+        "failed",
+        "completed",
+        "cancelled",
+        "attempts",
+        "started_at",
+        "finished_at",
+        "cancellation_requested_at",
+        "cancelled_at",
+    ],
+)
 def test_ineligible_recovery_reservation(database, postgres_settings, reason):
     run, sessions = database
 
     async def verify():
-        settings = postgres_settings.model_copy(update={"ingestion_recovery_grace_seconds": 60})
+        settings = postgres_settings.model_copy(
+            update={"ingestion_recovery_grace_seconds": 60}
+        )
         created = datetime.now(UTC) - timedelta(minutes=5)
         # Isolate each reason so a terminal status cannot mask a missing timestamp guard.
         async with sessions.begin() as session:
             job = IngestionJob(
-                source_type=SourceType.ARTICLE, status=IngestionJobStatus.QUEUED,
-                phase=IngestionPhase.SYNCHRONIZE, mode=IngestionMode.SYNC_ONLY,
-                page_size=13, created_at=created, dispatch_attempts=1,
-                last_dispatch_at=created, last_dispatch_outcome="unconfirmed",
+                source_type=SourceType.ARTICLE,
+                status=IngestionJobStatus.QUEUED,
+                phase=IngestionPhase.SYNCHRONIZE,
+                mode=IngestionMode.SYNC_ONLY,
+                page_size=13,
+                created_at=created,
+                dispatch_attempts=1,
+                last_dispatch_at=created,
+                last_dispatch_outcome="unconfirmed",
             )
             if reason == "foreign":
                 job.source_type = SourceType.TAG
@@ -865,7 +967,9 @@ def test_ineligible_recovery_reservation(database, postgres_settings, reason):
             session.add(job)
         before = (await latest(sessions)).model_dump()
         target = before["id"] + int(reason == "missing")
-        result = await reserve_article_recovery(sessions, settings=settings, job_id=target)
+        result = await reserve_article_recovery(
+            sessions, settings=settings, job_id=target
+        )
         assert result is None
         assert (await latest(sessions)).model_dump() == before
 
@@ -880,19 +984,27 @@ def test_recovery_endpoint(database, postgres_settings, outcome):
     from src.main import create_app
 
     run, sessions = database
-    settings = postgres_settings.model_copy(update={
-        "authorization_secret": SecretStr("test-only"),
-        "ingestion_recovery_grace_seconds": 17,
-        "ingestion_recovery_cooldown_seconds": 60,
-    })
+    settings = postgres_settings.model_copy(
+        update={
+            "authorization_secret": SecretStr("test-only"),
+            "ingestion_recovery_grace_seconds": 17,
+            "ingestion_recovery_cooldown_seconds": 60,
+        }
+    )
 
     async def verify():
         job_id = await start_ingestion_job(
-            sessions, mode=IngestionMode.EMBED_ONLY,
-            initial_phase=IngestionPhase.EMBED, page_size=13, queue_only=True,
+            sessions,
+            mode=IngestionMode.EMBED_ONLY,
+            initial_phase=IngestionPhase.EMBED,
+            page_size=13,
+            queue_only=True,
         )
         await record_dispatch_outcome(
-            sessions, job_id=job_id, dispatch_attempt=1, outcome="unconfirmed",
+            sessions,
+            job_id=job_id,
+            dispatch_attempt=1,
+            outcome="unconfirmed",
         )
         before = (await latest(sessions)).model_dump()
         now = before["created_at"] + timedelta(seconds=17)
@@ -912,15 +1024,18 @@ def test_recovery_endpoint(database, postgres_settings, outcome):
         with (
             patch("src.main.get_settings", return_value=settings),
             patch("src.ingestion.services.delivery.datetime") as clock,
-            patch("src.ingestion.services.publication.dispatch_article_ingestion",
-                  side_effect=publish) as dispatch,
+            patch(
+                "src.ingestion.services.publication.dispatch_article_ingestion",
+                side_effect=publish,
+            ) as dispatch,
         ):
             app = create_app()
             app.dependency_overrides[get_request_settings] = lambda: settings
             app.dependency_overrides[get_session_factory] = lambda: sessions
             path = f"/ingestion/articles/jobs/{job_id}/recover"
             async with httpx.AsyncClient(
-                transport=httpx.ASGITransport(app=app), base_url="http://test",
+                transport=httpx.ASGITransport(app=app),
+                base_url="http://test",
                 headers={"Authorization": "test-only"},
             ) as client:
                 clock.now.return_value = now - timedelta(microseconds=1)
@@ -931,7 +1046,9 @@ def test_recovery_endpoint(database, postgres_settings, outcome):
                 assert sum(r.status_code == 409 for r in responses) == 1
                 result = next(r for r in responses if r.status_code != 409)
                 if outcome == "confirmed":
-                    assert result.status_code == 202 and result.json() == {"job_id": job_id}
+                    assert result.status_code == 202 and result.json() == {
+                        "job_id": job_id
+                    }
                 else:
                     assert result.status_code == 503
                     assert result.json()["detail"]["dispatch_outcome"] == outcome
@@ -940,33 +1057,50 @@ def test_recovery_endpoint(database, postgres_settings, outcome):
                 dispatch.assert_awaited_once_with(job_id)
 
         async with sessions() as session:
-            job, = (await session.exec(select(IngestionJob))).all()
+            (job,) = (await session.exec(select(IngestionJob))).all()
             assert job.model_dump() == {
-                **before, "dispatch_attempts": 2, "recovery_attempts": 1,
-                "last_dispatch_at": now, "last_recovery_at": now,
+                **before,
+                "dispatch_attempts": 2,
+                "recovery_attempts": 1,
+                "last_dispatch_at": now,
+                "last_recovery_at": now,
                 "last_dispatch_outcome": outcome,
             }
 
     run(verify())
 
 
-@pytest.mark.parametrize("state", ["queued", "running", "completed", "failed", "foreign"])
+@pytest.mark.parametrize(
+    "state", ["queued", "running", "completed", "failed", "foreign"]
+)
 def test_cancellation_endpoint(database, postgres_settings, state):
     from src.core.config.dependencies import get_request_settings
     from src.core.persistence.dependencies import get_session_factory
     from src.main import create_app
 
     run, sessions = database
-    settings = postgres_settings.model_copy(update={"authorization_secret": SecretStr("test-only")})
+    settings = postgres_settings.model_copy(
+        update={"authorization_secret": SecretStr("test-only")}
+    )
 
     async def verify():
         async with sessions.begin() as session:
-            session.add(IngestionJob(
-                source_type=SourceType.TAG if state == "foreign" else SourceType.ARTICLE,
-                status=IngestionJobStatus.QUEUED if state == "foreign" else IngestionJobStatus(state),
-                phase=IngestionPhase.SYNCHRONIZE, mode=IngestionMode.SYNC_ONLY,
-                page_size=13, created_at=datetime.now(UTC),
-            ))
+            session.add(
+                IngestionJob(
+                    source_type=(
+                        SourceType.TAG if state == "foreign" else SourceType.ARTICLE
+                    ),
+                    status=(
+                        IngestionJobStatus.QUEUED
+                        if state == "foreign"
+                        else IngestionJobStatus(state)
+                    ),
+                    phase=IngestionPhase.SYNCHRONIZE,
+                    mode=IngestionMode.SYNC_ONLY,
+                    page_size=13,
+                    created_at=datetime.now(UTC),
+                )
+            )
         before = (await latest(sessions)).model_dump()
         job_id = before["id"]
         path = f"/ingestion/articles/jobs/{job_id}/cancel"
@@ -975,13 +1109,16 @@ def test_cancellation_endpoint(database, postgres_settings, state):
             app.dependency_overrides[get_request_settings] = lambda: settings
             app.dependency_overrides[get_session_factory] = lambda: sessions
             async with httpx.AsyncClient(
-                transport=httpx.ASGITransport(app=app), base_url="http://test",
+                transport=httpx.ASGITransport(app=app),
+                base_url="http://test",
             ) as client:
                 assert (await client.post(path)).status_code == 401
                 client.headers["Authorization"] = "test-only"
                 assert (await client.post(path, json={})).status_code == 422
                 assert (await client.post(path + "?mode=full")).status_code == 422
-                assert (await client.post(f"/ingestion/articles/jobs/{job_id + 1}/cancel")).status_code == 409
+                assert (
+                    await client.post(f"/ingestion/articles/jobs/{job_id + 1}/cancel")
+                ).status_code == 409
                 assert (await latest(sessions)).model_dump() == before
                 result = await client.post(path)
                 after = (await latest(sessions)).model_dump()
@@ -992,13 +1129,21 @@ def test_cancellation_endpoint(database, postgres_settings, state):
                 assert requested is not None
                 expected = {**before, "cancellation_requested_at": requested}
                 if state == "queued":
-                    expected.update(status=IngestionJobStatus.CANCELLED,
-                                    finished_at=requested, cancelled_at=requested)
+                    expected.update(
+                        status=IngestionJobStatus.CANCELLED,
+                        finished_at=requested,
+                        cancelled_at=requested,
+                    )
                 assert result.status_code == 202
-                assert result.json() == {"job_id": job_id, "status": expected["status"].value}
+                assert result.json() == {
+                    "job_id": job_id,
+                    "status": expected["status"].value,
+                }
                 assert after == expected
                 # A second click cannot move the first request time or reopen a cancelled job.
-                assert (await client.post(path)).status_code == (409 if state == "queued" else 202)
+                assert (await client.post(path)).status_code == (
+                    409 if state == "queued" else 202
+                )
                 assert (await latest(sessions)).model_dump() == after
 
     run(verify())
@@ -1012,33 +1157,60 @@ def test_replacement_endpoint(database, postgres_settings, mode):
     from src.main import create_app
 
     run, sessions = database
-    settings = postgres_settings.model_copy(update={
-        "authorization_secret": SecretStr("test-only"), "ioqs_page_size": 17,
-    })
+    settings = postgres_settings.model_copy(
+        update={
+            "authorization_secret": SecretStr("test-only"),
+            "ioqs_page_size": 17,
+        }
+    )
 
     async def verify():
         now = datetime.now(UTC)
         async with sessions.begin() as session:
             old = IngestionJob(
-                source_type=SourceType.ARTICLE, mode=mode, phase=resolve_phases(mode)[-1],
-                status=IngestionJobStatus.FAILED, attempts=1, next_page=4, page_size=13,
-                dispatch_attempts=3, last_dispatch_at=now, last_dispatch_outcome="confirmed",
-                recovery_attempts=2, last_recovery_at=now,
-                created_at=now, started_at=now, finished_at=now,
+                source_type=SourceType.ARTICLE,
+                mode=mode,
+                phase=resolve_phases(mode)[-1],
+                status=IngestionJobStatus.FAILED,
+                attempts=1,
+                next_page=4,
+                page_size=13,
+                dispatch_attempts=3,
+                last_dispatch_at=now,
+                last_dispatch_outcome="confirmed",
+                recovery_attempts=2,
+                last_recovery_at=now,
+                created_at=now,
+                started_at=now,
+                finished_at=now,
             )
             session.add(old)
             await session.flush()
             old_id = old.id
-            session.add(IngestionJobItem(
-                job_id=old_id, source_type=SourceType.ARTICLE, upstream_id=17,
-                title="مقال 17", failed=True, failed_phase=old.phase,
-            ))
+            session.add(
+                IngestionJobItem(
+                    job_id=old_id,
+                    source_type=SourceType.ARTICLE,
+                    upstream_id=17,
+                    title="مقال 17",
+                    failed=True,
+                    failed_phase=old.phase,
+                )
+            )
             invalid = []
             for state in IngestionJobStatus:
                 # Include a failed job of another resource alongside ineligible articles.
                 other = IngestionJob(
-                    source_type=SourceType.TAG if state == IngestionJobStatus.FAILED else SourceType.ARTICLE,
-                    mode=mode, phase=old.phase, status=state, page_size=13, created_at=now,
+                    source_type=(
+                        SourceType.TAG
+                        if state == IngestionJobStatus.FAILED
+                        else SourceType.ARTICLE
+                    ),
+                    mode=mode,
+                    phase=old.phase,
+                    status=state,
+                    page_size=13,
+                    created_at=now,
                 )
                 session.add(other)
                 await session.flush()
@@ -1048,7 +1220,9 @@ def test_replacement_endpoint(database, postgres_settings, mode):
             async with sessions() as session:
                 jobs = (await session.exec(select(IngestionJob))).all()
                 items = (await session.exec(select(IngestionJobItem))).all()
-                return {j.id: j.model_dump() for j in jobs}, [i.model_dump() for i in items]
+                return {j.id: j.model_dump() for j in jobs}, [
+                    i.model_dump() for i in items
+                ]
 
         before = await history()
         path = f"/ingestion/articles/jobs/{old_id}/replace"
@@ -1066,7 +1240,9 @@ def test_replacement_endpoint(database, postgres_settings, mode):
             assert new.attempts == 0 and new.dispatch_attempts == new.next_page == 1
             # Only the mode survives replacement, even after two recoveries.
             assert new.recovery_attempts == 0 and new.last_recovery_at is None
-            assert new.last_dispatch_at is not None and new.last_dispatch_outcome is None
+            assert (
+                new.last_dispatch_at is not None and new.last_dispatch_outcome is None
+            )
             assert new.cancellation_requested_at is None and new.cancelled_at is None
             assert new.expected_total is None and not new.inventory_complete
             assert new.embedding_model_id is None
@@ -1076,15 +1252,21 @@ def test_replacement_endpoint(database, postgres_settings, mode):
             if mode == IngestionMode.EMBED_ONLY:
                 raise ArticleDispatchError()
 
-        with patch("src.ingestion.services.publication.dispatch_article_ingestion", side_effect=publish) as dispatch:
+        with patch(
+            "src.ingestion.services.publication.dispatch_article_ingestion",
+            side_effect=publish,
+        ) as dispatch:
             async with httpx.AsyncClient(
-                transport=httpx.ASGITransport(app=app), base_url="http://test",
+                transport=httpx.ASGITransport(app=app),
+                base_url="http://test",
                 headers={"Authorization": "test-only"},
             ) as client:
                 assert (await client.post(path, json={})).status_code == 422
                 assert (await client.post(path + "?mode=full")).status_code == 422
                 for target in [*invalid, max(invalid) + 1]:
-                    response = await client.post(f"/ingestion/articles/jobs/{target}/replace")
+                    response = await client.post(
+                        f"/ingestion/articles/jobs/{target}/replace"
+                    )
                     assert response.status_code == 409
                     assert "not eligible" in response.json()["detail"]
                 assert (await client.post(path)).status_code == 409
@@ -1095,7 +1277,10 @@ def test_replacement_endpoint(database, postgres_settings, mode):
                 async with sessions.begin() as session:
                     for target in invalid:
                         job = await session.get(IngestionJob, target)
-                        if job.status in (IngestionJobStatus.RUNNING, IngestionJobStatus.QUEUED):
+                        if job.status in (
+                            IngestionJobStatus.RUNNING,
+                            IngestionJobStatus.QUEUED,
+                        ):
                             job.status = IngestionJobStatus.COMPLETED
                             job.finished_at = now
                 jobs, items = await history()
@@ -1104,11 +1289,15 @@ def test_replacement_endpoint(database, postgres_settings, mode):
                 result = next(r for r in responses if r.status_code != 409)
                 new = await latest(sessions)
                 dispatch.assert_awaited_once_with(new.id)
-                outcome = {IngestionMode.SYNC_ONLY: "rejected",
-                           IngestionMode.EMBED_ONLY: "unconfirmed"}.get(mode, "confirmed")
+                outcome = {
+                    IngestionMode.SYNC_ONLY: "rejected",
+                    IngestionMode.EMBED_ONLY: "unconfirmed",
+                }.get(mode, "confirmed")
                 assert new.last_dispatch_outcome == outcome
                 if outcome == "confirmed":
-                    assert result.status_code == 202 and result.json() == {"job_id": new.id}
+                    assert result.status_code == 202 and result.json() == {
+                        "job_id": new.id
+                    }
                 else:
                     assert result.status_code == 503
                     assert result.json()["detail"]["job_id"] == new.id
@@ -1123,8 +1312,11 @@ def test_recovery_across_restart_and_claim(database, postgres_settings):
 
     async def verify():
         job_id = await start_ingestion_job(
-            sessions, mode=IngestionMode.EMBED_ONLY, initial_phase=IngestionPhase.EMBED,
-            page_size=10, queue_only=True,
+            sessions,
+            mode=IngestionMode.EMBED_ONLY,
+            initial_phase=IngestionPhase.EMBED,
+            page_size=10,
+            queue_only=True,
         )
         created = (await latest(sessions)).created_at
         # Fresh pools read the previous reservation from PostgreSQL after each restart.
@@ -1135,20 +1327,32 @@ def test_recovery_across_restart_and_claim(database, postgres_settings):
                 try:
                     boundary = created + timedelta(seconds=60 * (attempt - 1))
                     clock.now.return_value = boundary - timedelta(microseconds=1)
-                    assert await reserve_article_recovery(
-                        fresh, settings=postgres_settings, job_id=job_id,
-                    ) is None
+                    assert (
+                        await reserve_article_recovery(
+                            fresh,
+                            settings=postgres_settings,
+                            job_id=job_id,
+                        )
+                        is None
+                    )
                     clock.now.return_value = boundary
-                    assert await reserve_article_recovery(
-                        fresh, settings=postgres_settings, job_id=job_id,
-                    ) == attempt
+                    assert (
+                        await reserve_article_recovery(
+                            fresh,
+                            settings=postgres_settings,
+                            job_id=job_id,
+                        )
+                        == attempt
+                    )
                 finally:
                     await engine.dispose()
 
             # At minute five a delivery can win either side of the reservation lock.
             clock.now.return_value = created + timedelta(minutes=5)
             reserved, claimed = await asyncio.gather(
-                reserve_article_recovery(sessions, settings=postgres_settings, job_id=job_id),
+                reserve_article_recovery(
+                    sessions, settings=postgres_settings, job_id=job_id
+                ),
                 claim_delivery(sessions, job_id=job_id, source_type=SourceType.ARTICLE),
             )
             assert reserved in (None, 6) and claimed is not None
@@ -1157,9 +1361,19 @@ def test_recovery_across_restart_and_claim(database, postgres_settings):
             assert saved.dispatch_attempts == (reserved or 5)
             assert saved.recovery_attempts == saved.dispatch_attempts - 1
             clock.now.return_value += timedelta(minutes=1)
-            assert await reserve_article_recovery(
-                sessions, settings=postgres_settings, job_id=job_id,
-            ) is None
-            assert await claim_delivery(sessions, job_id=job_id, source_type=SourceType.ARTICLE) is None
+            assert (
+                await reserve_article_recovery(
+                    sessions,
+                    settings=postgres_settings,
+                    job_id=job_id,
+                )
+                is None
+            )
+            assert (
+                await claim_delivery(
+                    sessions, job_id=job_id, source_type=SourceType.ARTICLE
+                )
+                is None
+            )
 
     run(verify())

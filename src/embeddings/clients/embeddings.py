@@ -26,6 +26,10 @@ class EmbeddingResult:
 EmbedBatch = Callable[[Sequence[str]], Awaitable[list[EmbeddingResult]]]
 
 
+class EmbeddingInputTooLong(ValueError):
+    """Input exceeded the resolved model limit before provider I/O."""
+
+
 class EmbeddingResponseError(ValueError):
     """The provider response cannot be mapped safely to the request."""
 
@@ -139,7 +143,7 @@ class EmbeddingAdapter:
                 raise ValueError("Empty embedding input")
             size = count_tokens(text, encoding=self.configuration.encoding)
             if size > self.configuration.max_input_tokens:
-                raise ValueError("Embedding input exceeds the model limit")
+                raise EmbeddingInputTooLong("Embedding input exceeds the model limit")
             total += size
         if total > 300_000:
             raise ValueError("Embedding request exceeds aggregate token limit")

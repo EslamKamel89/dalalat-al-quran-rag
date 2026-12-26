@@ -43,47 +43,73 @@ async def retire_article_chunks(
     article.cleaned_html = None
     await session.flush()
 
-    """
-    DELETE FROM chunk_embeddings
-    WHERE chunk_id IN (
-        SELECT id
-        FROM document_chunks
-        WHERE source_type = 'article'
-        AND source_id = 7
-    );
-    """
-    chunk_ids = select(col(DocumentChunk.id)).where(
-        col(DocumentChunk.source_type) == SourceType.ARTICLE,
-        col(DocumentChunk.source_id) == article.id,
+    await _retire_index_rows(session, article_id=article.id)
+
+
+async def reset_article_index(
+    session: AsyncSession, *, clear_html: bool
+) -> tuple[int, int]:
+    """Reset article milestones while the caller holds the inventory lock."""
+    live = col(Article.deleted_at).is_(None)
+    if clear_html:
+        # Even a previously skipped placeholder must pass through cleaning again.
+        await session.exec(
+            update(Article).values(cleaned_html=None, active_generation_id=None)
+        )
+        await session.exec(
+            update(Article)
+            .where(live)
+            .values(indexing_status=ArticleIndexingStatus.PENDING)
+        )
+    else:
+        # Article 17 keeps its cleaned HTML. Pending and skipped rows stay as they are.
+        await session.exec(update(Article).values(active_generation_id=None))
+        await session.exec(
+            update(Article)
+            .where(
+                live,
+                col(Article.indexing_status).in_(
+                    (ArticleIndexingStatus.INDEXED, ArticleIndexingStatus.CHUNKED)
+                ),
+            )
+            .values(indexing_status=ArticleIndexingStatus.CLEANED)
+        )
+    return await _retire_index_rows(session, article_id=None)
+
+
+async def _retire_index_rows(
+    session: AsyncSession, *, article_id: int | None
+) -> tuple[int, int]:
+    """Scope every mutation to articles, even when a tag shares local ID 17."""
+    chunks = select(col(DocumentChunk.id)).where(
+        col(DocumentChunk.source_type) == SourceType.ARTICLE
     )
-    await session.exec(
+    generations = update(DocumentGeneration).where(
+        col(DocumentGeneration.source_type) == SourceType.ARTICLE,
+        col(DocumentGeneration.status).in_(
+            (DocumentGenerationStatus.BUILDING, DocumentGenerationStatus.COMPLETE)
+        ),
+    )
+    if article_id is not None:
+        chunks = chunks.where(col(DocumentChunk.source_id) == article_id)
+        generations = generations.where(col(DocumentGeneration.source_id) == article_id)
+
+    deleted_vectors = await session.exec(
         delete(ChunkEmbedding)
-        .where(col(ChunkEmbedding.chunk_id).in_(chunk_ids))
+        .where(col(ChunkEmbedding.chunk_id).in_(chunks))
         .execution_options(synchronize_session=False)
     )
-    await session.exec(
+    deleted_chunks = await session.exec(
         delete(DocumentChunk)
-        .where(
-            col(DocumentChunk.source_type) == SourceType.ARTICLE,
-            col(DocumentChunk.source_id) == article.id,
-        )
+        .where(col(DocumentChunk.id).in_(chunks))
         .execution_options(synchronize_session=False)
     )
     await session.exec(
-        update(DocumentGeneration)
-        .where(
-            col(DocumentGeneration.source_type) == SourceType.ARTICLE,
-            col(DocumentGeneration.source_id) == article.id,
-            col(DocumentGeneration.status).in_(
-                (
-                    DocumentGenerationStatus.BUILDING,
-                    DocumentGenerationStatus.COMPLETE,
-                )
-            ),
+        generations.values(status=DocumentGenerationStatus.RETIRED).execution_options(
+            synchronize_session=False
         )
-        .values(status=DocumentGenerationStatus.RETIRED)
-        .execution_options(synchronize_session=False)
     )
+    return deleted_chunks.rowcount, deleted_vectors.rowcount
 
 
 async def get_incompatible_builds(

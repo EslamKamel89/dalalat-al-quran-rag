@@ -1,0 +1,22 @@
+{% from "ingestion/templates/components/confirmation.html" import reset_control with context %}
+<section class="card border border-base-300 bg-base-100" aria-labelledby="maintenance-title">
+  <div class="card-body">
+    <h2 id="maintenance-title" class="card-title">Index maintenance</h2>
+    {% if active %}
+      <p class="text-sm">Wait for the active job to finish and refresh before resetting.</p>
+    {% endif %}
+    {% for operation, label, description, next_mode in [
+      ("chunks", "Reset chunks", "Keep cleaned HTML. Delete all article chunks and embeddings.", "Chunk"),
+      ("cleaned", "Reset cleaned HTML", "Clear cleaned HTML, article chunks and embeddings. Recheck skipped articles.", "Prepare")
+    ] %}
+      <div class="flex flex-wrap items-center justify-between gap-3 border-t border-base-300 pt-4"
+           x-data="{ confirmation: '' }">
+        <div>
+          <h3 class="font-semibold">{{ label }}</h3>
+          <p class="text-sm text-base-content/70">{{ description }}</p>
+        </div>
+        {{ reset_control(operation, label, description, next_mode, active, list_url ~ "?page=" ~ history.page) }}
+      </div>
+    {% endfor %}
+  </div>
+</section>

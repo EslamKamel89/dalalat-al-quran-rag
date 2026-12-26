@@ -1,7 +1,6 @@
 from collections.abc import Iterator
 from dataclasses import dataclass
 
-import regex
 from langchain_core.documents import Document
 
 from src.articles.services.passages import get_metadata
@@ -65,7 +64,7 @@ def _group_ranges(
     Greedily combine prepared passages within one section.
     Think of _group_ranges() as a sliding window over the article text.
     It expands the window until adding another passage would exceed 640
-    tokens, then starts a new window with up to 64 tokens of overlap.
+    tokens, then repeats only complete passages within the overlap limit.
     """
     first = get_metadata(group[0])
 
@@ -97,7 +96,7 @@ def _group_ranges(
     #
     # If adding a part exceeds the token budget, finalize the current
     # chunk and start a new one with the appropriate overlap.
-    for part in group[1:]:
+    for index, part in enumerate(group[1:], start=1):
         metadata = get_metadata(part)
         next_end = metadata["end_offset"]
 
@@ -106,24 +105,22 @@ def _group_ranges(
 
             new_start = metadata["start_offset"]
 
+            # A 117-token paragraph cannot supply a 64-token suffix. Keep
+            # new_start at the next paragraph unless a whole suffix fits.
             if overlap:
-                for match in regex.finditer(
-                    r"(?<!\S)\S+",
-                    text,
-                    regex.REVERSE,
-                    pos=start,
-                    endpos=end,
-                ):
-                    left = match.start()
-
-                    if (
-                        count_tokens(text[left:end], encoding=configuration.encoding)
-                        > overlap
-                    ):
+                for previous in range(index - 1, -1, -1):
+                    candidate = get_metadata(group[previous])
+                    left = candidate["start_offset"]
+                    if left < start or candidate.get("is_split"):
                         break
-
-                    if fits(left, next_end):
-                        new_start = left
+                    repeated = count_tokens(
+                        text[left:end], encoding=configuration.encoding
+                    )
+                    if repeated > overlap:
+                        break
+                    if not fits(left, next_end):
+                        break
+                    new_start = left
 
             start = new_start
 

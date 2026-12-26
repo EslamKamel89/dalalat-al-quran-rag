@@ -62,21 +62,30 @@ def test_management_access(client, method):
             patch.object(backend, "allow_attempt", return_value=True),
             patch.object(backend, "create_session"),
         ):
-            result = client.post("/login", data=credentials(client), follow_redirects=False)
+            result = client.post(
+                "/login", data=credentials(client), follow_redirects=False
+            )
             assert result.status_code == 303
         headers = {"X-CSRF-Token": client.cookies["admin_csrf"]}
 
     root = "/ingestion/articles"
     with (
         patch.object(backend, "session_exists", return_value=True) as lookup,
-        patch.object(articles, "failed_article_mode", return_value=IngestionMode.FULL) as failed,
+        patch.object(
+            articles, "failed_article_mode", return_value=IngestionMode.FULL
+        ) as failed,
         patch.object(publication, "start_ingestion_job", side_effect=[42, 43]) as admit,
         patch.object(articles, "reserve_article_recovery", return_value=2) as recover,
-        patch.object(job_control, "request_article_cancellation", return_value="cancelled") as cancel,
-        patch.object(job_control, "repair_article_job", return_value="failed") as repair,
+        patch.object(
+            job_control, "request_article_cancellation", return_value="cancelled"
+        ) as cancel,
+        patch.object(
+            job_control, "repair_article_job", return_value="failed"
+        ) as repair,
         patch.object(publication, "dispatch_article_ingestion") as publish,
         patch.object(publication, "record_dispatch_outcome") as record,
     ):
+
         def submit(auth):
             return [
                 client.post(root, json={"mode": "sync_only"}, headers=auth).status_code,
@@ -84,7 +93,9 @@ def test_management_access(client, method):
                 client.post(root + "/jobs/42/cancel", headers=auth).status_code,
                 client.post(root + "/jobs/41/replace", headers=auth).status_code,
                 client.post(
-                    root + "/jobs/40/repair", json={"worker_stopped": True}, headers=auth,
+                    root + "/jobs/40/repair",
+                    json={"worker_stopped": True},
+                    headers=auth,
                 ).status_code,
             ]
 

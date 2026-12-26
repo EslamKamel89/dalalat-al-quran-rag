@@ -8,7 +8,11 @@ from typing import Literal, NotRequired, TypedDict
 from langchain_core.documents import Document
 from markupsafe import Markup
 
-from src.articles.models.storage import ArticleIndexingStatus, DocumentChunk, DocumentGeneration
+from src.articles.models.storage import (
+    ArticleIndexingStatus,
+    DocumentChunk,
+    DocumentGeneration,
+)
 from src.ingestion.models.jobs import IngestionJob, IngestionJobItem
 from src.embeddings.models.embeddings import EmbeddingModel
 from src.embeddings.repositories.embeddings import EmbeddingConfiguration

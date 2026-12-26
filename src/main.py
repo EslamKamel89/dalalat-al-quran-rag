@@ -9,16 +9,22 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy.ext.asyncio import async_sessionmaker
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from src.articles.routes.citations import router as citation_router
 from src.articles.routes.dashboard import router as article_dashboard_router
-from src.auth.dependencies.access import require_dashboard_access, require_management_access
+from src.auth.dependencies.access import (
+    require_dashboard_access,
+    require_management_access,
+)
 from src.auth.routes.login import router as login_router
 from src.auth.services.sessions import LoginBackend, login_store
 from src.core.config.settings import Settings, get_settings
 from src.core.diagnostics.debug import pr
 from src.core.persistence.database import create_database_engine, create_session_factory
+from src.dashboard.routes.actions import router as actions_router
 from src.ingestion.routes.articles import router as article_ingestion_router
 from src.ingestion.routes.dashboard import router as dashboard_router
 from src.public.routes.pages import router as public_router
+from src.retrieval.routes.articles import router as retrieval_router
 from src.retrieval.routes.history import router as history_router
 
 
@@ -63,6 +69,8 @@ def create_app() -> FastAPI:
         # The slim image lacks the WOFF2 mapping for /static/fonts/*.woff2.
         mimetypes.add_type("font/woff2", ".woff2")
         assets = Path(__file__).parent / "static"
+        # Templates read each file's timestamp at render time, including after a JS-only build.
+        app.state.static_dir = assets
         app.mount("/static", StaticFiles(directory=assets), name="static")
 
         # Admin authentication — each route handles its own access checks.
@@ -101,8 +109,15 @@ def create_app() -> FastAPI:
             dependencies=[Depends(require_management_access)],
         )
 
-        app.include_router(history_router, dependencies=[Depends(require_dashboard_access)])
+        app.include_router(
+            actions_router, dependencies=[Depends(require_dashboard_access)]
+        )
+        app.include_router(
+            history_router, dependencies=[Depends(require_dashboard_access)]
+        )
         app.include_router(public_router)
+        app.include_router(citation_router)
+        app.include_router(retrieval_router)
 
         @app.get("/health", response_model=None)
         def health() -> dict[str, str]:

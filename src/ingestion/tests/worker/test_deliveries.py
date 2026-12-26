@@ -17,15 +17,22 @@ from src.ingestion.models.jobs import (
     IngestionMode,
     IngestionPhase,
 )
-from src.ingestion.tests.storage.database import database, postgres_settings  # noqa: F401
+from src.ingestion.tests.storage.database import (
+    database,
+    postgres_settings,
+)  # noqa: F401
 from src.ingestion.workers import worker
 
 
 def queued_job(job_id, **overrides):
     fields = dict(
-        id=job_id, source_type=SourceType.ARTICLE, status=Status.QUEUED,
-        mode=IngestionMode.CHUNK_ONLY, phase=IngestionPhase.SYNCHRONIZE,
-        page_size=10, created_at=datetime.now(UTC),
+        id=job_id,
+        source_type=SourceType.ARTICLE,
+        status=Status.QUEUED,
+        mode=IngestionMode.CHUNK_ONLY,
+        phase=IngestionPhase.SYNCHRONIZE,
+        page_size=10,
+        created_at=datetime.now(UTC),
     )
     return IngestionJob(**(fields | overrides))
 
@@ -70,9 +77,14 @@ def test_ineligible_deliveries(database, postgres_settings):
     now = datetime.now(UTC)
     # Job 42 is missing. The last queued article is an untargeted control.
     cases = [
-        None, dict(source_type=SourceType.TAG), dict(source_type=SourceType.VERSE_EXPLANATION),
-        dict(cancellation_requested_at=now), dict(attempts=1), dict(started_at=now),
-        dict(finished_at=now), dict(cancelled_at=now),
+        None,
+        dict(source_type=SourceType.TAG),
+        dict(source_type=SourceType.VERSE_EXPLANATION),
+        dict(cancellation_requested_at=now),
+        dict(attempts=1),
+        dict(started_at=now),
+        dict(finished_at=now),
+        dict(cancelled_at=now),
     ]
     cases.extend(dict(status=s) for s in Status if s != Status.QUEUED)
     ids = range(42, 42 + len(cases))
@@ -133,10 +145,14 @@ def test_failed_commit_prevents_handoff(database):
         async with sessions.begin() as session:
             session.add(queued_job(42))
         before = await snapshot(sessions)
-        event.listen(sessions.kw["bind"].sync_engine, "commit", reject_commit, once=True)
+        event.listen(
+            sessions.kw["bind"].sync_engine, "commit", reject_commit, once=True
+        )
         with patch.object(worker, "execute_ingestion", AsyncMock()) as handler:
             with pytest.raises(RuntimeError, match="commit blocked"):
-                await worker.handle_delivery(sessions, job_id=42, source_type=SourceType.ARTICLE)
+                await worker.handle_delivery(
+                    sessions, job_id=42, source_type=SourceType.ARTICLE
+                )
             handler.assert_not_called()
         assert await snapshot(sessions) == before
 
@@ -147,24 +163,32 @@ def test_competing_deliveries(database):
     run, sessions = database
 
     async def deliver():
-        await worker.handle_delivery(sessions, job_id=42, source_type=SourceType.ARTICLE)
+        await worker.handle_delivery(
+            sessions, job_id=42, source_type=SourceType.ARTICLE
+        )
 
     async def check():
         async with sessions.begin() as session:
             session.add(queued_job(42))
-        with patch.object(worker, "execute_ingestion", AsyncMock(side_effect=verify_claim)) as handler:
+        with patch.object(
+            worker, "execute_ingestion", AsyncMock(side_effect=verify_claim)
+        ) as handler:
             # Hold job 42 until both UPDATEs are waiting, then release them together.
             async with asyncio.TaskGroup() as group:
                 async with sessions.begin() as gate:
-                    await gate.exec(text("SELECT id FROM ingestion_jobs WHERE id=42 FOR UPDATE"))
+                    await gate.exec(
+                        text("SELECT id FROM ingestion_jobs WHERE id=42 FOR UPDATE")
+                    )
                     group.create_task(deliver())
                     group.create_task(deliver())
-                    waiting = text("""
+                    waiting = text(
+                        """
                         SELECT count(*) FROM pg_stat_activity
                         WHERE datname=current_database() AND wait_event_type='Lock'
                         AND query ILIKE 'UPDATE ingestion_jobs%'
                         AND cardinality(pg_blocking_pids(pid))>0
-                    """)
+                    """
+                    )
                     async with asyncio.timeout(5):
                         while await gate.scalar(waiting) != 2:
                             await gate.exec(text("SELECT pg_stat_clear_snapshot()"))
@@ -194,7 +218,9 @@ def test_unsupported_resource_prevents_claim():
     with patch.object(worker, "claim_delivery") as claim:
         for resource in (SourceType.TAG, SourceType.VERSE_EXPLANATION):
             with pytest.raises(NotImplementedError):
-                asyncio.run(worker.handle_delivery(AsyncMock(), job_id=42, source_type=resource))
+                asyncio.run(
+                    worker.handle_delivery(AsyncMock(), job_id=42, source_type=resource)
+                )
         claim.assert_not_awaited()
 
 
@@ -204,15 +230,25 @@ def test_delivery_resource_lifetime():
         factories = [object() for _ in range(3)]
         with (
             patch.object(worker, "create_database_engine", side_effect=engines),
-            patch.object(worker, "create_session_factory",
-                         side_effect=[*factories, ValueError("setup")]) as create,
-            patch.object(worker, "handle_delivery",
-                         side_effect=[None, RuntimeError("failure"), asyncio.CancelledError()]) as handle,
+            patch.object(
+                worker,
+                "create_session_factory",
+                side_effect=[*factories, ValueError("setup")],
+            ) as create,
+            patch.object(
+                worker,
+                "handle_delivery",
+                side_effect=[None, RuntimeError("failure"), asyncio.CancelledError()],
+            ) as handle,
         ):
             # Job 42 succeeds. Jobs 43–45 fail, are cancelled or fail during setup.
-            for index, error in enumerate((None, RuntimeError, asyncio.CancelledError, ValueError)):
+            for index, error in enumerate(
+                (None, RuntimeError, asyncio.CancelledError, ValueError)
+            ):
                 job_id = 42 + index
-                delivery = worker.process_delivery(job_id, source_type=SourceType.ARTICLE)
+                delivery = worker.process_delivery(
+                    job_id, source_type=SourceType.ARTICLE
+                )
                 if error is None:
                     await delivery
                 else:
@@ -236,11 +272,17 @@ def test_interrupted_handoff_cannot_restart(database):
         async with sessions.begin() as session:
             session.add(queued_job(42))
         # Simulate interruption after claim commit but before the first phase.
-        with patch.object(worker, "execute_ingestion", side_effect=asyncio.CancelledError) as execute:
+        with patch.object(
+            worker, "execute_ingestion", side_effect=asyncio.CancelledError
+        ) as execute:
             with pytest.raises(asyncio.CancelledError):
-                await worker.handle_delivery(sessions, job_id=42, source_type=SourceType.ARTICLE)
+                await worker.handle_delivery(
+                    sessions, job_id=42, source_type=SourceType.ARTICLE
+                )
             before = await snapshot(sessions)
-            await worker.handle_delivery(sessions, job_id=42, source_type=SourceType.ARTICLE)
+            await worker.handle_delivery(
+                sessions, job_id=42, source_type=SourceType.ARTICLE
+            )
             execute.assert_awaited_once()
             assert await snapshot(sessions) == before
         async with sessions() as session:

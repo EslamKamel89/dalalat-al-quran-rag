@@ -31,7 +31,10 @@ async def require_session(
     try:
         # 1. An expired job 42 dashboard session must never authorize cancellation.
         if not session_id or not await backend.session_exists(session_id):
-            pr("session_invalid_or_expired" if session_id else "session_missing", "Auth.access")
+            pr(
+                "session_invalid_or_expired" if session_id else "session_missing",
+                "Auth.access",
+            )
             raise HTTPException(401, "Authentication required.")
     except (RedisError, OSError) as exc:
         pr({"status": "session_lookup_failed"}, "Auth.access")
@@ -45,9 +48,8 @@ async def require_session(
         if origin and origin != settings.public_origin:
             pr("origin_mismatch: check APP_PUBLIC_ORIGIN", "Auth.access")
             raise HTTPException(403, "Invalid CSRF token.")
-        if (
-            len(tokens) != 1
-            or not compare_digest(tokens[0].encode(), csrf_token(session_id).encode())
+        if len(tokens) != 1 or not compare_digest(
+            tokens[0].encode(), csrf_token(session_id).encode()
         ):
             pr("invalid_session_csrf", "Auth.access")
             raise HTTPException(403, "Invalid CSRF token.")

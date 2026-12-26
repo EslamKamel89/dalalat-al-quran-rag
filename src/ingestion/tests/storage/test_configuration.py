@@ -22,7 +22,12 @@ from src.ingestion.models.jobs import (
     IngestionPhase,
 )
 from src.ingestion.repositories.job_items import set_processing_item_failure
-from src.ingestion.services import embedding_configuration, ingestion, job_lifecycle, jobs
+from src.ingestion.services import (
+    embedding_configuration,
+    ingestion,
+    job_lifecycle,
+    jobs,
+)
 from src.ingestion.tests.storage.database import (
     database,
     postgres_settings,

@@ -20,7 +20,8 @@ class RuntimeTests(unittest.TestCase):
         self.addCleanup(os.chdir, Path.cwd())
         os.chdir(directory)
         environment = {
-            key: value for key, value in os.environ.items()
+            key: value
+            for key, value in os.environ.items()
             if not key.upper().startswith("APP_")
         }
         self.enterContext(patch.dict(os.environ, environment, clear=True))
@@ -91,7 +92,9 @@ class RuntimeTests(unittest.TestCase):
                 # Public routes follow normal method handling.
                 self.assertEqual(client.post("/health").status_code, 405)
                 headers = {"Authorization": "test-only"}
-                self.assertEqual(client.post("/health", headers=headers).status_code, 405)
+                self.assertEqual(
+                    client.post("/health", headers=headers).status_code, 405
+                )
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json(), {"status": "ok"})
@@ -117,7 +120,9 @@ class RuntimeTests(unittest.TestCase):
     def test_openapi_can_be_enabled(self) -> None:
         from src.main import create_app
 
-        settings = Settings(_env_file=None, environment="development", show_openapi=True)
+        settings = Settings(
+            _env_file=None, environment="development", show_openapi=True
+        )
         with patch("src.main.get_settings", return_value=settings):
             with TestClient(create_app()) as client:
                 response = client.get("/openapi.json")

@@ -85,8 +85,10 @@ async def cancel_ingestion_job(
         job.status = IngestionJobStatus.CANCELLED
         job.cancelled_at = job.finished_at = datetime.now(UTC)
 
-    pr({"job_id": job_id, "phase": phase.value, "status": "cancelled"},
-       "ArticleIngestion.cancel_ingestion_job")
+    pr(
+        {"job_id": job_id, "phase": phase.value, "status": "cancelled"},
+        "ArticleIngestion.cancel_ingestion_job",
+    )
 
 
 async def finish_processing_phase(

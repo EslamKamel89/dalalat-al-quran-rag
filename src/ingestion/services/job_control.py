@@ -70,7 +70,9 @@ async def request_article_cancellation(
 
 
 async def repair_article_job(
-    session_factory: SessionFactory, *, job_id: int,
+    session_factory: SessionFactory,
+    *,
+    job_id: int,
 ) -> RepairStatus | None:
     """Close an abandoned article job after confirmed worker termination."""
     async with session_factory.begin() as session:
@@ -92,5 +94,8 @@ async def repair_article_job(
             result = IngestionJobStatus.CANCELLED
         job.status = result
 
-    pr({"job_id": job_id, "status": result.value}, "ArticleIngestion.repair_article_job")
+    pr(
+        {"job_id": job_id, "status": result.value},
+        "ArticleIngestion.repair_article_job",
+    )
     return result

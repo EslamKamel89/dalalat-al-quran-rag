@@ -1,8 +1,15 @@
+from collections.abc import Iterator
+from itertools import groupby
+
 import regex
 from langchain_core.documents import Document
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
-from src.articles.services.passages import HEADING_TAGS, get_metadata
+from src.articles.services.passages import (
+    HEADING_TAGS,
+    PASSAGE_SEPARATOR,
+    get_metadata,
+)
 from src.articles.services.tokenization import build_embedding_input, count_tokens
 from src.embeddings.repositories.embeddings import EmbeddingConfiguration
 
@@ -17,8 +24,11 @@ def prepare_passage_groups(
     """Group passages by explicit headings and split oversized passages."""
     groups: list[list[Document]] = []
     current_group: list[Document] = []
-    for passage in passages:
+    for passage in _whole_paragraphs(passages):
         metadata = get_metadata(passage)
+        metadata["token_count"] = count_tokens(
+            passage.page_content, encoding=configuration.encoding
+        )
         if metadata["element_type"] in HEADING_TAGS and current_group:
             groups.append(current_group)
             current_group = []
@@ -32,6 +42,31 @@ def prepare_passage_groups(
     if current_group:
         groups.append(current_group)
     return groups
+
+
+def _whole_paragraphs(passages: list[Document]) -> Iterator[Document]:
+    """Keep line breaks inside a paragraph without changing citation offsets."""
+    for index, lines in groupby(
+        passages, key=lambda p: get_metadata(p).get("paragraph_index")
+    ):
+        if index is None:
+            yield from lines
+            continue
+        paragraph = list(lines)
+        if len(paragraph) == 1:
+            yield paragraph[0]
+            continue
+
+        # "نور" [0, 3) and "الحق" [5, 9) become "نور\n\nالحق" [0, 9).
+        yield Document(
+            page_content=PASSAGE_SEPARATOR.join(
+                line.page_content for line in paragraph
+            ),
+            metadata={
+                **paragraph[0].metadata,
+                "end_offset": get_metadata(paragraph[-1])["end_offset"],
+            },
+        )
 
 
 def _split_oversized_passage(
@@ -90,7 +125,7 @@ def _split_passage_text(
         chunk_size=available_tokens,
         chunk_overlap=0,
         length_function=lambda text: count_tokens(text, encoding=encoding),
-        separators=[" "],
+        separators=[PASSAGE_SEPARATOR, " "],
         keep_separator="start",
         strip_whitespace=False,
     )
@@ -171,6 +206,7 @@ def _build_split_documents(
             page_content=part,
             metadata={
                 **metadata,
+                "is_split": True,
                 "start_offset": current_offset,
                 "end_offset": end_offset,
                 "token_count": count_tokens(part, encoding=configuration.encoding),

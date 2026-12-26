@@ -299,10 +299,15 @@ def test_two_syncs_then_full(pipeline):
     async def verify():
         first = await invoke(Mode.SYNC_ONLY, [record(17), record(18)])
         async with sessions() as db:
-            article = (await db.exec(select(Article).where(Article.upstream_id == 17))).one()
+            article = (
+                await db.exec(select(Article).where(Article.upstream_id == 17))
+            ).one()
             version = article.last_ingestion_time + timedelta(seconds=1)
         # Article 17 changes before indexing. Article 18 still needs its first build.
-        records = [record(17, updated_at=version.isoformat(), description="<p>أحدث نص</p>"), record(18)]
+        records = [
+            record(17, updated_at=version.isoformat(), description="<p>أحدث نص</p>"),
+            record(18),
+        ]
         second = await invoke(Mode.SYNC_ONLY, records)
         assert first.inserted == 2 and second.updated == second.unchanged == 1
         assert not requests
@@ -311,13 +316,19 @@ def test_two_syncs_then_full(pipeline):
         assert full.unchanged == 2 and not full.failed and requests == [2]
         async with sessions() as db:
             jobs = (await db.exec(select(IngestionJob).order_by(IngestionJob.id))).all()
-            assert [job.id for job in jobs] == [first.job_id, second.job_id, full.job_id]
+            assert [job.id for job in jobs] == [
+                first.job_id,
+                second.job_id,
+                full.job_id,
+            ]
             assert all(job.started_at <= job.finished_at for job in jobs)
             assert first == await get_article_scan_result(sessions, first.job_id)
             assert second == await get_article_scan_result(sessions, second.job_id)
             builds = (await db.exec(select(DocumentGeneration))).all()
             rows = (await db.exec(select(Article).order_by(Article.upstream_id))).all()
-            assert len(builds) == 2 and {g.id for g in builds} == {a.active_generation_id for a in rows}
+            assert len(builds) == 2 and {g.id for g in builds} == {
+                a.active_generation_id for a in rows
+            }
             assert "أحدث نص" in rows[0].cleaned_html
 
     run(verify())

@@ -31,5 +31,7 @@ def job_item_filters(request: Request) -> ItemFilters:
         return ItemFilters(error="Choose a valid failed phase.")
     upstream_id = positive_id(raw)
     if raw and upstream_id is None:
-        return ItemFilters(error="Enter a positive upstream ID within the database range.")
+        return ItemFilters(
+            error="Enter a positive upstream ID within the database range."
+        )
     return ItemFilters(kind, IngestionPhase(phase) if phase else None, upstream_id)

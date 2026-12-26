@@ -91,7 +91,9 @@ async def run_ingestion(
     )
 
     # 2. Execute the job we just admitted and return its original ID.
-    await execute_ingestion(session_factory, job_id=job_id, mode=mode, settings=settings)
+    await execute_ingestion(
+        session_factory, job_id=job_id, mode=mode, settings=settings
+    )
     return job_id
 
 
@@ -130,7 +132,10 @@ async def execute_ingestion(
                 continue
 
             # 3. FULL job 42 carries the CHUNK model pin into EMBED.
-            if configuration is None and phase in (IngestionPhase.CHUNK, IngestionPhase.EMBED):
+            if configuration is None and phase in (
+                IngestionPhase.CHUNK,
+                IngestionPhase.EMBED,
+            ):
                 configuration = await pin_embedding_configuration(
                     session_factory, job_id=job_id, phase=phase, settings=settings
                 )
@@ -188,7 +193,10 @@ async def _process_article_phase(
         raise RuntimeError("Missing embedding configuration")
     if phase == IngestionPhase.CHUNK:
         await chunk_articles(
-            session_factory, job_id=job_id, settings=settings, configuration=configuration
+            session_factory,
+            job_id=job_id,
+            settings=settings,
+            configuration=configuration,
         )
         return
 

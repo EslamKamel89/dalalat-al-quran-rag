@@ -11,7 +11,10 @@ from src.ingestion.schemas.articles import (
     ArticleRepairRequest,
     ArticleRepairResult,
 )
-from src.ingestion.services.job_control import repair_article_job, request_article_cancellation
+from src.ingestion.services.job_control import (
+    repair_article_job,
+    request_article_cancellation,
+)
 
 router = APIRouter()
 
@@ -79,11 +82,15 @@ async def repair_article_ingestion(
     """Close an abandoned job only after the operator confirms worker termination."""
     # 1. Only the operator can confirm termination. Job 42's age is insufficient.
     if not payload.worker_stopped:
-        raise HTTPException(status_code=422, detail="Confirm worker termination before repair.")
+        raise HTTPException(
+            status_code=422, detail="Confirm worker termination before repair."
+        )
 
     # 2. A cancellation requested while the dialog was open takes priority.
     result = await repair_article_job(session_factory, job_id=job_id)
     # 3. A second POST for job 42 sees the terminal state and changes nothing.
     if result is None:
-        raise HTTPException(status_code=409, detail="Article job is not eligible for repair.")
+        raise HTTPException(
+            status_code=409, detail="Article job is not eligible for repair."
+        )
     return ArticleRepairResult(job_id=job_id, status=result)
