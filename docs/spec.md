@@ -18,7 +18,7 @@ The application answers questions using relevant passages from API-backed articl
 1. Build the RAG functions in the service layer. Integrate IOQS articles as the first content resource. Discover and integrate the tags and verse explanation APIs in later resource milestones.
 2. Expose article context retrieval through FastAPI for testing. Keep the protected manual enqueue and recovery endpoints separate from retrieval.
 3. Expose the same article context retrieval through a stateless MCP tool that ChatGPT can call. Return a ranked list of chunks and trace metadata. ChatGPT handles conversation and answer generation. Application-managed answering, exact verse lookup, Rules retrieval, and persisted conversation memory are separate from this milestone.
-4. Connect ChatGPT through the existing diagnostics hostname, add a visual interface to the MCP tool, publish the ChatGPT app, evaluate AI-assisted cleaning, then deploy to EC2 and verify the integration on the production host. Follow the [active roadmap](master_plan.md#active-roadmap). Scheduling, additional editorial tools and a standalone ingestion report are deferred.
+4. Build the required Arabic results widget for the MCP tool, then connect directly to ChatGPT through the existing diagnostics hostname. Defer app registration and publication beyond this release. Evaluate AI-assisted cleaning, then deploy to EC2 and verify the integration on the production host. Follow the [active roadmap](master_plan.md#active-roadmap). Scheduling, additional editorial tools and a standalone ingestion report are deferred.
 
 Test all changed behavior within each step before advancing. Test the service as it is built, then test the FastAPI and MCP integrations when each is added. See [Testing and verification](#12-testing-and-verification).
 
@@ -85,7 +85,7 @@ Before exposing login through a reverse proxy, verify that the app receives reli
 
 ### Deployment and data transfer
 
-Step 12 uses the existing named tunnel at `https://diagnostics.rag-ai.org/` for ChatGPT. Route MCP at `/mcp` and keep `/` as the public landing page. Allow MCP and citation reads independently of administrator sessions. Apply access controls by path and verify them through the tunnel. Keep diagnostics session-protected, management authenticated and reports, PostgreSQL and Redis private.
+Step 11 uses the existing named tunnel at `https://diagnostics.rag-ai.org/` for ChatGPT. Route MCP at `/mcp` and keep `/` as the public landing page. Allow MCP and citation reads independently of administrator sessions. Apply access controls by path and verify them through the tunnel. Keep diagnostics session-protected, management authenticated and reports, PostgreSQL and Redis private.
 
 For the first production release use a single EC2 host, GitHub pull and Docker Compose with runtime environment injection. Keep secrets out of Git, shell history and diagnostics. Use a separate proxied production hostname and generate absolute HTTPS links for the active environment. Verify the manual enqueue route requires the production secret and encrypted transport through to the origin.
 
@@ -492,7 +492,7 @@ This prioritization affects answer composition only. Preserve the deterministic 
 
 ### ChatGPT results widget
 
-In Step 13, adapt the [Step 10 design](step_10/step_10_spec.md#shared-design-and-access) to an inline Arabic RTL widget. The [desktop mockup](step_13/chatgpt-desktop.png) and [mobile mockup](step_13/chatgpt-mobile.png) illustrate the layout. Their example text, scores and surrounding ChatGPT controls are illustrative. ChatGPT owns the conversation, composer and generated answer.
+In Step 11, before connecting to ChatGPT, adapt the [Step 10 design](step_10/step_10_spec.md#shared-design-and-access) to an inline Arabic RTL widget. The [desktop mockup](step_11/chatgpt-desktop.png) and [mobile mockup](step_11/chatgpt-mobile.png) illustrate the layout. Their example text, scores and surrounding ChatGPT controls are illustrative. ChatGPT owns the conversation, composer and generated answer.
 
 Use the purple patterned header and gold logo, passage and distinct article counts, and a white card for each ranked passage. Link the title to `article_url` and عرض المقطع to `chunk_url`. Show the passage and cosine similarity using Step 10 formatting. Keep text and links readable on narrow screens. Distinguish no matches from retrieval failures.
 
@@ -506,7 +506,7 @@ Build internal citation pages with FastAPI, Jinja2 templates, HTMX, Tailwind CSS
 
 ### Optional agent-based HTML formatting
 
-Step 14 tests whether clearer section boundaries improve retrieval on the [audited articles](chunking_experiment.md#cleaning-and-passage-extraction-audit). Keep enhancement off by default pending evaluation. During indexing, after Step 7 cleanup and classification and before passage extraction, skip placeholders and use one DeepInfra model to plan headings. Python alone renders HTML. Preserve existing structures, including nested headings, lists, tables and quotations. Defer generating `h3`–`h6`, splitting or merging paragraphs and reconstructing lists or quotations.
+Step 12 tests whether clearer section boundaries improve retrieval on the [audited articles](chunking_experiment.md#cleaning-and-passage-extraction-audit). Keep enhancement off by default pending evaluation. During indexing, after Step 7 cleanup and classification and before passage extraction, skip placeholders and use one DeepInfra model to plan headings. Python alone renders HTML. Preserve existing structures, including nested headings, lists, tables and quotations. Defer generating `h3`–`h6`, splitting or merging paragraphs and reconstructing lists or quotations.
 
 #### Agent input and output
 

@@ -14,13 +14,13 @@ Track the [approved master plan](master_plan.md). Record completion dates as YYY
 | 8 | 2 | Test cleaning, chunking, and indexing | Complete | 2026-12-19 | Root `.venv/bin/python -m pytest` passed all 180 tests in 151.14s, including 16 added cases. Disposable Compose PostgreSQL/pgvector and mocked IOQS and embedding traffic. No application changes required. |
 | 9 | 3 | Finish manual repair and close background ingestion | Complete | 2026-12-24 | [Worker, dashboard and manual repair checks passed](step_09/progress.md#913-verification) |
 | 10 | 4 | Public search, question API and private history | Complete | 2026-12-26 | [Main review, regression and operator acceptance](step_10/progress.md#main-review-and-acceptance) |
-| 11 | 4 | Stateless MCP server | Pending | — | Real client, FastAPI parity and ChatGPT reranking instructions |
-| 12 | 4 | Connect ChatGPT through diagnostics.rag-ai.org | Pending | — | Live tool, links and access checks |
-| 13 | 4 | [MCP interface and public ChatGPT app](master_plan.md#13-build-the-mcp-interface-and-publish-the-chatgpt-app) | Pending | — | Verify desktop and mobile UI, then publish and test both access paths |
-| 14 | 5 | AI-assisted cleaning | Pending | — | Verbatim preservation and retrieval comparison |
-| 15 | 5 | AWS EC2 release | Pending | — | One-time PostgreSQL transfer and ChatGPT verification on the new host |
+| 11 | 4 | [MCP server, Arabic widget and direct ChatGPT connection](master_plan.md#11-stateless-mcp-server-arabic-widget-and-chatgpt-connection) | Pending | — | Tool parity, live desktop and mobile rendering, citations and access checks |
+| 12 | 5 | AI-assisted cleaning | Pending | — | Verbatim preservation and retrieval comparison against Step 11 |
+| 13 | 5 | AWS EC2 release | Pending | — | One-time PostgreSQL transfer and production verification of the connection and widget |
 
 ## Notes
+
+2026-12-26 · The user merged former Steps 11–13 into Step 11. Build the stateless MCP server and required Arabic visual interface first, then connect directly to ChatGPT and verify both layouts. Time constraints defer app registration and publication beyond this release. AI-assisted cleaning moves from Step 14 to Step 12 and EC2 deployment from Step 15 to Step 13. Earlier notes retain their original numbering.
 
 2026-12-26 · [Step 10 completed](step_10/progress.md#main-review-and-acceptance). All six checkpoints passed. The operator confirmed responsive and interactive browser checks. Final regression passed 475 tests and 28 subtests. The review tightened active-generation citation checks and verified minimal history recording and protected maintenance. B24 retained the approved trade-off of greater evidence coverage for more stored context. The development database already had the history migration. Preserve backend ranking and the article 64 case for later ChatGPT evaluation.
 
@@ -28,7 +28,7 @@ Track the [approved master plan](master_plan.md). Record completion dates as YYY
 
 2026-12-25 · Step 10B.2 now supports [ranked passage selection](step_10/progress.md#ranked-selection) through the Python service. [B24](step_10/retrieval_b24_validation.md) is now the default for broader evidence coverage. Public search still uses examples.
 
-2026-12-25 · Step 13 adds a visual interface to the existing MCP tool before publishing a public ChatGPT app so readers can browse citations inside ChatGPT while direct MCP access remains available. Keep the [desktop](step_13/chatgpt-desktop.png) and [mobile](step_13/chatgpt-mobile.png) concepts for implementation review. AI-assisted cleaning moves to Step 14 and EC2 deployment to Step 15. Earlier dated notes retain their original numbering.
+2026-12-25 · Step 13 adds a visual interface to the existing MCP tool before publishing a public ChatGPT app so readers can browse citations inside ChatGPT while direct MCP access remains available. Keep the [desktop](step_11/chatgpt-desktop.png) and [mobile](step_11/chatgpt-mobile.png) concepts for implementation review. AI-assisted cleaning moves to Step 14 and EC2 deployment to Step 15. Earlier dated notes retain their original numbering.
 
 2026-12-24 · [10A.1](step_10/progress.md) replaces the root redirect with public Arabic navigation and applies the shared purple theme. Search and reader use fixed examples pending Part B.
 
@@ -64,7 +64,7 @@ Both jobs completed in one execution attempt with confirmed dispatch. The 15 ski
 
 The [structural audit](chunking_quality.md) checked 28,585 extracted passages and 6,406 chunks. It found no source-slice mismatches, uncovered non-whitespace text or stored counts over 640 tokens. The 8/10 rating is an engineering judgment. Retrieval remains unmeasured. Keep the [12 heading-only cases](heading_only_chunks.md), partial quotations and detached introductions for later evaluation.
 
-**Development access.** The Compose development override publishes `127.0.0.1:8123` to container port 8000. The local public origin was set to `https://diagnostics.rag-ai.org`. The operator reported successful manual checks after the root redirect was added. The dashboard and login suites passed 27 tests. This verifies the operator workflow only. Verify the shared hostname and private route boundaries in Step 12. See [startup and access](../commands.md#development-dashboard-access).
+**Development access.** The Compose development override publishes `127.0.0.1:8123` to container port 8000. The local public origin was set to `https://diagnostics.rag-ai.org`. The operator reported successful manual checks after the root redirect was added. The dashboard and login suites passed 27 tests. This verifies the operator workflow only. Verify the shared hostname and private route boundaries in Step 11. See [startup and access](../commands.md#development-dashboard-access).
 
 **Main review.** Updated the Compose regression to verify the fixed development port and the configurable production port. Both bind only to loopback. The full suite passed 416 tests and 19 subtests in 84.00 seconds. The disposable override published no API ports.
 

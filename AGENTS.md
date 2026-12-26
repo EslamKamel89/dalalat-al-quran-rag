@@ -50,8 +50,8 @@ Use two discussions sequentially in the same checkout. The user branches the con
 
 ### Operations and progress
 
-- Guide Steps 12 and 15 in manual batches with exact commands, expected results and checks. Review redacted results and file changes before continuing. Use the existing https://diagnostics.rag-ai.org/ hostname for ChatGPT with path-specific protection for the dashboard and management endpoints.
-- Complete AI-assisted cleaning and its retrieval comparison in Step 14 before [EC2 deployment](docs/master_plan.md#15-prepare-production-and-deploy-to-aws-ec2). Transfer verified PostgreSQL data once, preserve production data on later releases and verify both the direct MCP connection and published ChatGPT app on the new host.
+- Guide the Step 11 ChatGPT connection and Step 13 deployment in manual batches with exact commands, expected results and checks. Review redacted results and file changes before continuing. Use the existing https://diagnostics.rag-ai.org/ hostname for ChatGPT with path-specific protection for the dashboard and management endpoints.
+- Complete AI-assisted cleaning and its retrieval comparison in Step 12 before [EC2 deployment](docs/master_plan.md#13-prepare-production-and-deploy-to-aws-ec2). Transfer verified PostgreSQL data once, preserve production data on later releases and verify both the direct MCP connection and Arabic results widget on the new host.
 - Report job progress only from read-only queries against existing PostgreSQL records, including initial scheduled runs. Show all supported safe details and identify unknowns. Add no monitoring columns or tables. Check Docker Compose separately for process availability.
 - Update progress when a step is completed. Record divergences and new decisions in the notes with the date, step, rationale, and impact on later work.
 
@@ -66,4 +66,4 @@ Use two discussions sequentially in the same checkout. The user branches the con
 
 ## Current delivery scope
 
-Deliver IOQS article ingestion, FastAPI context retrieval, and the stateless MCP article context tool. In Step 13, verify the MCP visual interface before publishing the ChatGPT app. Preserve direct MCP access. Return ranked chunks with traceable metadata and absolute article and chunk citation URLs. ChatGPT handles conversation and answer generation. Use the local manual ingestion trigger first. Production scheduling is deferred beyond this release.
+Deliver IOQS article ingestion, FastAPI context retrieval, and the stateless MCP article context tool. In Step 11, build the required Arabic visual interface with the MCP server, then connect directly to ChatGPT and verify the widget on desktop and mobile. Defer app registration and publication beyond this release. Return ranked chunks with traceable metadata and absolute article and chunk citation URLs. ChatGPT handles conversation and answer generation. Use the local manual ingestion trigger first. Production scheduling is deferred beyond this release.

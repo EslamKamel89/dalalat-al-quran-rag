@@ -6,11 +6,9 @@
 |---|---|---|
 | 9 | Manual repair and ingestion closeout | Safe repair and all worker and dashboard checks pass. |
 | 10 | Public search, question API and private history | Search and API agree on ranked passages. Only operators can inspect history. |
-| 11 | Stateless MCP server | A real MCP client discovers the semantic reranking instructions and receives the same evidence as FastAPI. |
-| 12 | ChatGPT on [diagnostics.rag-ai.org](https://diagnostics.rag-ai.org/) | ChatGPT invokes the tool and opens correct citations. Private routes remain protected. |
-| 13 | MCP visual interface and public ChatGPT app | Verify the widget first, then publish and test the app alongside direct MCP access. |
-| 14 | AI-assisted HTML cleaning | Source fidelity, fallback and retrieval comparisons are verified. |
-| 15 | AWS EC2 release | Data, access and end-to-end ChatGPT integration pass on the production hostname. |
+| 11 | Stateless MCP server, Arabic results widget and direct ChatGPT connection | A real MCP client verifies parity with FastAPI. ChatGPT renders the widget on desktop and mobile, uses direct evidence and opens exact citations. Private routes stay protected. |
+| 12 | AI-assisted HTML cleaning | Source fidelity, fallback and retrieval comparisons are verified. |
+| 13 | AWS EC2 release | Data, access and end-to-end ChatGPT integration pass on the production hostname. |
 
 Testing is mandatory inside every step. [Steps 1–8](#completed-history) and accepted [Step 9 checkpoints](step_09/progress.md) retain their original numbering. The [specification](spec.md) defines behavior and [progress](progress.md) records evidence.
 
@@ -29,28 +27,29 @@ Follow the [approved Step 10 specification](step_10/step_10_spec.md) and [checkp
 
 **Before advancing.** Verify API and public result parity, exact passage links, deterministic bounds and failure handling. Confirm private history access, best-effort recording and manual cleanup. Evaluate limits on the indexed corpus and record full regression results.
 
-### 11. Stateless MCP server
+### 11. Stateless MCP server, Arabic widget and ChatGPT connection
+
+#### Build the server
 
 Mount one article context tool in FastAPI. Adapt the Step 10 service to MCP, preserving rank, metadata and citation URLs. ChatGPT owns conversation and answering. Exclude management operations and conversation storage.
 
 Implement [semantic reranking by ChatGPT](spec.md#semantic-reranking-by-chatgpt) in the tool instructions. Ask ChatGPT to prioritize direct evidence across all returned passages while preserving the full citation list. Keep the backend ranking unchanged.
 
-**Before advancing.** Test discovery and invocation with a real MCP client, input validation, independent requests, empty results, errors and response parity with FastAPI. Inspect the instructions exposed through discovery for lower-ranked direct evidence, insufficient evidence and complete citations. Verify the tool exposes no administrative actions. Check that each tool invocation records the submitted question and ordered IDs and scores once under the MCP channel.
+**Server checks.** Test discovery and invocation with a real MCP client, input validation, independent requests, empty results, errors and response parity with FastAPI. Inspect the instructions exposed through discovery for lower-ranked direct evidence, insufficient evidence and complete citations. Verify the tool exposes no administrative actions. Check that each tool invocation records the submitted question and ordered IDs and scores once under the MCP channel.
 
-### 12. Connect ChatGPT through the existing hostname
+#### Build the required visual interface
+
+Implement the [Arabic results widget](spec.md#chatgpt-results-widget) using the [desktop](step_11/chatgpt-desktop.png) and [mobile](step_11/chatgpt-mobile.png) mockups. Render the same ranked evidence without a second retrieval or history write. Verify that clients without widget support still receive usable text and citations.
+
+#### Connect directly to ChatGPT and verify the integration
 
 Use the existing named Cloudflare Tunnel and `https://diagnostics.rag-ai.org/`. Use `/mcp` for the connector, keeping `/` as the public landing page. Configure path-specific access so ChatGPT can reach MCP and citation reads without an administrator session. Keep dashboard sessions, management authorization and CSRF checks intact. Verify the tunnel and application policies together before connecting.
 
-**Before advancing.** From ChatGPT, verify discovery, Arabic retrieval, multiple articles, multiple chunks per article and empty results. Replay [the article 64 question](step_10/progress.md#corpus-evaluation) «ما الفرق بين منه وفيه؟». Record the returned order and check whether ChatGPT uses the direct explanation even when another passage scores higher. If the order has changed, include another case with direct evidence below rank one. Verify that insufficient evidence is acknowledged and all returned sources remain linked. Follow each source link to its exact article or passage. Verify anonymous denial of private pages and unauthorized mutations. Record representative questions, expected evidence, misses and citation accuracy for the Step 13 interface checks and Step 14 retrieval comparison. A local client alone cannot complete this step.
+**Before advancing.** From ChatGPT, verify discovery, Arabic retrieval, multiple articles, multiple chunks per article and empty results. Replay [the article 64 question](step_10/progress.md#corpus-evaluation) «ما الفرق بين منه وفيه؟». Record the returned order and check whether ChatGPT uses the direct explanation even when another passage scores higher. If the order has changed, include another case with direct evidence below rank one. Verify that insufficient evidence is acknowledged and all returned sources remain linked. Follow each source link to its exact article or passage. Verify anonymous denial of private pages and unauthorized mutations. Record representative questions, expected evidence, misses and citation accuracy for the Step 12 retrieval comparison.
 
-### 13. Build the MCP interface and publish the ChatGPT app
+Verify the Arabic RTL widget inside ChatGPT on desktop and mobile against both mockups. Check long passages, empty results, errors and exact citation navigation. Record evidence of the rendered interface on both layouts. Step 11 requires these live checks even though app registration is deferred.
 
-1. **13A · Visual interface.** Add the [Arabic results widget](spec.md#chatgpt-results-widget) to the existing stateless tool. Use the [desktop](step_13/chatgpt-desktop.png) and [mobile](step_13/chatgpt-mobile.png) mockups as visual references. Verify the widget in ChatGPT before submitting the app. Replay Step 12 questions, check long passages, empty results and errors, and confirm direct MCP clients still receive the same ranked evidence and citations.
-2. **13B · Public app.** Confirm the public endpoint can stay available through review and until the Step 15 cutover. Check privacy disclosures against actual question logging, verify private routes remain protected and prepare the directory listing. Submit for review, address feedback and publish after approval. Keep the direct MCP connection available.
-
-**Before advancing.** Record the live directory link and verify discovery, connection and invocation from a separate eligible account. Check rendered Arabic results and exact citation navigation on desktop and mobile. Record any review or hosting blocker until publication and verification are complete.
-
-### 14. Enhance cleaning with an AI agent
+### 12. Enhance cleaning with an AI agent
 
 Follow the [agent contract and examples](spec.md#agent-input-and-output) after Step 7 classification and before passage extraction. Keep enhancement disabled by default. Skip placeholders. Check PostgreSQL for a compatible validated result before sending the IOQS title and complete numbered sanitized blocks to one DeepInfra model. Request only a strict JSON heading plan.
 
@@ -62,9 +61,9 @@ Extract passages, offsets, chunks and embeddings from the selected HTML. Publish
 
 Check disabled mode, placeholders, oversized inputs, timeouts, one retry, deterministic fallback and cache invalidation. Verify no calls on compatible reuse, chunking or embedding changes alone, synchronization, diagnostics or retrieval. Test stale and concurrent writes, unchanged source fields, atomic publication, offsets, token limits, historical citations and rollback. Run the full suite.
 
-Repeat the [20-article audit](chunking_experiment.md#cleaning-and-passage-extraction-audit) with enhancement off and on using identical Step 12 Arabic queries, retrieval settings and chunk budgets. Review generated claims and section boundaries manually. Record verbatim results, heading errors, passage continuity, retrieval relevance, citation precision, fallback rate, tokens, actual cost and latency. Require 100% verbatim preservation, zero unsupported claims in the reviewed sample and meaningful retrieval gains without compromising citations before recommending default enablement. Document the decision.
+Repeat the [20-article audit](chunking_experiment.md#cleaning-and-passage-extraction-audit) with enhancement off and on using identical Step 11 Arabic queries, retrieval settings and chunk budgets. Review generated claims and section boundaries manually. Record verbatim results, heading errors, passage continuity, retrieval relevance, citation precision, fallback rate, tokens, actual cost and latency. Require 100% verbatim preservation, zero unsupported claims in the reviewed sample and meaningful retrieval gains without compromising citations before recommending default enablement. Document the decision.
 
-### 15. Prepare production and deploy to AWS EC2
+### 13. Prepare production and deploy to AWS EC2
 
 Write the verified commands and rollback procedure in `docs/deployment.md` without credentials. Build the release from the tested revision, check the frontend build and smoke-test CSS, JS and fonts from the image. Follow the [deployment requirements](spec.md#deployment-and-data-transfer).
 
@@ -74,11 +73,13 @@ Write the verified commands and rollback procedure in `docs/deployment.md` witho
 4. Pause local ingestion, drain workers and confirm no active jobs remain. Verify the source contains only intended data. If fixtures are mixed in, prepare a clean copy and validate it first. Record source counts, Alembic revision, embedding configuration and a sample Arabic retrieval result.
 5. Export a custom-format `pg_dump`. Transfer it over SCP, compare checksums and run `pg_restore` with error stopping and production ownership. Restore the schema before applying any outstanding Alembic migrations. Keep the source intact and retry failed restores in a fresh empty target.
 6. Compare counts, revision, vector dimensions, generation completeness and sample retrieval with the source at the same revision. After restore verification and migrations, run `python -m src.core.seeders.system` before starting services. Repeat after upgrades on later releases. Start the production API and worker, then verify health, MCP discovery and invocation, production citation URLs and denial of development routes. Verify encrypted origin transport, authenticated dashboard access and anonymous denial on private routes. Confirm no re-embedding was needed.
-7. Secure or remove temporary archives after verification. Document backups, restore rehearsal, rollback and routine releases using Git, Alembic and Compose. Preserve the production volume. Record cutover results before closing Step 15.
+7. Secure or remove temporary archives after verification. Document backups, restore rehearsal, rollback and routine releases using Git, Alembic and Compose. Preserve the production volume. Record cutover results before closing Step 13.
 
-**Before closing.** Move both direct MCP access and the published app to the production endpoint. Verify the Step 13 listing, connection and widget after cutover. Repeat the Step 12 questions, tool calls, access checks and citation navigation against the new host. Compare results with the verified release snapshot, check for development URLs and verify recovery from backup before declaring the release complete.
+**Before closing.** Move the direct ChatGPT connection to the production MCP endpoint. Verify the Arabic widget on desktop and mobile after cutover. Repeat the Step 11 questions, tool calls, access checks and citation navigation against the new host. Compare results with the verified release snapshot, check for development URLs and verify recovery from backup before declaring the release complete.
 
 ## Deferred scope
+
+ChatGPT app registration, directory submission and publication are deferred beyond this release due to time constraints.
 
 Separate editorial validation and draft-preview tools, a standalone nine-section ingestion report, production scheduling and periodic recovery monitoring remain deferred. Keep existing dashboards and manual ingestion available. Tags, verse explanations, Rules retrieval and application-managed answers remain outside this article release.
 

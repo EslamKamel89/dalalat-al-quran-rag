@@ -51,7 +51,7 @@ On 2026-12-18 the production cleaning and passage extraction functions processed
 | Heading hierarchy | Article 615 had nine h1 and six h2 headings. The extractor keeps only the current heading. | A subsection can lose its parent context. |
 | Inline direction | Unwrapping spans dropped 1,171 nonempty LTR wrappers across 13 articles. Fifteen contained Latin letters or Western digits. | Mixed-direction display needs visual review. No rendering defect was confirmed by the text comparison. |
 
-The classifier accepts any text containing a letter or number. Textual placeholders such as «قريباً» could pass this rule, although the sample showed no confirmed misclassification. Review suspicious cases and mixed-direction rendering in Steps 14–15. Keep the current cleaner and extractor for Step 7. Use these observations as evaluation cases for [optional HTML formatting](spec.md#optional-agent-based-html-formatting).
+The classifier accepts any text containing a letter or number. Textual placeholders such as «قريباً» could pass this rule, although the sample showed no confirmed misclassification. Review suspicious cases and mixed-direction rendering in Steps 12–13. Keep the current cleaner and extractor for Step 7. Use these observations as evaluation cases for [optional HTML formatting](spec.md#optional-agent-based-html-formatting).
 
 ## Production chunker verification · 2026-12-19
 
