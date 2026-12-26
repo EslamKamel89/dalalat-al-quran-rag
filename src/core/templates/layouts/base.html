@@ -12,6 +12,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{% block title %}Dalalat al-Quran{% endblock %}</title>
+    <link rel="icon" type="image/png" sizes="256x256" href="{{ asset_url('images/logo-chatgpt.png') }}" />
     <link rel="stylesheet" href="{{ asset_url('css/app.css') }}" />
     {% if interactive | default(false) %}
     <script defer src="{{ asset_url('js/htmx.min.js') }}"></script>

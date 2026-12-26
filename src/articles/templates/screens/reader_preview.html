@@ -3,7 +3,28 @@
 {% if preview %}{% from "public/templates/components/examples.html" import examples %}{% endif %}
 {% set page_title = article_title | default("قراءة المقال") %}
 {% block navigation %}
-<a class="font-bold" href="{{ url_for('search_page').path }}" x-data @click="if (history.length > 1 && document.referrer === $el.href) { $event.preventDefault(); history.back() }">العودة إلى النتائج ←</a>
+<nav aria-label="روابط المقال" dir="ltr" class="flex flex-wrap items-center gap-1 sm:gap-3">
+  <a class="btn btn-ghost h-11 gap-1 rounded-full px-2 text-sm font-bold hover:bg-secondary-content/10 hover:text-secondary-content sm:gap-2 sm:px-4 sm:text-base"
+     href="{{ url_for('search_page').path }}" x-data
+     @click="if (history.length > 1 && document.referrer === $el.href) { $event.preventDefault(); history.back() }">
+    <svg class="size-4 sm:size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M20 12H4m7-7-7 7 7 7"/>
+    </svg>
+    <span dir="rtl"><span class="max-sm:sr-only">العودة إلى </span>النتائج</span>
+  </a>
+  {% if article_html %}
+  {# Both /articles/64 and its passage links use upstream_id=64 on dalalat.org. #}
+  <a dir="rtl" class="btn group h-11 gap-1.5 rounded-full border-0 bg-base-100 px-3 text-sm font-bold text-primary shadow-sm hover:bg-base-200 sm:gap-2 sm:px-5 sm:text-base"
+     href="https://dalalat.org/#/articles/{{ request.path_params.upstream_id | int }}"
+     target="_blank" rel="noopener noreferrer">
+    <span>المقال الأصلي<span class="max-sm:sr-only"> على موقع دلالات القرآن</span></span>
+    <span class="sr-only"> (يفتح في علامة تبويب جديدة)</span>
+    <svg class="size-4 sm:size-5 motion-safe:transition-transform motion-safe:group-hover:-translate-x-0.5 motion-safe:group-hover:-translate-y-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M14 4H4v10M4 4l11 11M20 9v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2"/>
+    </svg>
+  </a>
+  {% endif %}
+</nav>
 {% endblock %}
 {% block body %}
 <section class="w-full px-2 py-3 sm:px-4" {% if preview %}x-data="readerPreview()" x-cloak @hashchange.window="select()"{% else %}x-data="articleReader()"{% endif %}

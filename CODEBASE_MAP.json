@@ -995,7 +995,7 @@
     "summary": "Shared English LTR dashboard with a branded sidebar, mobile drawer, active section breadcrumbs, page headings, Command+B compact preference and HTMX logout."
   },
   "src/core/templates/layouts/base.html": {
-    "summary": "Shared document shell with English LTR defaults, accessibility landmarks and per-file CSS and JavaScript versioning on rebuild."
+    "summary": "Shared document shell with English LTR defaults, accessibility landmarks and a versioned favicon, CSS and JavaScript."
   },
   "src/core/templates/layouts/page.html": {
     "summary": "Shared responsive page layout with heading, actions, notices and content."
@@ -1102,7 +1102,7 @@
     ]
   },
   "src/main.py": {
-    "summary": "Builds the FastAPI app, manages settings, PostgreSQL and the Redis login backend during its lifespan, serves src/static/ at /static and registers the public landing, live search and article preview, the public retrieval API, public article citations, public login, the cookie-only jobs, article and retrieval history dashboards, protected ingestion routes and the health endpoint.",
+    "summary": "Builds the FastAPI app, manages settings, PostgreSQL and the Redis login backend during its lifespan, serves src/static/ at /static and registers the public landing, live search and article preview, the public retrieval API, stateless article MCP endpoint, public article citations, public login, the cookie-only jobs, article and retrieval history dashboards, protected ingestion routes and the health endpoint.",
     "namespace": "src.main",
     "classes": [
       {
@@ -1160,7 +1160,7 @@
     ]
   },
   "src/core/tests/runtime/test_app.py": {
-    "summary": "Tests FastAPI import, lifespan, health, unavailable login, authorization, and OpenAPI settings.",
+    "summary": "Tests FastAPI import, lifespan, health, unavailable login, authorization, and the OpenAPI passage citation schema.",
     "namespace": "src.core.tests.runtime.test_app",
     "classes": [
       {
@@ -7976,7 +7976,7 @@
     ]
   },
   "src/public/tests/test_pages.py": {
-    "summary": "Checks anonymous search form, standalone reader preview, shared assets and cache versions.",
+    "summary": "Checks anonymous search, preview navigation without an upstream link, the shared favicon and asset cache versions.",
     "namespace": "src.public.tests.test_pages",
     "functions": [
       {
@@ -8015,7 +8015,7 @@
     "summary": "Illustrated public homepage with tab-local question handoff."
   },
   "src/articles/templates/screens/reader_preview.html": {
-    "summary": "Shared Arabic reader for full articles, selected live passages, unavailable states and static previews."
+    "summary": "Arabic reader with search return navigation, selected passage highlighting and original IOQS links only for available live articles."
   },
   "src/retrieval/templates/screens/search.html": {
     "summary": "Public question form with HTMX submission, validation, loading, retry and live result region."
@@ -8366,7 +8366,7 @@
     ]
   },
   "src/articles/tests/test_citations.py": {
-    "summary": "Checks upstream identity, deletion, anonymous access before and after embedding, generation and chunk ownership, text ranges and highlights across markup. Verifies absolute links and same-index replacements.",
+    "summary": "Checks upstream identity, deletion, anonymous access before and after embedding, generation and chunk ownership, text ranges and highlights across markup. Verifies original article links, absolute citations and same-index replacements.",
     "namespace": "src.articles.tests.test_citations",
     "functions": [
       {
@@ -8865,6 +8865,46 @@
       }
     ]
   },
+  "src/retrieval/routes/mcp.py": {
+    "summary": "Returns ranked passages and an Arabic match count through one stateless FastMCP tool. Instructs ChatGPT to label each passage link with its article title and a short summary.",
+    "namespace": "src.retrieval.routes.mcp",
+    "classes": [
+      {
+        "name": "ArticleResults",
+        "bases": [
+          "BaseModel"
+        ]
+      }
+    ],
+    "functions": [
+      {
+        "name": "article_context",
+        "async": true,
+        "decorators": [
+          "mcp.tool(annotations={'readOnlyHint': True}, output_schema=ArticleResults.model_json_schema())"
+        ],
+        "parameters": [
+          {
+            "name": "question",
+            "kind": "positional_or_keyword",
+            "type": "QuestionText"
+          }
+        ],
+        "returns": "ToolResult"
+      },
+      {
+        "name": "create_mcp_app",
+        "parameters": [
+          {
+            "name": "public_origin",
+            "kind": "positional_or_keyword",
+            "type": "str"
+          }
+        ],
+        "returns": "StarletteWithLifespan"
+      }
+    ]
+  },
   "src/retrieval/routes/articles.py": {
     "summary": "Accepts a single public question and returns ranked evidence or a safe HTTP error.",
     "namespace": "src.retrieval.routes.articles",
@@ -8910,7 +8950,7 @@
     ]
   },
   "src/retrieval/services/context.py": {
-    "summary": "Builds reusable article evidence and records one minimal history row in an independent transaction.",
+    "summary": "Builds ranked evidence with absolute passage URLs and records one minimal history row in an independent transaction.",
     "namespace": "src.retrieval.services.context",
     "classes": [
       {
@@ -8978,9 +9018,50 @@
     ]
   },
   "src/retrieval/tests/storage/test_context.py": {
-    "summary": "Checks API and public search parity, expandable cards, escaped content, citation links, history outcomes and failure isolation.",
+    "summary": "Checks anonymous API, public search and MCP parity, discovery without UI resources, citation instructions, access guards, history outcomes and failure isolation.",
     "namespace": "src.retrieval.tests.storage.test_context",
     "functions": [
+      {
+        "name": "mcp_client",
+        "async": true,
+        "decorators": [
+          "asynccontextmanager"
+        ],
+        "parameters": [
+          {
+            "name": "postgres_settings",
+            "kind": "positional_or_keyword",
+            "type": "Settings"
+          },
+          {
+            "name": "monkeypatch",
+            "kind": "positional_or_keyword",
+            "type": "MonkeyPatch"
+          }
+        ],
+        "returns": "AsyncIterator[ClientSession]"
+      },
+      {
+        "name": "test_mcp_contract",
+        "parameters": [
+          {
+            "name": "dashboard",
+            "kind": "positional_or_keyword",
+            "type": "Dashboard"
+          },
+          {
+            "name": "postgres_settings",
+            "kind": "positional_or_keyword",
+            "type": "Settings"
+          },
+          {
+            "name": "monkeypatch",
+            "kind": "positional_or_keyword",
+            "type": "MonkeyPatch"
+          }
+        ],
+        "returns": "None"
+      },
       {
         "name": "test_article_context",
         "parameters": [

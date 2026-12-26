@@ -18,7 +18,7 @@ The application answers questions using relevant passages from API-backed articl
 1. Build the RAG functions in the service layer. Integrate IOQS articles as the first content resource. Discover and integrate the tags and verse explanation APIs in later resource milestones.
 2. Expose article context retrieval through FastAPI for testing. Keep the protected manual enqueue and recovery endpoints separate from retrieval.
 3. Expose the same article context retrieval through a stateless MCP tool that ChatGPT can call. Return a ranked list of chunks and trace metadata. ChatGPT handles conversation and answer generation. Application-managed answering, exact verse lookup, Rules retrieval, and persisted conversation memory are separate from this milestone.
-4. Build the required Arabic results widget for the MCP tool, then connect directly to ChatGPT through the existing diagnostics hostname. Defer app registration and publication beyond this release. Evaluate AI-assisted cleaning, then deploy to EC2 and verify the integration on the production host. Follow the [active roadmap](master_plan.md#active-roadmap). Scheduling, additional editorial tools and a standalone ingestion report are deferred.
+4. Follow the [Step 11 checkpoints](step_11/checkpoints.md). Establish a permanent hostname, finish the MCP server and register it privately in ChatGPT. Verify Arabic answers and passage links. In Step 12, deploy to AWS EC2 and verify the integration on the production host. In [Step 13](step_13/checkpoints.md), submit to the ChatGPT Store, publish after approval and share with IOQS and the community. Evaluate AI-assisted cleaning in Step 14. Follow the [active roadmap](master_plan.md#active-roadmap). Scheduling, additional editorial tools and a standalone ingestion report are deferred.
 
 Test all changed behavior within each step before advancing. Test the service as it is built, then test the FastAPI and MCP integrations when each is added. See [Testing and verification](#12-testing-and-verification).
 
@@ -85,7 +85,7 @@ Before exposing login through a reverse proxy, verify that the app receives reli
 
 ### Deployment and data transfer
 
-Step 11 uses the existing named tunnel at `https://diagnostics.rag-ai.org/` for ChatGPT. Route MCP at `/mcp` and keep `/` as the public landing page. Allow MCP and citation reads independently of administrator sessions. Apply access controls by path and verify them through the tunnel. Keep diagnostics session-protected, management authenticated and reports, PostgreSQL and Redis private.
+Step 11 uses `https://dalalat.rag-ai.org` for ChatGPT and citations, initially through the existing named tunnel and later backed by EC2. Route MCP at `/mcp/` and keep `/` as the public landing page. Allow MCP and citation reads independently of administrator sessions. Apply access controls by path and verify them through the tunnel. Keep diagnostics session-protected, management authenticated and reports, PostgreSQL and Redis private.
 
 For the first production release use a single EC2 host, GitHub pull and Docker Compose with runtime environment injection. Keep secrets out of Git, shell history and diagnostics. Use a separate proxied production hostname and generate absolute HTTPS links for the active environment. Verify the manual enqueue route requires the production secret and encrypted transport through to the origin.
 
@@ -478,9 +478,11 @@ Choose numerical limits through corpus and context evaluation. There is no appro
 
 ### Article context response for FastAPI and MCP
 
-Return a ranked list of article passages for the supplied query. Include readable chunk text, chunk ID, local and upstream article IDs, article title, absolute `article_url` and `chunk_url`, generation ID, chunk position or section, and embedding and retrieval configuration identifiers. Include rank and retrieval score with its metric or ordering convention for troubleshooting. Apply the article eligibility, compatibility, and retrieval bounds in this spec. An empty match set returns an empty list. The tool handles each request independently.
+Return a ranked list of article passages for the supplied query. Include readable chunk text, chunk ID, local and upstream article IDs, article title, absolute `chunk_url`, generation ID, chunk position or section, and embedding and retrieval configuration identifiers. Include rank and retrieval score with its metric or ordering convention for troubleshooting. Apply the article eligibility, compatibility, and retrieval bounds in this spec. An empty match set returns an empty list. The tool handles each request independently.
 
-Require ChatGPT to display a clickable source line for every distinct article returned by each successful MCP call, linking the article title to `article_url` and each distinct returned passage to its own `chunk_url`. Include all returned resources even when the answer quotes only some. Preserve the exact URLs. For empty results, omit the source list. State this in the tool instructions and verify the rendered response in ChatGPT separately from the server payload.
+FastAPI returns the passage list directly. MCP puts the same list in `structuredContent.results`. Its `content` text reports the Arabic match count or the empty state. Clients that display only this text receive no passages or citations. Clients should render the passages and source links from the structured result.
+
+Require ChatGPT to display a clickable source line for every distinct article returned by each successful MCP call, using one clickable label per distinct `chunk_url` with the exact article title, an em dash and a summary of that passage. Only the summary is limited to ten words. Include all returned resources even when the answer quotes only some. Preserve the exact URLs. For empty results, omit the source list. State this in the tool instructions and verify the rendered response in ChatGPT separately from the server payload.
 
 ### Semantic reranking by ChatGPT
 
@@ -490,23 +492,15 @@ In Step 11, include the following guidance in the article context tool instructi
 
 This prioritization affects answer composition only. Preserve the deterministic ranks, scores and order in FastAPI, MCP, public results and saved history. Do not add a backend reranker or a second model call. ChatGPT can only reassess the returned passages. This does not reduce the context sent to the client.
 
-### ChatGPT results widget
-
-In Step 11, before connecting to ChatGPT, adapt the [Step 10 design](step_10/step_10_spec.md#shared-design-and-access) to an inline Arabic RTL widget. The [desktop mockup](step_11/chatgpt-desktop.png) and [mobile mockup](step_11/chatgpt-mobile.png) illustrate the layout. Their example text, scores and surrounding ChatGPT controls are illustrative. ChatGPT owns the conversation, composer and generated answer.
-
-Use the purple patterned header and gold logo, passage and distinct article counts, and a white card for each ranked passage. Link the title to `article_url` and عرض المقطع to `chunk_url`. Show the passage and cosine similarity using Step 10 formatting. Keep text and links readable on narrow screens. Distinguish no matches from retrieval failures.
-
-Render the same tool result without another retrieval or history write. Preserve the source lines and usable text response for clients without widget support. Exclude private diagnostics and management controls from the widget and its data.
-
 ### Article and chunk citation pages
 
 Public article links use `GET /articles/{upstream_id}` with the IOQS ID. Never fall back to a local ID. Private dashboard routes and database ownership checks keep their local IDs.
 
-Build internal citation pages with FastAPI, Jinja2 templates, HTMX, Tailwind CSS, daisyUI and Alpine.js. The article URL opens the full sanitized article from the mirror. The chunk URL opens the article with the cited passage in view, with only the selected passage highlighted in light purple. Support Arabic right-to-left layout and direct navigation from ChatGPT. Render the cited text from the correct chunk and generation. If it is no longer available, show its status rather than substituting a passage from a newer generation. Generate absolute URLs from application routes so ChatGPT can show a link for each cited article and can link to the exact passage.
+Build internal citation pages with FastAPI, Jinja2 templates, HTMX, Tailwind CSS, daisyUI and Alpine.js. The article URL opens the full sanitized article from the mirror. The chunk URL opens the article with the cited passage in view, with only the selected passage highlighted in light purple. Support Arabic right-to-left layout and direct navigation from ChatGPT. Render the cited text from the correct chunk and generation. If it is no longer available, show its status rather than substituting a passage from a newer generation. Generate an absolute passage URL from the application route for each result. Keep the standalone article route available for direct visits. Live readers link to the original at `https://dalalat.org/#/articles/{upstream_id}` in a new tab with `noopener noreferrer`. Hide that link on previews and unavailable pages. Keep the return link to search and its history behavior.
 
 ### Optional agent-based HTML formatting
 
-Step 12 tests whether clearer section boundaries improve retrieval on the [audited articles](chunking_experiment.md#cleaning-and-passage-extraction-audit). Keep enhancement off by default pending evaluation. During indexing, after Step 7 cleanup and classification and before passage extraction, skip placeholders and use one DeepInfra model to plan headings. Python alone renders HTML. Preserve existing structures, including nested headings, lists, tables and quotations. Defer generating `h3`–`h6`, splitting or merging paragraphs and reconstructing lists or quotations.
+Before enabling enhancement in Step 14, capture a [fresh retrieval baseline](step_11/progress.md#step-14-baseline) on an identified corpus snapshot. Step 14 tests whether clearer section boundaries improve retrieval on the [audited articles](chunking_experiment.md#cleaning-and-passage-extraction-audit). Keep enhancement off by default pending evaluation. During indexing, after Step 7 cleanup and classification and before passage extraction, skip placeholders and use one DeepInfra model to plan headings. Python alone renders HTML. Preserve existing structures, including nested headings, lists, tables and quotations. Defer generating `h3`–`h6`, splitting or merging paragraphs and reconstructing lists or quotations.
 
 #### Agent input and output
 

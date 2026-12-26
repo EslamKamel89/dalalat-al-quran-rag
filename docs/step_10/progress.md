@@ -126,7 +126,7 @@ Expected IOQS articles were chosen by topic before search. Rank refers to the fi
 | كيف أغيّر كلمة مرور شبكة الواي فاي؟ | — | — | 0.2349 | 0 | 0 |
 | ما عاصمة الأرجنتين؟ | — | — | 0.1422 | 0 | 0 |
 
-**Article 64 review case.** Chunk 25374 from IOQS 530 ranked first (L2 1.13475) despite lacking both terms in the passage. Chunk 22767 from IOQS 64 ranked second (1.13629) and opened with «أولا: الفرق الجوهري بين «منه» و«فيه»». Its section was null. Chunk 22766 followed at 1.14305, below the similarity floor. Recheck this ordering and missing section during the Step 12 comparison. IDs describe this snapshot only.
+**Article 64 review case.** Chunk 25374 from IOQS 530 ranked first (L2 1.13475) despite lacking both terms in the passage. Chunk 22767 from IOQS 64 ranked second (1.13629) and opened with «أولا: الفرق الجوهري بين «منه» و«فيه»». Its section was null. Chunk 22766 followed at 1.14305, below the similarity floor. Recheck this ordering and missing section during the Step 14 comparison. IDs describe this snapshot only.
 
 **Pilot decision.** The original limits were retained for comparison and later superseded by [B24](#b24-adopted).
 

@@ -30,6 +30,12 @@ def test_public_previews() -> None:
     back = preview.select_one('header a[href="/search"]')
     assert back and "history.length > 1" in str(back.get("@click"))
     assert len(preview.select(".public-article [id^=chunk-]")) == 3
+    # The preview has fictional passages and no upstream article.
+    assert not preview.select('a[href^="https://dalalat.org/#/articles/"]')
+    icon = landing.select_one('link[rel="icon"][type="image/png"][sizes="256x256"]')
+    assert (
+        icon and urlsplit(str(icon["href"])).path == "/static/images/logo-chatgpt.png"
+    )
     for path in (
         "images/logo.png",
         "images/valley.png",
@@ -47,12 +53,13 @@ def test_asset_versions_track_rebuild(
 
     def asset_urls(path: str) -> dict[str, str]:
         page = BeautifulSoup(client.get(path).text, "html.parser")
-        tags = page.select('link[rel="stylesheet"], script[src]')
+        tags = page.select('link[rel="icon"], link[rel="stylesheet"], script[src]')
         urls = [str(tag.get("href") or tag["src"]) for tag in tags]
         return {urlsplit(url).path.removeprefix("/static/"): url for url in urls}
 
     original = asset_urls("/")
     assert set(original) == {
+        "images/logo-chatgpt.png",
         "css/app.css",
         "js/public.js",
         "js/htmx.min.js",

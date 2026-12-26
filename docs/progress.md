@@ -14,21 +14,26 @@ Track the [approved master plan](master_plan.md). Record completion dates as YYY
 | 8 | 2 | Test cleaning, chunking, and indexing | Complete | 2026-12-19 | Root `.venv/bin/python -m pytest` passed all 180 tests in 151.14s, including 16 added cases. Disposable Compose PostgreSQL/pgvector and mocked IOQS and embedding traffic. No application changes required. |
 | 9 | 3 | Finish manual repair and close background ingestion | Complete | 2026-12-24 | [Worker, dashboard and manual repair checks passed](step_09/progress.md#913-verification) |
 | 10 | 4 | Public search, question API and private history | Complete | 2026-12-26 | [Main review, regression and operator acceptance](step_10/progress.md#main-review-and-acceptance) |
-| 11 | 4 | [MCP server, Arabic widget and direct ChatGPT connection](master_plan.md#11-stateless-mcp-server-arabic-widget-and-chatgpt-connection) | Pending | — | Tool parity, live desktop and mobile rendering, citations and access checks |
-| 12 | 5 | AI-assisted cleaning | Pending | — | Verbatim preservation and retrieval comparison against Step 11 |
-| 13 | 5 | AWS EC2 release | Pending | — | One-time PostgreSQL transfer and production verification of the connection and widget |
+| 11 | 4 | [MCP server and private ChatGPT integration](step_11/progress.md) | Complete | 2026-12-26 | [Private testing and acceptance](step_11/progress.md#private-testing) |
+| 12 | 5 | [AWS EC2 release](master_plan.md#12-prepare-production-and-deploy-to-aws-ec2) | Pending | — | One-time PostgreSQL transfer and production verification of the direct connection and citations |
+| 13 | 5 | [ChatGPT Store publication](step_13/checkpoints.md) | Pending | — | OpenAI review, publication after approval and community sharing |
+| 14 | 5 | [AI-assisted cleaning](master_plan.md#14-enhance-cleaning-with-an-ai-agent) | Pending | — | Verbatim preservation and retrieval comparison against a fresh enhancement-off baseline |
 
 ## Notes
 
-2026-12-26 · The user merged former Steps 11–13 into Step 11. Build the stateless MCP server and required Arabic visual interface first, then connect directly to ChatGPT and verify both layouts. Time constraints defer app registration and publication beyond this release. AI-assisted cleaning moves from Step 14 to Step 12 and EC2 deployment from Step 15 to Step 13. Earlier notes retain their original numbering.
+2026-12-26 · Steps 11–14 · Step 11 closed with private ChatGPT testing. Deploy to EC2 first so OpenAI reviews the production endpoint. Former checkpoints 11C.1 and 11C.2 become 13.1 and 13.2. AI-assisted cleaning follows publication in Step 14, preserving the current index for the release. This decision supersedes earlier dated rollout notes.
+
+2026-12-26 · Step 11 · The [current evidence contract](spec.md#article-context-response-for-fastapi-and-mcp) supersedes Step 10’s two response URLs. FastAPI and MCP return only `chunk_url` so every result opens the cited passage. The reader links to the upstream article. MCP clients must read `structuredContent.results` for evidence because the text block now summarizes the match count.
+
+2026-12-26 · Step 11 · The permanent public origin is `https://dalalat.rag-ai.org`. Keep it through the EC2 move so MCP and citation URLs stay stable. See [verification](step_11/progress.md#verification-log).
+
+2026-12-26 · Step 11 · IOQS rejected the widget because it complicated setup. Keep one stateless MCP tool and let ChatGPT present the answer and passage links. This supersedes earlier interface plans. Steps 12 and 13 verify the same tool during deployment and publication.
 
 2026-12-26 · [Step 10 completed](step_10/progress.md#main-review-and-acceptance). All six checkpoints passed. The operator confirmed responsive and interactive browser checks. Final regression passed 475 tests and 28 subtests. The review tightened active-generation citation checks and verified minimal history recording and protected maintenance. B24 retained the approved trade-off of greater evidence coverage for more stored context. The development database already had the history migration. Preserve backend ranking and the article 64 case for later ChatGPT evaluation.
 
 2026-12-25 · Step 11 will delegate [semantic reranking](spec.md#semantic-reranking-by-chatgpt) to ChatGPT through the MCP tool instructions. This lets ChatGPT use conversation context without another backend model or changes to B24. Step 11 checks the published tool instructions and payload parity. Step 12 checks actual answers and citation coverage.
 
 2026-12-25 · Step 10B.2 now supports [ranked passage selection](step_10/progress.md#ranked-selection) through the Python service. [B24](step_10/retrieval_b24_validation.md) is now the default for broader evidence coverage. Public search still uses examples.
-
-2026-12-25 · Step 13 adds a visual interface to the existing MCP tool before publishing a public ChatGPT app so readers can browse citations inside ChatGPT while direct MCP access remains available. Keep the [desktop](step_11/chatgpt-desktop.png) and [mobile](step_11/chatgpt-mobile.png) concepts for implementation review. AI-assisted cleaning moves to Step 14 and EC2 deployment to Step 15. Earlier dated notes retain their original numbering.
 
 2026-12-24 · [10A.1](step_10/progress.md) replaces the root redirect with public Arabic navigation and applies the shared purple theme. Search and reader use fixed examples pending Part B.
 

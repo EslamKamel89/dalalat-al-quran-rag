@@ -129,13 +129,13 @@ The development override publishes only `127.0.0.1:8123` on the Mac. Uvicorn lis
 | Browser entry point | APP_PUBLIC_ORIGIN |
 |---|---|
 | Local development | `http://127.0.0.1:8123` |
-| Named diagnostics tunnel | `https://diagnostics.rag-ai.org` |
+| Permanent public origin via Cloudflare Tunnel | `https://dalalat.rag-ai.org` |
 
 For a connector running on the Mac, the tunnel service URL is `http://127.0.0.1:8123`. After changing the origin, run `dev up -d --wait` to apply it. A login POST from another origin can return 403. The standard development command enables API reload. The worker runs separately.
 
 Open `/articles/64` without cookies to read the mirrored article with IOQS upstream ID 64. A missing or unprepared article returns 404. A soft-deleted article returns 410. The protected `/diagnostics/articles/{article_id}` still uses the local ID.
 
-Open `/diagnostics/ingestion/jobs` on the chosen origin. A signed-out browser receives a 303 to `/login`. The public landing page at `/` links to the protected jobs page. Open `/search` for a blank form. Submitting from the homepage or search page runs live retrieval, incurs provider usage and can save a question. See [API prerequisites](#article-context-api). Only the standalone reader at `/preview/article#chunk-2` still shows fixed examples. After operator sign-in, expect the jobs page. Keep the tunnel token private. For [ChatGPT integration](docs/master_plan.md#11-stateless-mcp-server-arabic-widget-and-chatgpt-connection), use the dedicated MCP path on the same hostname. Verify anonymous MCP and citation access separately from authenticated dashboard and management access.
+Open `/diagnostics/ingestion/jobs` on the chosen origin. A signed-out browser receives a 303 to `/login`. The public landing page at `/` links to the protected jobs page. Open `/search` for a blank form. Submitting from the homepage or search page runs live retrieval, incurs provider usage and can save a question. See [API prerequisites](#article-context-api). Only the standalone reader at `/preview/article#chunk-2` still shows fixed examples. After operator sign-in, expect the jobs page. Keep the tunnel token private. For [ChatGPT integration](docs/master_plan.md#11-stateless-mcp-server-and-chatgpt-connection), use the dedicated MCP path on the same hostname. Verify anonymous MCP and citation access separately from authenticated dashboard and management access.
 
 ### Start an initialized app
 

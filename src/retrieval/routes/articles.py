@@ -1,5 +1,7 @@
 """Public, stateless article retrieval."""
 
+from typing import Annotated
+
 from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -11,9 +13,12 @@ from src.retrieval.services.search import InvalidQuestion, MAX_QUESTION_CHARS
 router = APIRouter()
 
 
+QuestionText = Annotated[str, Field(min_length=1, max_length=MAX_QUESTION_CHARS)]
+
+
 class ArticleQuestion(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    question: str = Field(min_length=1, max_length=MAX_QUESTION_CHARS)
+    question: QuestionText
 
 
 @router.post("/retrieval/articles")

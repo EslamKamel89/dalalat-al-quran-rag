@@ -34,7 +34,6 @@ class ArticleEvidence(BaseModel):
     token_count: int | None
     embedding: EmbeddingConfiguration
     retrieval_version: str
-    article_url: str
     chunk_url: str
 
 
@@ -52,7 +51,7 @@ async def retrieve_articles(
         )
         results: list[ArticleEvidence] = []
         for rank, row in enumerate(rows, start=1):
-            # 2. Local article 17 uses IOQS 64 in both public links.
+            # 2. Local article 17 uses IOQS 64 in its passage link.
             links = citation_urls(
                 settings,
                 upstream_id=row.upstream_id,
@@ -77,7 +76,6 @@ async def retrieve_articles(
                     token_count=row.token_count,
                     embedding=config.embedding,
                     retrieval_version=config.version,
-                    article_url=links.article_url,
                     chunk_url=links.chunk_url,
                 )
             )

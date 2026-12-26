@@ -1,10 +1,17 @@
 """Anonymous HTTP retrieval with real PostgreSQL and controlled query embeddings."""
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from unittest.mock import AsyncMock, Mock
 
 from bs4 import BeautifulSoup
+from httpx import ASGITransport, AsyncClient
+from mcp import ClientSession
+from mcp.client.streamable_http import streamable_http_client
+from mcp.types import TextContent
 from pytest import MonkeyPatch
 from sqlmodel import col, select
+from starlette.types import Receive, Scope, Send
 
 from src.articles.models.storage import Article, DocumentChunk, DocumentGeneration
 from src.articles.tests.dashboard.conftest import dashboard  # noqa: F401
@@ -22,11 +29,117 @@ from src.ingestion.tests.storage.database import (
     database,
     postgres_settings,
 )  # noqa: F401
+from src.main import create_app
 from src.retrieval.models.history import RetrievalRecord
+from src.retrieval.routes.mcp import ArticleResults
 from src.retrieval.services import context, search
 
 URL = "/retrieval/articles"
+UI_KEYS = {"ui", "ui/resourceUri", "openai/outputTemplate"}
 QUESTION = "ما الفرق بين منه وفيه؟"
+
+
+@asynccontextmanager
+async def mcp_client(
+    postgres_settings: Settings, monkeypatch: MonkeyPatch
+) -> AsyncIterator[ClientSession]:
+    settings = postgres_settings.model_copy(update={"public_origin": "http://test"})
+    monkeypatch.setattr("src.main.get_settings", lambda: settings)
+    app = create_app()
+    async with app.router.lifespan_context(app) as state:
+        # HTTPX does not copy the server's lifespan state into each request.
+        async def serve(scope: Scope, receive: Receive, send: Send) -> None:
+            scope["state"] = dict(state or {})
+            await app(scope, receive, send)
+
+        async with AsyncClient(
+            transport=ASGITransport(app=serve), base_url="http://test"
+        ) as http:
+            assert (await http.get("/mcp/")).status_code == 405
+            for headers, expected in (
+                ({"Origin": "https://other.example"}, 403),
+                ({"Host": "other.example"}, 421),
+            ):
+                response = await http.post("/mcp/", json={}, headers=headers)
+                assert response.status_code == expected
+            async with streamable_http_client("http://test/mcp/", http_client=http) as (
+                read,
+                write,
+                session_id,
+            ), ClientSession(read, write) as client:
+                await client.initialize()
+                assert session_id() is None
+                yield client
+
+
+def test_mcp_contract(
+    dashboard: Dashboard, postgres_settings: Settings, monkeypatch: MonkeyPatch
+) -> None:
+    run, sessions, _, _ = dashboard
+    provider = AsyncMock(return_value=[EmbeddingResult(0, [1.0] + [0.0] * 3071)])
+    monkeypatch.setattr(EmbeddingAdapter, "embed_batch", provider)
+
+    async def verify() -> None:
+        async with mcp_client(postgres_settings, monkeypatch) as client:
+            (tool,) = (await client.list_tools()).tools
+            assert (
+                tool.name == "article_context"
+                and tool.annotations
+                and tool.annotations.readOnlyHint
+            )
+            # Neither MCP Apps nor legacy ChatGPT clients should discover a widget.
+            assert UI_KEYS.isdisjoint(tool.meta or {})
+            assert not (await client.list_resources()).resources
+            assert not (await client.list_resource_templates()).resourceTemplates
+            instructions = " ".join((tool.description or "").split())
+            for phrase in (
+                "standalone question",
+                "lower ranks",
+                "remains uncertain",
+                "one clickable source line per distinct returned article",
+                "unused evidence",
+                "link each distinct passage to its chunk_url exactly as supplied",
+                'For each chunk_url, use the exact article title followed by " — " '
+                "and a summary of that passage in at most ten words as one clickable label.",
+                "omit sources",
+            ):
+                assert phrase in instructions
+            assert "article_url" not in instructions
+            assert tool.inputSchema["required"] == ["question"]
+            assert tool.outputSchema
+            # A client discovers the citation field before requesting any passages.
+            item = tool.outputSchema["properties"]["results"]["items"]
+            assert "chunk_url" in item["required"]
+            assert "article_url" not in item["properties"]
+            for args in (
+                {},
+                {"question": " "},
+                {"question": "x" * (search.MAX_QUESTION_CHARS + 1)},
+                {"question": 42},
+                {"question": "منه\x00فيه"},
+                {"question": QUESTION, "channel": "api"},
+            ):
+                assert (await client.call_tool(tool.name, args)).isError
+            provider.assert_not_awaited()
+            # With no indexed articles, question 1 returns no sources. Question 2 fails independently.
+            empty = await client.call_tool(tool.name, {"question": QUESTION})
+            assert not empty.isError and empty.structuredContent == {"results": []}
+            assert empty.content == [TextContent(type="text", text="لا توجد نتائج.")]
+            provider.side_effect = RuntimeError("private provider detail")
+            failure = await client.call_tool(tool.name, {"question": "سؤال آخر"})
+            assert failure.isError and failure.content == [
+                TextContent(type="text", text="Article retrieval unavailable")
+            ]
+        async with sessions() as db:
+            records = (
+                await db.exec(select(RetrievalRecord).order_by(col(RetrievalRecord.id)))
+            ).all()
+            assert [(r.channel, r.question, r.outcome, r.matches) for r in records] == [
+                ("mcp", QUESTION, "empty", []),
+                ("mcp", "سؤال آخر", "failed", []),
+            ]
+
+    run(verify())
 
 
 def test_article_context(
@@ -77,12 +190,11 @@ def test_article_context(
                 row["embedding"]["id"] == model.id and row["retrieval_version"] == "v1"
             )
             assert row["section"] is None and row["article_id"] == 1
-            assert row["article_url"] == "http://test/articles/100"
+            assert "article_url" not in row
             assert (
                 row["chunk_url"]
-                == row["article_url"] + f"/generations/73/chunks/{row['chunk_id']}"
+                == f"http://test/articles/100/generations/73/chunks/{row['chunk_id']}"
             )
-            assert (await client.get(row["article_url"])).status_code == 200
             passage = await client.get(row["chunk_url"])
             assert passage.status_code == 200
             assert [
@@ -111,6 +223,11 @@ def test_article_context(
         try:
             repeated = await client.post(URL, json={"question": QUESTION})
             assert repeated.status_code == 200 and repeated.json() == rows
+            async with mcp_client(postgres_settings, monkeypatch) as mcp:
+                result = await mcp.call_tool("article_context", {"question": QUESTION})
+                assert not result.isError and result.structuredContent == {
+                    "results": rows
+                }
         finally:
             async with sessions.begin() as db:
                 connection = await db.connection()
@@ -119,12 +236,17 @@ def test_article_context(
                 )
         async with sessions() as db:
             assert len((await db.exec(select(RetrievalRecord))).all()) == 1
-        # A second caller receives the same evidence and owns a separate history row.
-        settings = postgres_settings.model_copy(update={"public_origin": "http://test"})
-        evidence = await context.retrieve_articles(
-            QUESTION, channel="mcp", settings=settings, sessions=sessions
-        )
-        assert [item.model_dump(mode="json") for item in evidence] == rows
+        # One MCP call for QUESTION embeds it once, even when two passages match.
+        provider.reset_mock()
+        async with mcp_client(postgres_settings, monkeypatch) as mcp:
+            result = await mcp.call_tool("article_context", {"question": QUESTION})
+            assert not result.isError and result.structuredContent == {"results": rows}
+            provider.assert_awaited_once_with([QUESTION])
+            assert UI_KEYS.isdisjoint(result.meta or {})
+            evidence = ArticleResults.model_validate(result.structuredContent).results
+            assert result.content == [
+                TextContent(type="text", text="عدد المقاطع ذات الصلة: 2")
+            ]
         async with sessions() as db:
             recorded = (
                 await db.exec(select(RetrievalRecord).order_by(col(RetrievalRecord.id)))
@@ -340,7 +462,6 @@ def test_public_card_content(
                 token_count=500,
                 embedding=model,
                 retrieval_version="v1",
-                article_url=f"http://test/articles/{upstream}",
                 chunk_url=f"http://test/articles/{upstream}/generations/{local}/chunks/{key}",
             )
             for rank, (local, upstream, key, section) in enumerate(

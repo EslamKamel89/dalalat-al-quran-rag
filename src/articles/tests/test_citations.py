@@ -45,6 +45,12 @@ def test_article_citation_by_upstream_id(dashboard: Dashboard) -> None:
         assert response.status_code == 200 and "<p>نص 64</p>" in response.text
         assert "مقال 64" in response.text and "مقال 99" not in response.text
         assert "private source" not in response.text
+        # Local article 17 links to the original by its upstream ID, 64.
+        header = BeautifulSoup(response.text, "html.parser").select_one("header nav")
+        assert header and header.select_one('a[href="/search"]')
+        original = header.select_one('a[href="https://dalalat.org/#/articles/64"]')
+        assert original and original["target"] == "_blank"
+        assert "noopener" in original["rel"] and "noreferrer" in original["rel"]
         for invalid in ("17", "0", "-1", "abc", str(2**63)):
             assert (await client.get(f"/articles/{invalid}")).status_code == 404
 
@@ -54,6 +60,7 @@ def test_article_citation_by_upstream_id(dashboard: Dashboard) -> None:
             article.deleted_at = STAMP
         removed = await client.get("/articles/64")
         assert removed.status_code == 410
+        assert "https://dalalat.org/#/articles/" not in removed.text
         assert "مقال 64" not in removed.text and "نص 64" not in removed.text
         assert "مقال 99" not in removed.text
         backend.session_exists.assert_not_awaited()
@@ -90,6 +97,9 @@ def test_exact_chunk_citation(indexed: Dashboard) -> None:
         page = await client.get(url)
         assert page.status_code == 200 and page.headers["cache-control"] == "no-store"
         reader = BeautifulSoup(page.text, "html.parser")
+        assert reader.select_one(
+            'header nav a[href="https://dalalat.org/#/articles/100"]'
+        )
         assert [n.text for n in reader.select(".cited-passage")] == [
             "نور",
             "الحق",

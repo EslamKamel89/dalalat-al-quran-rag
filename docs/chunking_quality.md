@@ -41,7 +41,7 @@ IOQS **64**, chunks **5, 7 and 8** (indices 2, 4 and 5), all have empty section 
 - Chunk 5 contains «أولًا: الفرق الجوهري بين «منه» و«فيه»» within the body.
 - Chunk 7 ends with «ثانيًا: سياق سورة آل عمران يحدد طرفي علاقة التشابه». Chunk 8 repeats that line in its overlap before the explanation.
 
-For Step 12, compare heading enhancement off and on. Ask «ما الفرق بين منه وفيه؟» and check whether the returned passage contains the explanation and cites the correct section. Count a missing section as a review signal. Some passages have no heading by design.
+For Step 14, compare heading enhancement off and on. Ask «ما الفرق بين منه وفيه؟» and check whether the returned passage contains the explanation and cites the correct section. Count a missing section as a review signal. Some passages have no heading by design.
 
 ### Quranic quotation boundaries
 

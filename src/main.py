@@ -6,6 +6,7 @@ from typing import TypedDict
 
 from fastapi import Depends, FastAPI
 from fastapi.staticfiles import StaticFiles
+from fastmcp.utilities.lifespan import combine_lifespans
 from sqlalchemy.ext.asyncio import async_sessionmaker
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -26,6 +27,7 @@ from src.ingestion.routes.dashboard import router as dashboard_router
 from src.public.routes.pages import router as public_router
 from src.retrieval.routes.articles import router as retrieval_router
 from src.retrieval.routes.history import router as history_router
+from src.retrieval.routes.mcp import create_mcp_app
 
 
 class AppState(TypedDict):
@@ -59,9 +61,10 @@ def create_app() -> FastAPI:
     title = "App.create_app.startup"
     pr("started", title)
     try:
+        mcp_app = create_mcp_app(settings.public_origin)
         app = FastAPI(
             title="Dalalat Al-Quran RAG",
-            lifespan=lifespan,
+            lifespan=combine_lifespans(lifespan, mcp_app.lifespan),
             openapi_url=("/openapi.json" if settings.show_openapi else None),
         )
 
@@ -118,6 +121,7 @@ def create_app() -> FastAPI:
         app.include_router(public_router)
         app.include_router(citation_router)
         app.include_router(retrieval_router)
+        app.mount("/mcp", mcp_app)
 
         @app.get("/health", response_model=None)
         def health() -> dict[str, str]:

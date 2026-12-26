@@ -128,4 +128,8 @@ class RuntimeTests(unittest.TestCase):
                 response = client.get("/openapi.json")
 
         self.assertEqual(response.status_code, 200)
-        self.assertIn("get", response.json()["paths"]["/health"])
+        schema = response.json()
+        self.assertIn("get", schema["paths"]["/health"])
+        evidence = schema["components"]["schemas"]["ArticleEvidence"]
+        self.assertIn("chunk_url", evidence["required"])
+        self.assertNotIn("article_url", evidence["properties"])
