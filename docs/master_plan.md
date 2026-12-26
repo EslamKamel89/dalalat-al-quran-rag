@@ -7,7 +7,7 @@
 | 9 | Manual repair and ingestion closeout | Safe repair and all worker and dashboard checks pass. |
 | 10 | Public search, question API and private history | Search and API agree on ranked passages. Only operators can inspect history. |
 | 11 | [MCP server and private ChatGPT integration](step_11/checkpoints.md) | [Complete · 2026-12-26](step_11/progress.md#private-testing) |
-| 12 | [AWS EC2 release](#12-prepare-production-and-deploy-to-aws-ec2) | Verify production data, access, direct MCP and passage citations at the permanent hostname. |
+| 12 | [AWS EC2 release](#12-prepare-production-and-deploy-to-aws-ec2) | [Complete · 2026-12-26](step_12/progress.md) · [Deferred verification](step_12/progress.md#deferred-verification) |
 | 13 | [ChatGPT Store publication](step_13/checkpoints.md) | Publish after approval, verify the listing and share it with IOQS and the community. |
 | 14 | [AI-assisted HTML cleaning](#14-enhance-cleaning-with-an-ai-agent) | Verify source fidelity, fallback and retrieval quality against a fresh enhancement-off baseline. |
 
@@ -56,17 +56,19 @@ Verify anonymous access to `/mcp/` and citations, dashboard session protection, 
 
 ### 12. Prepare production and deploy to AWS EC2
 
+**Complete · 2026-12-26.** The operator accepted the live deployment and deferred the [remaining checks](step_12/progress.md#deferred-verification). The checklist below describes the intended procedure.
+
 Follow the [Step 12 checkpoints](step_12/checkpoints.md) and record verified commands and rollback procedures in the [deployment guide](deployment.md) without credentials. Build the release from the tested revision, check the frontend build and smoke-test CSS, JS and fonts from the image. Follow the [deployment requirements](spec.md#deployment-and-data-transfer).
 
 1. Size and provision a single Ubuntu EC2 instance with persistent storage. Restrict SSH to administrators, install Docker Compose and pull the tested public GitHub revision over HTTPS.
-2. Inject production variables at Compose invocation from securely loaded shell values. Configure the production HTTPS base URL and Cloudflare proxy per [the deployment requirements](spec.md#deployment-and-data-transfer). Check origin reachability and host filtering. Route the production tunnel to `http://api:8000` inside Compose.
-3. Start only PostgreSQL and a fresh Redis service. Match the local PostgreSQL 17 and pgvector versions. Prepare an empty target database and verify its identity before restoring.
-4. Pause local ingestion, drain workers and confirm no active jobs remain. Verify the source contains only intended data. If fixtures are mixed in, prepare a clean copy and validate it first. Record source counts, Alembic revision, embedding configuration and a sample Arabic retrieval result.
-5. Export a custom-format `pg_dump`. Transfer it over SCP, compare checksums and run `pg_restore` with error stopping and production ownership. Restore the schema before applying any outstanding Alembic migrations. Keep the source intact and retry failed restores in a fresh empty target.
-6. Compare counts, revision, vector dimensions, generation completeness and sample retrieval with the source at the same revision. After restore verification and migrations, run `python -m src.core.seeders.system` before starting services. Repeat after upgrades on later releases. Start the production API and worker, then verify health, MCP discovery and invocation, production citation URLs and denial of development routes. Verify encrypted origin transport, authenticated dashboard access and anonymous denial on private routes. Confirm no re-embedding was needed.
-7. Secure or remove temporary archives after verification. Document backups, restore rehearsal, rollback and routine releases using Git, Alembic and Compose. Preserve the production volume. Record cutover results before closing Step 12.
+2. Inject production variables at Compose invocation from the private EC2 environment file. Configure the production HTTPS base URL and Cloudflare proxy per [the deployment requirements](spec.md#deployment-and-data-transfer). Check origin reachability and host filtering. Route the production tunnel to `http://api:8000` inside Compose.
+3. Verify the empty PostgreSQL 17 target, available pgvector and fresh Redis on EC2. Keep the production connector stopped during private startup.
+4. Apply Alembic migrations and the system seeder only. Verify the revision, vector extension, two model records and empty corpus. Leave the Mac database untouched.
+5. Start the API and worker. Check health, MCP discovery, empty results, management authorization and private route protection. Back up before ingestion.
+6. The operator triggers fresh IOQS ingestion manually. Verify durable job results, generation completeness, vector dimensions, Arabic retrieval and HTTPS citations. Capture the production baseline. Repeat migrations and system seeding on later releases.
+7. Secure or remove temporary archives after verification. Document backups, restore rehearsal, rollback and routine releases using Git, Alembic and Compose. Preserve the production volume. Record cutover results and verification gaps.
 
-**Before closing.** Switch the backend behind the permanent hostname to EC2. Verify the private ChatGPT connection at the unchanged MCP URL. Public submission follows in Step 13. Check Arabic answers and citations on desktop and mobile after cutover. Repeat the Step 11 questions, tool calls, access checks and citation navigation against the new host. Compare results with the verified release snapshot, check for development URLs and verify recovery from backup before declaring the release complete.
+**Cutover checks.** Switch the backend behind the permanent hostname to EC2. Verify the private ChatGPT connection at the unchanged MCP URL. Public submission follows in Step 13. Check Arabic answers and citations on desktop and mobile after cutover. Repeat the Step 11 questions, tool calls, access checks and citation navigation against the new host. Compare results with the verified release snapshot, check for development URLs and verify recovery from backup in isolation.
 
 ### 13. Publish the app to the ChatGPT Store
 

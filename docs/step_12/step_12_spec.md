@@ -2,7 +2,7 @@
 
 [Master plan](../master_plan.md#12-prepare-production-and-deploy-to-aws-ec2) · [Deployment requirements](../spec.md#deployment-and-data-transfer) · [Checkpoints](checkpoints.md) · [Progress](progress.md) · [Open issues](../current_step_issues.md)
 
-**Planning complete · 2026-12-26.** Deploy the tested application on one EC2 host. Preserve the existing ChatGPT connection and passage URLs. Deployment and live verification remain pending.
+**Complete · 2026-12-26.** The application is live on one EC2 host with the permanent hostname. The operator deferred the initial backup and [remaining production checks](progress.md#deferred-verification).
 
 ## Operator workflow
 
@@ -22,26 +22,24 @@ Keep operator commands in the Git-ignored root file `commands_production.md`. Re
 ## Network and access
 
 - **15B, 16A, 17E, 18D.** Associate an Elastic IP. Use SSH and SCP from the Mac with the administrator’s private key. The operator temporarily permits only inbound TCP 22 from `0.0.0.0/0`. This makes SSH reachable from every IPv4 address. Verify key-only administrator access and recommend narrowing the source to the operator’s IP.
-- **12A, 13B, 14A, 19A.** Run a dedicated production Cloudflare Tunnel in Compose. Route `cloudflared` to `http://api:8000` over the private Docker network. Keep default outbound access, including TCP and UDP 7844. Publish no container ports. Keep development available until cutover.
+- **12A, 13B, 14A, 19A.** Run a dedicated production Cloudflare Tunnel in Compose. Route `cloudflared` to `http://api:8000` over the private Docker network. Keep default outbound access, including TCP and UDP 7844. Publish no container ports. The operator accepted downtime and removed the development tunnel.
 - **20A.** Keep existing session protection for diagnostics, management authorization and CSRF checks. Keep PostgreSQL and Redis private. Allow anonymous public search, MCP and citation reads.
-- Switch the existing `https://dalalat.rag-ai.org` hostname to the production tunnel at cutover. Keep `APP_PUBLIC_ORIGIN` equal to that origin and preserve `https://dalalat.rag-ai.org/mcp/`. Verify encrypted tunnel transport and host filtering.
+- DNS moved to the production tunnel before initialization. Stop the connector before private API startup and restart it at public acceptance. Keep `APP_PUBLIC_ORIGIN` equal to that origin and preserve `https://dalalat.rag-ai.org/mcp/`. Verify encrypted tunnel transport and host filtering.
 
 ## Release and configuration
 
-Pull the public GitHub repository on EC2 over HTTPS and verify the tested commit. Use [compose.prod.yaml](../../compose.prod.yaml) over [compose.yaml](../../compose.yaml) for the API, worker, PostgreSQL 17 with matching pgvector, Redis and cloudflared. Only the [development override](../../compose.dev.yaml) publishes a port, binding the API to `127.0.0.1:8123`. Keep the production connector behind the `tunnel` profile until cutover. Verify the frontend build and packaged CSS, JavaScript and fonts.
+Pull the public GitHub repository on EC2 over HTTPS and verify the tested commit. Use [compose.prod.yaml](../../compose.prod.yaml) over [compose.yaml](../../compose.yaml) for the API, worker, PostgreSQL 17 with pgvector, Redis and cloudflared. Only the [development override](../../compose.dev.yaml) publishes a port, binding the API to `127.0.0.1:8123`. Keep the production connector behind the `tunnel` profile. Verify the frontend build and packaged CSS, JavaScript and fonts.
 
-**21B.** Load the [seven required production variables](../deployment.md#production-configuration) securely into the current SSH session before invoking Compose. Use shell environment references and fail on missing required values. Avoid inline secrets, persisted production environment files and commands that print resolved credentials. Reload the values when a new session needs them.
+**21B revised.** Copy the private production settings with SCP to `$HOME/.env.production` outside the checkout, owned by the operator with mode 600. Use the [Compose helper](../deployment.md#production-configuration). Keep secrets out of shell input, Git and resolved configuration output.
 
-## One-time data transfer
+## Fresh production database
 
-**22A.** Transfer the complete verified application dataset, including existing retrieval history with submitted questions and ordered matches, ingestion history, articles, HTML, generations, chunks, embedding registry, vectors, IDs and Alembic revision. Protect all copies as private data. Verify fixture exclusion without modifying the source. Start with fresh Redis and keep scheduling disabled.
+**22A revised · 2026-12-26.** Initialize the verified empty EC2 database with Alembic and only the system seeder. Leave the Mac database and its histories untouched. The operator will trigger fresh IOQS ingestion manually, generating new embeddings at API cost. Do not load demo fixtures or import Redis queues.
 
-Drain local ingestion and confirm no active jobs. Capture source counts, model settings, vector dimensions and a representative Arabic result. Account for new history writes during verification by comparing against the snapshot before live searches. Use a custom-format PostgreSQL dump, SCP and matching checksums. Restore once into a verified empty production target with production ownership and stop on errors. Retry only in a fresh empty target.
-
-Verify parity before outstanding migrations, run Alembic upgrades and then `python -m src.core.seeders.system` before application startup. Preserve compatible embeddings. Production PostgreSQL becomes authoritative after cutover. Later releases back up and migrate it in place, repeat system seeding and preserve the volume.
+Verify pgvector, schema revision and both model defaults before startup. Back up before ingestion. Check the resulting production corpus, generations, vector dimensions, Arabic evidence and citations. Production is authoritative. Migrate it in place and repeat system seeding on later releases.
 
 ## Backups and acceptance
 
 **23A, 24A.** Trigger backups manually using documented commands and copy them to the operator’s Mac via SCP. Protect local archives, verify checksums and rehearse restoration into an isolated database. Take a backup before ingestion, migrations and significant releases. Document recovery and rollback before switching traffic. Secure or remove temporary transfer copies after verification.
 
-Verify public and protected routes, private ChatGPT retrieval, Arabic answers on desktop and mobile, exact passage highlights and original article links. Compare against the release snapshot and check for development URLs. Record results before closing Step 12. [Store publication](../step_13/checkpoints.md) follows in Step 13.
+Verify public and protected routes, private ChatGPT retrieval, Arabic answers on desktop and mobile, exact passage highlights and original article links. Compare against the fresh production baseline and check for development URLs. Record follow-up results in the deployment log. [Store publication](../step_13/checkpoints.md) follows in Step 13.

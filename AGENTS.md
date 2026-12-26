@@ -51,7 +51,7 @@ Use two discussions sequentially in the same checkout. The user branches the con
 ### Operations and progress
 
 - Guide the Step 11 ChatGPT connection and Step 12 deployment in manual batches with exact commands, expected results and checks. Review redacted results and file changes before continuing. Use the permanent public hostname for ChatGPT and citations across the EC2 cutover with path-specific protection for the dashboard and management endpoints.
-- Complete [EC2 deployment](docs/master_plan.md#12-prepare-production-and-deploy-to-aws-ec2) before [ChatGPT Store publication](docs/step_13/checkpoints.md). Evaluate AI-assisted cleaning and retrieval in Step 14. Transfer verified PostgreSQL data once, preserve production data on later releases and verify the direct MCP connection and passage citations on the new host.
+- Complete [EC2 deployment](docs/master_plan.md#12-prepare-production-and-deploy-to-aws-ec2) before [ChatGPT Store publication](docs/step_13/checkpoints.md). Evaluate AI-assisted cleaning and retrieval in Step 14. Initialize EC2 with migrations and the system seeder only, leave fresh ingestion to the operator, preserve production data on later releases and verify the direct MCP connection and passage citations on the new host.
 - Report job progress only from read-only queries against existing PostgreSQL records, including initial scheduled runs. Show all supported safe details and identify unknowns. Add no monitoring columns or tables. Check Docker Compose separately for process availability.
 - Update progress when a step is completed. Record divergences and new decisions in the notes with the date, step, rationale, and impact on later work.
 

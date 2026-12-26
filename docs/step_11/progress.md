@@ -2,7 +2,7 @@
 
 [Specification](../spec.md#article-context-response-for-fastapi-and-mcp) · [Checkpoints](checkpoints.md) · [Open issues](../current_step_issues.md)
 
-**Step 11 complete · 2026-12-26.** The operator accepted the private integration. Next is [Step 12, AWS EC2 release](../master_plan.md#12-prepare-production-and-deploy-to-aws-ec2). [Step 13](../step_13/checkpoints.md) covers ChatGPT Store publication and community sharing.
+**Step 11 complete · 2026-12-26.** The operator accepted the private integration. The operator also reported a successful [production ChatGPT test](../step_12/progress.md#cutover-and-acceptance) after moving to EC2. See [deferred production verification](../step_12/progress.md#deferred-verification). [Step 13](../step_13/checkpoints.md) covers ChatGPT Store publication and community sharing.
 
 | Checkpoint | Status | Evidence |
 | --- | --- | --- |

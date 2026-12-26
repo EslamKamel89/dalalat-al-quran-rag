@@ -87,11 +87,11 @@ Before exposing login through a reverse proxy, verify that the app receives reli
 
 Step 11 uses `https://dalalat.rag-ai.org` for ChatGPT and citations, initially through the existing named tunnel and later backed by EC2. Route MCP at `/mcp/` and keep `/` as the public landing page. Allow MCP and citation reads independently of administrator sessions. Apply access controls by path and verify them through the tunnel. Keep diagnostics session-protected, management authenticated and reports, PostgreSQL and Redis private.
 
-For the first production release use a single EC2 host, GitHub pull and Docker Compose with runtime environment injection. Keep secrets out of Git, shell history and diagnostics. Keep the permanent hostname through cutover and generate absolute HTTPS links from the exported `APP_PUBLIC_ORIGIN`. Verify the manual enqueue route requires the production secret and encrypted transport through to the origin.
+For the first production release use a single EC2 host, GitHub pull and Docker Compose with runtime environment injection. Keep secrets out of Git, shell history and diagnostics. Keep the permanent hostname through cutover and generate absolute HTTPS links from `APP_PUBLIC_ORIGIN` in the [private production environment file](deployment.md#production-configuration). Verify the manual enqueue route requires the production secret and encrypted transport through to the origin.
 
 Use a dedicated [production tunnel](step_12/step_12_spec.md#network-and-access) to reach `http://api:8000` inside Compose. Keep all host ports for application services closed. Verify encrypted tunnel transport, host filtering and private route protection before cutover.
 
-Seed an empty production database once from the verified local PostgreSQL snapshot. Preserve article IDs, original and cleaned HTML, generations, chunks, model registry, compatible vectors, durable ingestion history and current Alembic revision. Exclude test data and Redis queues. Keep production PostgreSQL authoritative for application state after cutover. Back up and migrate it in place on later releases. IOQS remains the upstream article source. Keep scheduling disabled at cutover. Scheduling remains deferred.
+Initialize the verified empty EC2 database with Alembic and only the system seeder. Leave the Mac database and its histories untouched. The operator triggers fresh IOQS ingestion manually, generating new embeddings at API cost. Do not load demo fixtures or import Redis queues. Keep production PostgreSQL authoritative for application state after cutover. Back up and migrate it in place on later releases. IOQS remains the upstream article source. Keep scheduling disabled at cutover. Scheduling remains deferred.
 
 ## 3. Source API contracts
 

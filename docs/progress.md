@@ -15,11 +15,13 @@ Track the [approved master plan](master_plan.md). Record completion dates as YYY
 | 9 | 3 | Finish manual repair and close background ingestion | Complete | 2026-12-24 | [Worker, dashboard and manual repair checks passed](step_09/progress.md#913-verification) |
 | 10 | 4 | Public search, question API and private history | Complete | 2026-12-26 | [Main review, regression and operator acceptance](step_10/progress.md#main-review-and-acceptance) |
 | 11 | 4 | [MCP server and private ChatGPT integration](step_11/progress.md) | Complete | 2026-12-26 | [Private testing and acceptance](step_11/progress.md#private-testing) |
-| 12 | 5 | [AWS EC2 release](step_12/progress.md) | In progress | — | One-time PostgreSQL transfer and production verification of the direct connection and citations |
+| 12 | 5 | [AWS EC2 release](step_12/progress.md) | Complete | 2026-12-26 | [Live EC2 deployment and operator ChatGPT test](step_12/progress.md#cutover-and-acceptance) · [Deferred checks](step_12/progress.md#deferred-verification) |
 | 13 | 5 | [ChatGPT Store publication](step_13/checkpoints.md) | Pending | — | OpenAI review, publication after approval and community sharing |
 | 14 | 5 | [AI-assisted cleaning](master_plan.md#14-enhance-cleaning-with-an-ai-agent) | Pending | — | Verbatim preservation and retrieval comparison against a fresh enhancement-off baseline |
 
 ## Notes
+
+2026-12-26 · Steps 11–12 · Step 11 is complete. The operator chose fresh EC2 ingestion instead of importing the Mac database and deferred the initial backup to prioritize going live. The operator reported triggering ingestion and successfully testing ChatGPT. At the operator’s direction, Step 12 closed with [recovery and acceptance checks deferred](step_12/progress.md#deferred-verification). Production PostgreSQL is authoritative for later releases.
 
 2026-12-26 · Steps 11–14 · Step 11 closed with private ChatGPT testing. Deploy to EC2 first so OpenAI reviews the production endpoint. Former checkpoints 11C.1 and 11C.2 become 13.1 and 13.2. AI-assisted cleaning follows publication in Step 14, preserving the current index for the release. This decision supersedes earlier dated rollout notes.
 
