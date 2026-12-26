@@ -2,13 +2,13 @@
 
 [Specification](step_12_spec.md) · [Checkpoints](checkpoints.md) · [Open issues](../current_step_issues.md)
 
-**In progress.** 12A.1 is complete. 12A.2 is in progress. The operator launched EC2 and confirmed SSH access.
+**In progress.** 12A.1 and 12A.2 are complete. Production tunnel preparation has started.
 
 | Checkpoint | Status | Evidence |
 | --- | --- | --- |
 | [12A.1 Production Compose and release checks](checkpoints.md#12a1-production-compose-and-release-checks) | Complete | [Local checks](#12a1-local-checks) |
-| [12A.2 EC2 and operator access](checkpoints.md#12a2-ec2-and-operator-access) | In progress | [Console preparation](#12a2-console-preparation) |
-| [12A.3 Production tunnel and data services](checkpoints.md#12a3-production-tunnel-and-data-services) | Pending | — |
+| [12A.2 EC2 and operator access](checkpoints.md#12a2-ec2-and-operator-access) | Complete | [Console preparation](#12a2-console-preparation) |
+| [12A.3 Production tunnel and data services](checkpoints.md#12a3-production-tunnel-and-data-services) | In progress | [Tunnel preparation](#12a3-tunnel-preparation) |
 | [12B.1 One-time PostgreSQL transfer](checkpoints.md#12b1-one-time-postgresql-transfer) | Pending | — |
 | [12B.2 Startup and recovery rehearsal](checkpoints.md#12b2-startup-and-recovery-rehearsal) | Pending | — |
 | [12C.1 Permanent hostname and release acceptance](checkpoints.md#12c1-permanent-hostname-and-release-acceptance) | Pending | — |
@@ -38,6 +38,16 @@ Disposable Linux amd64 API and worker images ran under emulation with native ARM
 2026-12-26 · Operator verified Docker Engine 29.10.2 active on EC2 after enabling the service, Compose v5.8.1, Buildx v0.39.1 and Git 2.43.0. The amd64 hello-world container ran successfully with sudo. At this check GitHub main was still at Step 11 revision `cb43c45`.
 
 2026-12-26 · The operator verified that `/home/ubuntu/apps` is writable, Docker is enabled at boot, sudo preserves the exported public origin and EC2 can read GitHub main over HTTPS. The next check is to match the EC2 checkout to the published release and confirm the production override is present.
+
+2026-12-26 · The operator cloned the public repository over HTTPS into `/home/ubuntu/apps/dalalat-al-quran-rag`. EC2 reported a clean main branch at `d7570479b66cf72957e784442a14ebe98bcb522d`, matching the published release, and verified `compose.prod.yaml` exists. The checkout issue is resolved. The seven-variable Compose check on EC2 remains pending.
+
+2026-12-26 · 12A.2 complete. The operator ran Compose configuration validation on EC2 with seven temporary shell values passed through sudo. The tunnel profile listed exactly redis, postgres, worker, api and cloudflared. This verified configuration loading only. No production credentials or running application services were tested.
+
+### 12A.3 Tunnel preparation
+
+2026-12-26 · The operator saved the dedicated production tunnel token. The connector was inactive at the setup screen. Production configuration validation, database startup and version checks remain pending.
+
+2026-12-26 · Local logging review passed. The SSH helper preserved all 33 settings in a local Bash simulation. Both API and worker emitted diagnostics only when enabled in local probes using rendered Compose settings. Production forces raw IOQS payload logging off. The full suite passed 477 tests and 35 subtests. Focused Pyright, Black and the ingestion map check passed. EC2 still needs the updated Compose override before live logging verification.
 
 ### Transfer and recovery
 

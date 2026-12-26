@@ -1,15 +1,23 @@
 # Layer over compose.yaml. The production tunnel targets http://api:8000.
+# Enable pr() for API and worker together. Raw IOQS bodies stay private.
+x-diagnostics: &diagnostics
+  APP_PR_DEBUG: "${APP_PR_DEBUG:-false}"
+  APP_PR_BIDI: "${APP_PR_BIDI:-true}"
+  APP_IOQS_LOG_PAYLOAD: "false"
+
 services:
   api:
     platform: linux/amd64
     restart: unless-stopped
     environment:
+      <<: *diagnostics
       APP_PUBLIC_ORIGIN: "${APP_PUBLIC_ORIGIN:?Set APP_PUBLIC_ORIGIN}"
       ADMIN_EMAIL: "${ADMIN_EMAIL:?Set ADMIN_EMAIL}"
       ADMIN_PASSWORD_HASH: "${ADMIN_PASSWORD_HASH:?Set ADMIN_PASSWORD_HASH}"
       APP_AUTHORIZATION_SECRET: "${APP_AUTHORIZATION_SECRET:?Set APP_AUTHORIZATION_SECRET}"
       APP_OPENAI_API_KEY: "${APP_OPENAI_API_KEY:?Set APP_OPENAI_API_KEY}"
   worker:
+    environment: *diagnostics
     platform: linux/amd64
     restart: unless-stopped
   postgres:

@@ -16,6 +16,8 @@ Start with [compose.yaml](../../compose.yaml) and the [application image](../../
 
 ### 12A.2 EC2 and operator access
 
+**Complete · 2026-12-26** · [Verification](progress.md#12a2-console-preparation)
+
 Guide the operator through the Stockholm console using the [host settings](step_12_spec.md#host-and-storage). Check the security group, Elastic IP, key access and storage. Install Docker Compose and pull the tested public revision over HTTPS.
 
 **Pass when** — Confirm the selected instance, encrypted disk, SSH key authentication, inbound rules, Compose availability and exact Git revision. Confirm the operator can load runtime variables without sharing their values.

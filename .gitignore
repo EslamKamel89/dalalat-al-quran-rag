@@ -221,3 +221,4 @@ __marimo__/
 /node_modules/
 commands_production.md
 *.pem
+.env.production

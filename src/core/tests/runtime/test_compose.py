@@ -125,6 +125,8 @@ class ComposeTests(unittest.TestCase):
             "TUNNEL_TOKEN": "tunnel-fixture",
         }
         self.env.update(required)
+        self.env.pop("APP_PR_DEBUG", None)
+        self.env.pop("APP_PR_BIDI", None)
         stack = [*self.base, "-f", "compose.prod.yaml"]
         private = self.run_docker(*stack, "config", "--services").splitlines()
         self.assertEqual(set(private), {"api", "worker", "postgres", "redis"})
@@ -153,6 +155,21 @@ class ComposeTests(unittest.TestCase):
             services["cloudflared"]["environment"],
             {"TUNNEL_TOKEN": required["TUNNEL_TOKEN"]},
         )
+        # An operator can enable pr() for both processes without exposing IOQS bodies.
+        self.env.update(
+            APP_PR_DEBUG="true", APP_PR_BIDI="false", APP_IOQS_LOG_PAYLOAD="true"
+        )
+        debug = json.loads(self.run_docker(*command, "--format", "json"))["services"]
+        for name in ("api", "worker"):
+            for config, enabled, bidi in (
+                (services, "false", "true"),
+                (debug, "true", "false"),
+            ):
+                env = config[name]["environment"]
+                self.assertEqual(env["APP_PR_DEBUG"], enabled)
+                self.assertEqual(env["APP_PR_BIDI"], bidi)
+                self.assertEqual(env["APP_IOQS_LOG_PAYLOAD"], "false")
+
         # An empty SSH export must fail before Compose creates any containers.
         for key in required:
             with self.subTest(key=key):
