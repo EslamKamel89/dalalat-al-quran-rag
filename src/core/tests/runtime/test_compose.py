@@ -15,7 +15,6 @@ class ComposeTests(unittest.TestCase):
         self.root = Path(__file__).resolve().parents[4]
         self.env = {
             **os.environ,
-            "API_PORT": "0",
             "APP_PR_DEBUG": "false",
             "APP_SHOW_OPENAPI": "true",
             "APP_REDIS_CONNECT_TIMEOUT_SECONDS": "3",
@@ -78,16 +77,14 @@ class ComposeTests(unittest.TestCase):
                     },
                     {"postgres": "service_healthy", "redis": "service_healthy"},
                 )
-                # With API_PORT=0, only development fixes the tunnel origin at 127.0.0.1:8123.
-                (port,) = api["ports"]
-                self.assertEqual(port["host_ip"], "127.0.0.1")
-                self.assertEqual(port["target"], 8000)
-                self.assertEqual(
-                    port["published"], "8123" if environment == "development" else "0"
-                )
                 if environment == "development":
+                    (port,) = api["ports"]
+                    self.assertEqual(port["host_ip"], "127.0.0.1")
+                    self.assertEqual(port["target"], 8000)
+                    self.assertEqual(port["published"], "8123")
                     self.assertIn("--reload", api["command"])
                 else:
+                    self.assertFalse(api.get("ports"))
                     self.assertFalse(api.get("volumes"))
 
                 worker = config["services"]["worker"]
@@ -115,6 +112,60 @@ class ComposeTests(unittest.TestCase):
                     self.assertTrue(mount["read_only"])
                 else:
                     self.assertFalse(worker.get("volumes"))
+
+    def test_production_override(self) -> None:
+        # The SSH session supplies the permanent origin for passage citations.
+        required = {
+            "APP_PUBLIC_ORIGIN": "https://dalalat.rag-ai.org",
+            "POSTGRES_PASSWORD": "fixture",
+            "ADMIN_EMAIL": "operator@example.com",
+            "ADMIN_PASSWORD_HASH": PasswordHasher(memory_cost=1024).hash("fixture"),
+            "APP_AUTHORIZATION_SECRET": "management-fixture",
+            "APP_OPENAI_API_KEY": "embedding-fixture",
+            "TUNNEL_TOKEN": "tunnel-fixture",
+        }
+        self.env.update(required)
+        stack = [*self.base, "-f", "compose.prod.yaml"]
+        private = self.run_docker(*stack, "config", "--services").splitlines()
+        self.assertEqual(set(private), {"api", "worker", "postgres", "redis"})
+        command = [*stack, "--profile", "tunnel", "config"]
+        services = json.loads(self.run_docker(*command, "--format", "json"))["services"]
+        self.assertEqual(set(services), {*private, "cloudflared"})
+        for name, service in services.items():
+            self.assertFalse(service.get("ports"), name)
+            self.assertEqual(service["restart"], "unless-stopped")
+        for name in ("postgres", "redis"):
+            self.assertEqual(services[name]["volumes"][0]["source"], f"{name}_data")
+        for name in ("api", "worker"):
+            self.assertEqual(services[name]["platform"], "linux/amd64")
+            self.assertEqual(
+                services[name]["environment"]["APP_OPENAI_API_KEY"],
+                required["APP_OPENAI_API_KEY"],
+            )
+        api = services["api"]["environment"]
+        self.assertEqual(api["APP_PUBLIC_ORIGIN"], "https://dalalat.rag-ai.org")
+        # Compose config may escape $argon2id as $$argon2id for reuse in YAML.
+        self.assertEqual(
+            api["ADMIN_PASSWORD_HASH"].replace("$$", "$"),
+            required["ADMIN_PASSWORD_HASH"],
+        )
+        self.assertEqual(
+            services["cloudflared"]["environment"],
+            {"TUNNEL_TOKEN": required["TUNNEL_TOKEN"]},
+        )
+        # An empty SSH export must fail before Compose creates any containers.
+        for key in required:
+            with self.subTest(key=key):
+                result = subprocess.run(
+                    [*command, "--quiet"],
+                    cwd=self.root,
+                    env={**self.env, key: ""},
+                    capture_output=True,
+                    text=True,
+                    timeout=15,
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(key, result.stderr)
 
     def test_disposable_stack_starts(self) -> None:
         self.env.update(

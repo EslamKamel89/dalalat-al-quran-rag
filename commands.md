@@ -72,7 +72,7 @@ dev_init
 
 This builds the API and worker, waits for PostgreSQL, applies migrations, seeds system data, checks the revision and schema, then starts the full stack. Each step runs only if the previous one succeeded. The [system seeder](src/core/seeders/system.py) installs model defaults. It does not ingest articles.
 
-**3. Verify startup.** Expect healthy API, PostgreSQL and Redis containers and a running worker. The worker can consume previously queued jobs immediately. Open [the health endpoint](http://127.0.0.1:8123/health). The development override fixes the host port at 8123 regardless of `API_PORT`.
+**3. Verify startup.** Expect healthy API, PostgreSQL and Redis containers and a running worker. The worker can consume previously queued jobs immediately. Open [the health endpoint](http://127.0.0.1:8123/health). Only the development override publishes the API on the host.
 
 ## One-time article demo
 

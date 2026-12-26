@@ -56,10 +56,10 @@ Verify anonymous access to `/mcp/` and citations, dashboard session protection, 
 
 ### 12. Prepare production and deploy to AWS EC2
 
-Write the verified commands and rollback procedure in `docs/deployment.md` without credentials. Build the release from the tested revision, check the frontend build and smoke-test CSS, JS and fonts from the image. Follow the [deployment requirements](spec.md#deployment-and-data-transfer).
+Follow the [Step 12 checkpoints](step_12/checkpoints.md) and record verified commands and rollback procedures in the [deployment guide](deployment.md) without credentials. Build the release from the tested revision, check the frontend build and smoke-test CSS, JS and fonts from the image. Follow the [deployment requirements](spec.md#deployment-and-data-transfer).
 
-1. Size and provision a single Ubuntu EC2 instance with persistent storage. Restrict SSH to administrators, install Docker Compose and pull the tested GitHub revision using a read-only deploy key.
-2. Inject production variables at Compose invocation from securely loaded shell values. Configure the production HTTPS base URL and Cloudflare proxy per [the deployment requirements](spec.md#deployment-and-data-transfer). Check origin reachability and host filtering. The current loopback-only API binding needs an explicit ingress path.
+1. Size and provision a single Ubuntu EC2 instance with persistent storage. Restrict SSH to administrators, install Docker Compose and pull the tested public GitHub revision over HTTPS.
+2. Inject production variables at Compose invocation from securely loaded shell values. Configure the production HTTPS base URL and Cloudflare proxy per [the deployment requirements](spec.md#deployment-and-data-transfer). Check origin reachability and host filtering. Route the production tunnel to `http://api:8000` inside Compose.
 3. Start only PostgreSQL and a fresh Redis service. Match the local PostgreSQL 17 and pgvector versions. Prepare an empty target database and verify its identity before restoring.
 4. Pause local ingestion, drain workers and confirm no active jobs remain. Verify the source contains only intended data. If fixtures are mixed in, prepare a clean copy and validate it first. Record source counts, Alembic revision, embedding configuration and a sample Arabic retrieval result.
 5. Export a custom-format `pg_dump`. Transfer it over SCP, compare checksums and run `pg_restore` with error stopping and production ownership. Restore the schema before applying any outstanding Alembic migrations. Keep the source intact and retry failed restores in a fresh empty target.

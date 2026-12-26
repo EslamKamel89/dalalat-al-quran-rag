@@ -1172,7 +1172,7 @@
     ]
   },
   "src/core/tests/runtime/test_compose.py": {
-    "summary": "Checks Compose configuration and retrieval overrides, packaged previews and assets, private history access, graceful worker stop, Redis delivery and authenticated polling.",
+    "summary": "Checks development-only API port publication, production tunnel isolation, required shell variables, volumes and retrieval overrides, packaged previews and assets, private history access, graceful worker stop, Redis delivery and authenticated polling.",
     "namespace": "src.core.tests.runtime.test_compose",
     "classes": [
       {

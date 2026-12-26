@@ -15,7 +15,7 @@ Track the [approved master plan](master_plan.md). Record completion dates as YYY
 | 9 | 3 | Finish manual repair and close background ingestion | Complete | 2026-12-24 | [Worker, dashboard and manual repair checks passed](step_09/progress.md#913-verification) |
 | 10 | 4 | Public search, question API and private history | Complete | 2026-12-26 | [Main review, regression and operator acceptance](step_10/progress.md#main-review-and-acceptance) |
 | 11 | 4 | [MCP server and private ChatGPT integration](step_11/progress.md) | Complete | 2026-12-26 | [Private testing and acceptance](step_11/progress.md#private-testing) |
-| 12 | 5 | [AWS EC2 release](master_plan.md#12-prepare-production-and-deploy-to-aws-ec2) | Pending | — | One-time PostgreSQL transfer and production verification of the direct connection and citations |
+| 12 | 5 | [AWS EC2 release](step_12/progress.md) | In progress | — | One-time PostgreSQL transfer and production verification of the direct connection and citations |
 | 13 | 5 | [ChatGPT Store publication](step_13/checkpoints.md) | Pending | — | OpenAI review, publication after approval and community sharing |
 | 14 | 5 | [AI-assisted cleaning](master_plan.md#14-enhance-cleaning-with-an-ai-agent) | Pending | — | Verbatim preservation and retrieval comparison against a fresh enhancement-off baseline |
 

@@ -1,6 +1,6 @@
 services:
   api:
-    ports: !override
+    ports:
       - "127.0.0.1:8123:8000"
     environment:
       APP_ENVIRONMENT: development

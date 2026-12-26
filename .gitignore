@@ -219,3 +219,5 @@ __marimo__/
 
 .DS_Store
 /node_modules/
+commands_production.md
+*.pem

@@ -17,7 +17,7 @@ services:
       POSTGRES_PORT: "5432"
       POSTGRES_DB: "${POSTGRES_DB:-dalalat}"
       POSTGRES_USER: "${POSTGRES_USER:-dalalat}"
-      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}"
       APP_IOQS_PAGE_SIZE: "${APP_IOQS_PAGE_SIZE:-10}"
       APP_IOQS_TIMEOUT_SECONDS:
       APP_ACTIVE_EMBEDDING_MODEL:
@@ -34,8 +34,6 @@ services:
       APP_INGESTION_RECOVERY_GRACE_SECONDS:
       APP_INGESTION_RECOVERY_COOLDOWN_SECONDS:
       APP_INGESTION_DASHBOARD_POLL_SECONDS:
-    ports:
-      - "127.0.0.1:${API_PORT:-8000}:8000"
     depends_on: &app_dependencies
       postgres:
         condition: service_healthy
@@ -71,7 +69,7 @@ services:
       POSTGRES_PORT: "5432"
       POSTGRES_DB: "${POSTGRES_DB:-dalalat}"
       POSTGRES_USER: "${POSTGRES_USER:-dalalat}"
-      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}"
       APP_REDIS_CONNECT_TIMEOUT_SECONDS:
       APP_REDIS_SOCKET_TIMEOUT_SECONDS:
       APP_IOQS_PAGE_SIZE: "${APP_IOQS_PAGE_SIZE:-10}"
@@ -89,7 +87,7 @@ services:
     environment:
       POSTGRES_DB: "${POSTGRES_DB:-dalalat}"
       POSTGRES_USER: "${POSTGRES_USER:-dalalat}"
-      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:

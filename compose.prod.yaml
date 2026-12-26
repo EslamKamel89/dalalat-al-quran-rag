@@ -1,0 +1,29 @@
+# Layer over compose.yaml. The production tunnel targets http://api:8000.
+services:
+  api:
+    platform: linux/amd64
+    restart: unless-stopped
+    environment:
+      APP_PUBLIC_ORIGIN: "${APP_PUBLIC_ORIGIN:?Set APP_PUBLIC_ORIGIN}"
+      ADMIN_EMAIL: "${ADMIN_EMAIL:?Set ADMIN_EMAIL}"
+      ADMIN_PASSWORD_HASH: "${ADMIN_PASSWORD_HASH:?Set ADMIN_PASSWORD_HASH}"
+      APP_AUTHORIZATION_SECRET: "${APP_AUTHORIZATION_SECRET:?Set APP_AUTHORIZATION_SECRET}"
+      APP_OPENAI_API_KEY: "${APP_OPENAI_API_KEY:?Set APP_OPENAI_API_KEY}"
+  worker:
+    platform: linux/amd64
+    restart: unless-stopped
+  postgres:
+    restart: unless-stopped
+  redis:
+    restart: unless-stopped
+  cloudflared:
+    image: cloudflare/cloudflared:2026.12.2
+    restart: unless-stopped
+    # Start explicitly at cutover. A normal private startup leaves the tunnel off.
+    profiles: [tunnel]
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN: "${TUNNEL_TOKEN:?Set TUNNEL_TOKEN}"
+    depends_on:
+      api:
+        condition: service_healthy
