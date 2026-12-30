@@ -50,8 +50,8 @@ Use two discussions sequentially in the same checkout. The user branches the con
 
 ### Operations and progress
 
-- Guide the Step 11 ChatGPT connection and Step 12 deployment in manual batches with exact commands, expected results and checks. Review redacted results and file changes before continuing. Use the permanent public hostname for ChatGPT and citations across the EC2 cutover with path-specific protection for the dashboard and management endpoints.
-- Complete [EC2 deployment](docs/master_plan.md#12-prepare-production-and-deploy-to-aws-ec2) before [ChatGPT Store publication](docs/step_13/checkpoints.md). Evaluate AI-assisted cleaning and retrieval in Step 14. Initialize EC2 with migrations and the system seeder only, leave fresh ingestion to the operator, preserve production data on later releases and verify the direct MCP connection and passage citations on the new host.
+- Guide ChatGPT connection and EC2 releases in manual batches with exact commands, expected results and checks. Review redacted results and file changes before continuing. Use the permanent public hostname for ChatGPT and citations across the EC2 cutover with path-specific protection for the dashboard and management endpoints.
+- Initialize EC2 with migrations and the system seeder only, leave fresh ingestion to the operator, preserve production data on later releases and verify the direct MCP connection and passage citations on the new host.
 - Report job progress only from read-only queries against existing PostgreSQL records, including initial scheduled runs. Show all supported safe details and identify unknowns. Add no monitoring columns or tables. Check Docker Compose separately for process availability.
 - Update progress when a step is completed. Record divergences and new decisions in the notes with the date, step, rationale, and impact on later work.
 
@@ -66,4 +66,6 @@ Use two discussions sequentially in the same checkout. The user branches the con
 
 ## Current delivery scope
 
-Deliver IOQS article ingestion, FastAPI context retrieval, and the stateless MCP article context tool. In Step 11, establish the permanent hostname, finish the server and register a private custom MCP connection. Test Arabic answers and citations privately on desktop and mobile. Deploy to AWS EC2 in Step 12. In Step 13, submit for OpenAI review, publish to the ChatGPT Store after approval and share with the IOQS team and community. Step 14 covers AI-assisted HTML cleaning. Return ranked chunks with traceable metadata and absolute passage citation URLs. Preserve direct article pages and link to the original article from the reader. ChatGPT handles conversation and answer generation. Use the local manual ingestion trigger first. Production scheduling is deferred beyond this release.
+Step 12 is complete. Follow the [active roadmap](docs/master_plan.md#active-roadmap). [Step 13](docs/step_13/checkpoints.md) generalizes ingestion, retrieval and UI. Preserve article behavior except for the smaller MCP response and citations limited to used passages. [Step 14](docs/step_14/checkpoints.md) connects tags. Deploy Steps 13 and 14 together to EC2 after tag acceptance, preserving production data and verifying the private ChatGPT connection. [Step 15](docs/step_15/checkpoints.md) connects verse explanations. No Ayat release date is set.
+
+Use manual ingestion and one sequential worker. Keep public passage citations and direct readers. ChatGPT handles conversation and answers. Production scheduling remains deferred. [Store publication and AI-assisted cleaning](docs/archive/steps_13_14.md) remain archived.

@@ -2,7 +2,7 @@
 
 [Specification](../spec.md#article-context-response-for-fastapi-and-mcp) · [Checkpoints](checkpoints.md) · [Open issues](../current_step_issues.md)
 
-**Step 11 complete · 2026-12-26.** The operator accepted the private integration. The operator also reported a successful [production ChatGPT test](../step_12/progress.md#cutover-and-acceptance) after moving to EC2. See [deferred production verification](../step_12/progress.md#deferred-verification). [Step 13](../step_13/checkpoints.md) covers ChatGPT Store publication and community sharing.
+**Step 11 complete · 2026-12-26.** The operator accepted the private integration. The operator also reported a successful [production ChatGPT test](../step_12/progress.md#cutover-and-acceptance) after moving to EC2. See [deferred production verification](../step_12/progress.md#deferred-verification). [Archived Step 13](../archive/steps_13_14.md#13-publish-the-app-to-the-chatgpt-store) covers ChatGPT Store publication and community sharing.
 
 | Checkpoint | Status | Evidence |
 | --- | --- | --- |
@@ -29,7 +29,7 @@ The full suite passed 476 tests and 28 subtests, including OpenAPI and MCP schem
 
 ### Private registration
 
-2026-12-26 · 11A.2 complete · The operator registered دلالات القرآن as a private ChatGPT plugin at `https://dalalat.rag-ai.org/mcp/` and reported successful use on mobile. See the [Arabic setup guide](dalalat-setup.pdf). Public submission is scheduled for Step 13.
+2026-12-26 · 11A.2 complete · The operator registered دلالات القرآن as a private ChatGPT plugin at `https://dalalat.rag-ai.org/mcp/` and reported successful use on mobile. See the [Arabic setup guide](dalalat-setup.pdf). The former public submission plan is now archived.
 
 ### Private testing
 
@@ -50,6 +50,8 @@ The MCP count now uses «عدد المقاطع ذات الصلة» for every pos
 Full regression passed 476 tests and 28 subtests in 107.15 seconds with disposable PostgreSQL. Black checked 149 Python files. The frontend build, dependency check, ingestion map regeneration and check, 188 source paths, 450 functions, 97 classes and 666 local documentation links passed. Pyright passed seven changed modules. The eight existing settings-constructor diagnostics remain in unchanged lines of `src/core/tests/runtime/test_app.py`. No additional live ChatGPT or tunnel checks were performed.
 
 ## Step 14 baseline
+
+This historical heading refers to [archived AI-assisted cleaning](../archive/steps_13_14.md#14-enhance-cleaning-with-an-ai-agent).
 
 The comparison table is empty. Before enabling AI-assisted cleaning, capture a fresh baseline with enhancement disabled and identify the corpus snapshot. Use the same questions and retrieval settings for the cleaning comparison. Start with «ما الفرق بين منه وفيه؟». Record the corpus version or generation IDs, B24 settings and evaluation date alongside the observations.
 

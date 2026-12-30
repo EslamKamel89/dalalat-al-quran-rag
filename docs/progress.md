@@ -16,10 +16,17 @@ Track the [approved master plan](master_plan.md). Record completion dates as YYY
 | 10 | 4 | Public search, question API and private history | Complete | 2026-12-26 | [Main review, regression and operator acceptance](step_10/progress.md#main-review-and-acceptance) |
 | 11 | 4 | [MCP server and private ChatGPT integration](step_11/progress.md) | Complete | 2026-12-26 | [Private testing and acceptance](step_11/progress.md#private-testing) |
 | 12 | 5 | [AWS EC2 release](step_12/progress.md) | Complete | 2026-12-26 | [Live EC2 deployment and operator ChatGPT test](step_12/progress.md#cutover-and-acceptance) · [Deferred checks](step_12/progress.md#deferred-verification) |
-| 13 | 5 | [ChatGPT Store publication](step_13/checkpoints.md) | Pending | — | OpenAI review, publication after approval and community sharing |
-| 14 | 5 | [AI-assisted cleaning](master_plan.md#14-enhance-cleaning-with-an-ai-agent) | Pending | — | Verbatim preservation and retrieval comparison against a fresh enhancement-off baseline |
+| 13 | 6 | [Generalize the article flow](step_13/checkpoints.md) | Pending | — | Article parity and slimmer MCP evidence |
+| 14 | 6 | [Connect tags](step_14/checkpoints.md) | Pending | — | Tag integration and joint EC2 release with Step 13 |
+| 15 | 6 | [Connect verse explanations](step_15/checkpoints.md) | Pending | — | Three resources across all interfaces |
 
 ## Notes
+
+2026-12-30 · Steps 13–15 · Approved the [shared flow](spec.md#preparing-for-reuse-across-content-resources) to reuse article processing and UI while retaining resource-specific storage and policy. Both new resources follow the [article cutoff and deletion safeguards](spec.md#63-later-resource-synchronization). A missing update timestamp fails their scan. Empty bodies stay mirrored and unsearchable. Preserve article behavior except for the six-field MCP projection and used-evidence citations in Step 13.
+
+2026-12-30 · Steps 14–15 · [Search and MCP](spec.md#multi-resource-retrieval) keep separate rankings and expose partial failures so one unavailable resource does not hide another’s evidence. One question creates one history entry. Deploy Steps 13 and 14 together after tags are complete. Ayat follows with semantic retrieval. Its release timing remains open.
+
+2026-12-30 · After Step 12 · Archived [former Steps 13 and 14](archive/steps_13_14.md) to prioritize connecting IOQS tags and verse explanations. ChatGPT Store publication and AI-assisted HTML cleaning remain unscheduled. Step 12 is the last completed step. The subsequent decisions above assign the new step numbers.
 
 2026-12-26 · Steps 11–12 · Step 11 is complete. The operator chose fresh EC2 ingestion instead of importing the Mac database and deferred the initial backup to prioritize going live. The operator reported triggering ingestion and successfully testing ChatGPT. At the operator’s direction, Step 12 closed with [recovery and acceptance checks deferred](step_12/progress.md#deferred-verification). Production PostgreSQL is authoritative for later releases.
 

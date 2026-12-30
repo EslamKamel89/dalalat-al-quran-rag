@@ -15,10 +15,10 @@ This document defines the project architecture, rollout, API contracts, operatin
 
 The application answers questions using relevant passages from API-backed articles, tags, and verse explanations. The backend selects bounded passages and retrieves applicable interpretive Rules separately. The answering model uses that context and can look up exact Quran verses. Supporting evidence, interpretive Rules, and canonical verse text retain distinct roles in the response.
 
-1. Build the RAG functions in the service layer. Integrate IOQS articles as the first content resource. Discover and integrate the tags and verse explanation APIs in later resource milestones.
+1. Build the RAG functions in the service layer. Integrate IOQS articles as the first content resource. Generalize the article flow in Step 13, integrate tags in Step 14 and add verse explanations (Ayat) in Step 15.
 2. Expose article context retrieval through FastAPI for testing. Keep the protected manual enqueue and recovery endpoints separate from retrieval.
 3. Expose the same article context retrieval through a stateless MCP tool that ChatGPT can call. Return a ranked list of chunks and trace metadata. ChatGPT handles conversation and answer generation. Application-managed answering, exact verse lookup, Rules retrieval, and persisted conversation memory are separate from this milestone.
-4. Follow the [Step 11 checkpoints](step_11/checkpoints.md). Establish a permanent hostname, finish the MCP server and register it privately in ChatGPT. Verify Arabic answers and passage links. In Step 12, deploy to AWS EC2 and verify the integration on the production host. In [Step 13](step_13/checkpoints.md), submit to the ChatGPT Store, publish after approval and share with IOQS and the community. Evaluate AI-assisted cleaning in Step 14. Follow the [active roadmap](master_plan.md#active-roadmap). Scheduling, additional editorial tools and a standalone ingestion report are deferred.
+4. Follow the [Step 11 checkpoints](step_11/checkpoints.md). Establish a permanent hostname, finish the MCP server and register it privately in ChatGPT. Verify Arabic answers and passage links. In Step 12, deploy to AWS EC2 and verify the integration on the production host. Deploy Steps 13 and 14 together to EC2 after tags pass acceptance. ChatGPT Store publication and AI-assisted cleaning are [archived](archive/steps_13_14.md). Follow the [active roadmap](master_plan.md#active-roadmap). Scheduling, additional editorial tools and a standalone ingestion report are deferred.
 
 Test all changed behavior within each step before advancing. Test the service as it is built, then test the FastAPI and MCP integrations when each is added. See [Testing and verification](#12-testing-and-verification).
 
@@ -114,9 +114,16 @@ Use the HTTPS endpoint and construct the next request by incrementing the page s
 
 The observed request, sample response, pagination probes, and headers are documented in [Data API observations](data_api_ssot.md). This spec governs application behavior. Stable ordering, rate-limit details, page-size bounds, deletion and restoration semantics, and authoritative inventory coverage have yet to be verified.
 
-### 3.2 Later resources
+### 3.2 Tags and verse explanations
 
-Inspect each IOQS resource endpoint before implementing synchronization. Verify stable IDs within the resource, title or verse references, complete content, source URLs or an internal route, timezone and timestamp precision, whether creation advances `updated_at`, pagination and ordering guarantees, change boundaries, and deletion and restoration behavior. Verify the explanation-provider identity so explanations of the same verse remain distinct. Keep canonical Quran text independent of the verse explanation lifecycle.
+Use the [observed IOQS contracts](data_api_ssot.md#verse-explanations-and-tags). Both endpoints take `{limit}/{page}` in the HTTPS path. Validate each resource’s envelope and records. Scope the integer IOQS `id` to its resource. Allow null `created_at` and require a valid `updated_at` for both new resources. See [synchronization](#63-later-resource-synchronization) for failure and deletion rules.
+
+| Resource | Input mapping | Title and embedding context |
+|---|---|---|
+| Tag | `get-mcp-tags` supplies `name` and nullable `description` HTML | Use the entire name, including slashes, as one title in every chunk’s embedding input. |
+| Verse explanation | `get-mcp-ayat` supplies `surah_name`, `verse_number`, `verse_key` and nullable `explanation` HTML | Label the passage with the surah and verse. Include surah name, verse number, verse key, section heading when available and passage text in each embedding input. |
+
+Use semantic retrieval for Ayat. Preserve the verse key as a reference. Exact lookup and canonical Quran text are outside Steps 13–15. Attribute the source to IOQS and avoid inferring an individual author from the verse reference.
 
 ## 4. PostgreSQL data model
 
@@ -128,7 +135,7 @@ Use source parent tables `articles`, `tags`, and `verse_explanations` as each re
 
 The local PostgreSQL article mirror is the application's source of truth for article data. Store the integer IOQS article `id` as `articles.upstream_id` (`bigint`). Mirror upstream article fields, including the original `description` HTML, lifecycle timestamps, and `enabled`. Store `seq`, `series`, and `parent` as upstream series metadata for now. Omit `lang_id` and `file` from the article mirror. Preserve the original HTML in `description` and store the full sanitized HTML for the current version in nullable `articles.cleaned_html`. Attach an internal citation URL through the application route.
 
-Keep source title or name, source timestamps, citation attribution, deletion state, indexing status, and applicable processing metadata on the corresponding source records. Articles also store `last_ingestion_time`. Verse explanations carry the verse reference and explanation-provider identity. Use the content-hash and active-generation fields where the synchronization strategy requires them. See [Synchronization and background processing](#6-synchronization-and-background-processing).
+Keep the original title or reference, raw and cleaned HTML, source timestamps, local `last_ingestion_time`, indexing state and active generation on each source parent. Use the shared jobs, job items, generations, chunks, embedding models and vectors. Extend the ERD with each resource’s reviewed migration. Preserve existing article data and historical IDs.
 
 ### 4.2 Chunks, model registry, and vectors
 
@@ -172,7 +179,7 @@ Model, input-format, and chunking changes require compatible vectors and indexes
 
 ### Preparing for reuse across content resources
 
-From Step 7 onward, design each new or changed operation so the same processing logic can later serve articles, tags and verse explanations. Keep the first implementation in its owning feature until a second API confirms what can be shared. Apply these boundaries as code is touched. Avoid speculative interfaces and a separate rewrite of completed work.
+Step 13 generalizes the article flow before enabling another resource. Use a small typed resource handler (`Protocol`) to map each API record to one fixed input carrying source type, upstream ID, display title, nullable HTML, timestamps and resource metadata. After mirroring, carry the local source ID separately. Pass typed values to shared operations and use a [common evidence result](#multi-resource-retrieval). Keep field mapping, persistence operations, lifecycle policy, embedding context, attribution and display fields in resource handlers.
 
 | Area | Logic to keep reusable | Decisions owned by each resource |
 | --- | --- | --- |
@@ -284,18 +291,18 @@ Use one Dramatiq queue, `ingestion`, for articles, tags and verse explanations. 
 | Task | Fixed source type | Delivery |
 | --- | --- | --- |
 | Synchronize and index articles | `article` | Current milestone, worker in Step 9 |
-| Synchronize and index tags | `tag` | Later tag milestone |
-| Synchronize and index verse explanations | `verse_explanation` | Later verse explanation milestone |
+| Synchronize and index tags | `tag` | Step 14 |
+| Synchronize and index verse explanations | `verse_explanation` | Step 15 |
 
 Each task owns a single resource from enqueue through synchronization and optional indexing. A fresh run creates one job for that resource. Delivery recovery reuses its job ID. A failed job requires a new ID through manual replacement. Reject a job whose source type differs from the task before processing. Running all three creates three jobs with independent checkpoints, coverage, claims, failures and reports. A failure in one cannot change another's progress or authorize deletion for another resource.
 
 After admission, return HTTP 202 on confirmed publication. On a broker error return HTTP 503 with `detail.job_id` and `detail.dispatch_outcome`. Report explicit Redis access denial as `rejected` and uncertain delivery as `unconfirmed`. These describe the publication attempt only. Preserve the job ID for recovery. If outcome persistence fails after admission, preserve the broker result and original job ID in the HTTP response. Log the recording failure without republishing. A missing recorded result remains unknown. Queue age alone does not establish message loss.
 
-Use thin task entry points around the [shared scanning workflow](#shared-scanning-for-later-resources) and resource-specific handlers. Different resource types may run concurrently. Tasks can share Redis, workers and a scheduler. Register schedules independently as resources become available.
+Use thin task entry points around the [shared scanning workflow](#shared-scanning-for-later-resources) and resource-specific handlers. Submit one resource and one ingestion mode at a time. Allow at most one queued or running job per resource. Other resources may queue while the single worker processes one job at a time. Scope admission, recovery, cancellation, replacement and reset checks to the selected resource. Keep manual triggers through Step 15.
 
-APScheduler enqueues recurring scans, and Dramatiq workers execute them through Redis. Configure durable delivery and acknowledgements. Disable automatic execution retries on the ingestion actor. PostgreSQL is the recovery authority. Unstarted queued jobs must be recoverable from durable application state.
+Recurring scans via APScheduler remain deferred. Dramatiq consumes manually submitted work through Redis. Configure durable delivery and acknowledgements. Disable automatic execution retries on the ingestion actor. PostgreSQL is the recovery authority. Unstarted queued jobs must be recoverable from durable application state.
 
-Keep exclusive admission. Atomically claim the named article job with one PostgreSQL UPDATE matching QUEUED, attempts=0 and absent start, finish and cancellation timestamps. Set RUNNING, started_at and attempts=1 together. Only the worker receiving the returned row may execute after commit. A zero-row result ends delivery without work. Never reopen a started ID. Keep admission locking short and use existing job rows throughout execution.
+Keep exclusive admission per resource. Atomically claim the named job for that resource with one PostgreSQL UPDATE matching QUEUED, attempts=0 and absent start, finish and cancellation timestamps. Set RUNNING, started_at and attempts=1 together. Only the worker receiving the returned row may execute after commit. A zero-row result ends delivery without work. Never reopen a started ID. Keep admission locking short and use existing job rows throughout execution.
 
 Record durable progress only after the corresponding record changes or retryable work are persisted. Repeated delivery must not duplicate source records or expose duplicate chunks. Track scan completeness independently of individual article indexing outcomes so only a successful full scan can trigger automatic deletion of absent articles.
 
@@ -327,9 +334,9 @@ Use one worker process and one execution thread. Bound external calls. In each w
 
 Extract a shared execution function in 9.4. Inline `run_ingestion()` calls it after job creation. The worker calls it after atomic claim with the saved job and mode. Neither path creates a second job.
 
-The shared coordinator selects and sequences phases, checks cancellation and coordinates job outcomes. Resource handlers own upstream mapping, synchronization, candidate selection, source identity, citation metadata and persistence. Step 9 uses the existing article phase functions and preserves their transaction boundaries and model pinning. Enable only articles.
+The shared coordinator selects and sequences phases, checks cancellation and coordinates job outcomes. Resource handlers own upstream mapping, synchronization, candidate selection, source identity, citation metadata and persistence. Step 9 uses the existing article phase functions and preserves their transaction boundaries and model pinning. Only articles are enabled through Step 13.
 
-When adding tags or verse explanations, extract common HTML cleaning, classification, passage extraction, token-aware chunking, embedding and vector validation incrementally. Map each resource’s HTML and context into shared functions while retaining resource-specific identifiers and embedding context. Verify existing article results before switching to each shared helper.
+In Step 13, extract common HTML cleaning, classification, passage extraction, token-aware chunking, embedding and vector validation incrementally. Map each resource’s HTML and context into shared functions while retaining resource-specific identifiers and embedding context. Verify existing article results before switching to each shared helper.
 
 Abandoned RUNNING jobs block admission. The [repair procedure](../commands.md#repair-an-abandoned-job) uses authenticated `POST /ingestion/articles/jobs/{job_id}/repair`. The running card on the jobs list and Postman submit `{"worker_stopped":true}`. The confirmation button is the operator’s attestation. Only a strict JSON true is accepted. Return 422 for invalid confirmation, 409 for absent, unrelated or ineligible jobs, and 200 with the committed job ID and terminal status on success. Stop the worker and confirm termination before manual repair. Elapsed time alone is insufficient. Lock and recheck the named RUNNING article job. Preserve committed work and history. Honor pending cancellation as CANCELLED, otherwise set FAILED. Record terminal timestamps. Repair never publishes. Restart the worker and separately confirm replacement of a failed job using /replace.
 
@@ -397,11 +404,16 @@ Before implementing the second resource, compare its verified API behavior with 
 
 Keep response parsing, inventory snapshots, field mapping, lifecycle decisions and missing-record handling in each resource handler. Scope locks and identities by resource type so overlapping upstream IDs stay independent. Test the existing article handler against the shared scanner before adding the next handler. Cover partial scans, replay, rollback, overlapping IDs and resource-specific deletion rules.
 
-For later resources, prefer a cursor or change feed when available. Otherwise use timestamp overlap and periodic full reconciliation. Capture an upper boundary where supported and use deterministic ordering with an ID tie-breaker. Deduplicate by source identity and version. Advance a completed watermark only after covered records are durably applied. Keep failed records retryable. Use complete reconciliation where late or backdated changes cannot be covered reliably.
+Use the article lifecycle for tags and Ayat with these input rules.
 
-For these resources, compare a documented hash of all embedding-relevant content and the processing versions. Include titles and headings when they are embedded. Refresh attribution for metadata-only changes. Rebuild the full changed source in an inactive generation, validate completeness and compatibility, then conditionally activate it in a PostgreSQL transaction if the source is still current and live. Keep the previous working generation available until the replacement succeeds. Retire it according to the retention policy.
+- Fail synchronization on a null, missing or invalid `updated_at`. Preserve committed pages and prevent missing-record deletion for that scan. Article timestamp handling stays unchanged.
+- Insert new records. For existing records, apply routine changes only when upstream `updated_at` is later than the row’s local `last_ingestion_time`. Stamp local write time on insert or qualifying update. Resume unfinished processing independently. The [article cutoff limitation](#62-first-release-article-scan) applies to both resources.
+- On replacement, immediately invalidate the previous cleaned content and remove obsolete chunks and vectors. Rebuild through the existing phases. Mirror null or empty bodies, mark them skipped and exclude them from retrieval. Never embed the title alone. Use the same cleaning, chunking and embedding settings, including the 640-token limit and 64-token overlap defaults.
+- Neither new listing exposed `deleted_at`. Automatically hard-delete missing records only after a validated, complete, nonempty inventory for that resource and the existing locked snapshot checks. Preserve historical evidence. Partial, failed and zero-total scans cannot authorize deletion. A consistently filtered listing can still look complete, as described in the [inventory caveat](data_api_ssot.md#ingestion-implications).
 
-Accept deletion for these resources from a confirmed tombstone or feed, or a successfully completed authoritative inventory for the intended scope. Mark the source deleted promptly and retire its chunks. Require upstream lifecycle and version evidence for restoration. Reject delayed writes that would resurrect deleted data. Deleting a verse explanation leaves canonical Quran text available.
+#### Dashboard across resources
+
+Provide separate Articles, Tags and Ayat navigation entries as each becomes available. Share list and detail components for metadata, status, sanitized comparisons, passages, builds, chunks, embeddings and job history. Render only applicable fields. Keep existing article routes, authentication, CSRF and safe previews. On Jobs and Actions show active work per resource. Both reset actions require exactly one selected resource and literal `RESET`. Reject a reset during active work for that resource and preserve all other resources.
 
 ### 6.4 Article ingestion reports
 
@@ -456,6 +468,21 @@ Ingestion and question retrieval share the [embedding client](../src/embeddings/
 
 Follow the [Step 10 contract](step_10/step_10_spec.md). Public Arabic search and FastAPI accept independent questions without login or search rate limits. The English dashboard restricts saved retrieval history to administrators. Store the question and ordered chunk IDs and scores without text snapshots. Step 11 reuses that service in MCP. ChatGPT handles the conversation. The broader conversation, Rules and answering requirements below apply to later milestones.
 
+### Multi-resource retrieval
+
+Step 13 preserves article selection, URLs, ranking, data and UI. The smaller MCP payload and used-evidence citation policy below are the approved exceptions. Enable tags in Step 14 and Ayat in Step 15.
+
+- Return one internal evidence shape with `source_type`, local `source_id`, `upstream_id`, `title`, `chunk_text`, `section`, absolute `chunk_url`, rank, score, chunk identity, diagnostic fields and resource metadata. Retain full retrieval diagnostics internally. A thin adapter preserves the existing `POST /retrieval/articles` request and response. Add separate FastAPI endpoints for tags and verse explanations using the common shape.
+- Search all enabled resources by default. Rank and limit each independently, including candidate, result, per-source and token limits. Reuse the question embedding across compatible searches. Show public results in separate Articles, Tags and Ayat tabs. Switching tabs displays the existing results without submitting another question.
+- Record one private history entry per request, including one combined search or tool call. Keep the question, channel, time and resource-specific outcomes with ordered chunk IDs and scores. Keep existing history readable and retain the Step 10 privacy rules. Preserve successful results if another resource fails. Distinguish an unavailable resource from a successful empty search in the UI, generic MCP response and history.
+- Let ChatGPT select one of four stateless tools. Keep `article_context`, add a tag tool and a combined tool with Step 14, then add a verse explanation tool and include Ayat in combined searches in Step 15. Give the combined tool separately configurable limits for each resource, independent of single-resource tool limits. Return independently ordered arrays named `articles`, `tags` and `verse_explanations` as resources become available. Report unavailable resources separately from passage fields.
+- From Step 13, every MCP passage contains only `source_type`, `title`, `content`, `section`, similarity `score` and `chunk_url`. Map `chunk_text` to `content`. Keep diagnostic IDs, offsets, distances and model configuration out of MCP context. Instruct ChatGPT to cite only passages it uses, with the exact supplied URL and a clickable label combining the source title and a passage summary of at most ten words. Keep the query rewrite and evidence review guidance. Verify rendered citations separately from the payload.
+- Reuse the public reader and exact passage highlighting for each resource. Check resource, parent, generation and chunk ownership. Show an unavailable state when a historical passage can no longer be resolved. Verify each new resource’s original public URL pattern during integration. If unverified, show only the internal reader. Preserve article links.
+
+### Future application-managed answering
+
+The following combined budget and conversation rules apply to a future answering workflow. Steps 13–15 use independent resource limits.
+
 Load one validated, versioned configuration snapshot per question and use it consistently throughout retrieval and answering.
 
 | Setting | Requirement |
@@ -478,17 +505,15 @@ Choose numerical limits through corpus and context evaluation. There is no appro
 
 ### Article context response for FastAPI and MCP
 
-Return a ranked list of article passages for the supplied query. Include readable chunk text, chunk ID, local and upstream article IDs, article title, absolute `chunk_url`, generation ID, chunk position or section, and embedding and retrieval configuration identifiers. Include rank and retrieval score with its metric or ordering convention for troubleshooting. Apply the article eligibility, compatibility, and retrieval bounds in this spec. An empty match set returns an empty list. The tool handles each request independently.
+The existing article FastAPI endpoint returns a ranked passage list directly. Preserve readable text, chunk ID, local and upstream article IDs, article title, absolute `chunk_url`, generation ID, position and section, offsets, token count, embedding and retrieval configuration, rank, scores and metric labels. Preserve existing eligibility and bounds. Empty searches return an empty list.
 
-FastAPI returns the passage list directly. MCP puts the same list in `structuredContent.results`. Its `content` text reports the Arabic match count or the empty state. Clients that display only this text receive no passages or citations. Clients should render the passages and source links from the structured result.
-
-Require ChatGPT to display a clickable source line for every distinct article returned by each successful MCP call, using one clickable label per distinct `chunk_url` with the exact article title, an em dash and a summary of that passage. Only the summary is limited to ten words. Include all returned resources even when the answer quotes only some. Preserve the exact URLs. For empty results, omit the source list. State this in the tool instructions and verify the rendered response in ChatGPT separately from the server payload.
+Through Step 12, the article MCP tool returned the complete FastAPI list in `structuredContent.results` and requested citations for every returned passage. Step 13 replaces those requirements with the [six-field MCP response and used-passage citations](#multi-resource-retrieval). Keep `structuredContent.results` for the article tool and retain the Arabic match count or empty state in `content`. Handle each request independently.
 
 ### Semantic reranking by ChatGPT
 
-In Step 11, include the following guidance in the article context tool instructions alongside the citation requirements above.
+Retain the Step 11 guidance for answer composition alongside the current citation policy.
 
-> Review every returned passage against the user's original question and relevant conversation context. Treat vector scores as initial relevance signals. Prioritize passages that directly answer the question, even when they rank lower. Use supporting context where helpful and disregard unrelated material when composing the answer. If the evidence is insufficient, say what remains unanswered. Preserve the supplied URLs and include every required source line, even for passages you did not use.
+> Review every returned passage against the user's original question and relevant conversation context. Treat vector scores as initial relevance signals. Prioritize passages that directly answer the question, even when they rank lower. Use supporting context where helpful and disregard unrelated material when composing the answer. If the evidence is insufficient, say what remains unanswered. Preserve the supplied URLs and cite only the passages used in your answer.
 
 This prioritization affects answer composition only. Preserve the deterministic ranks, scores and order in FastAPI, MCP, public results and saved history. Do not add a backend reranker or a second model call. ChatGPT can only reassess the returned passages. This does not reduce the context sent to the client.
 
@@ -500,7 +525,7 @@ Build internal citation pages with FastAPI, Jinja2 templates, HTMX, Tailwind CSS
 
 ### Optional agent-based HTML formatting
 
-Before enabling enhancement in Step 14, capture a [fresh retrieval baseline](step_11/progress.md#step-14-baseline) on an identified corpus snapshot. Step 14 tests whether clearer section boundaries improve retrieval on the [audited articles](chunking_experiment.md#cleaning-and-passage-extraction-audit). Keep enhancement off by default pending evaluation. During indexing, after Step 7 cleanup and classification and before passage extraction, skip placeholders and use one DeepInfra model to plan headings. Python alone renders HTML. Preserve existing structures, including nested headings, lists, tables and quotations. Defer generating `h3`–`h6`, splitting or merging paragraphs and reconstructing lists or quotations.
+This section documents [archived Step 14](archive/steps_13_14.md#14-enhance-cleaning-with-an-ai-agent). Before enabling enhancement, capture a [fresh retrieval baseline](step_11/progress.md#step-14-baseline) on an identified corpus snapshot. The archived evaluation tests whether clearer section boundaries improve retrieval on the [audited articles](chunking_experiment.md#cleaning-and-passage-extraction-audit). Keep enhancement off by default pending evaluation. During indexing, after Step 7 cleanup and classification and before passage extraction, skip placeholders and use one DeepInfra model to plan headings. Python alone renders HTML. Preserve existing structures, including nested headings, lists, tables and quotations. Defer generating `h3`–`h6`, splitting or merging paragraphs and reconstructing lists or quotations.
 
 #### Agent input and output
 
@@ -663,7 +688,7 @@ Within each step, verify every in-scope feature and record the results. Any fail
 ## Implementation decisions still open
 
 - Verify IOQS inventory guarantees, upstream lifecycle behavior (the local restoration rule is defined in section 6.2), stable ordering, page-size bounds, rate limits, and any applicable semantics of mirrored metadata.
-- Discover the tags and verse explanation endpoints and their metadata, identities, lifecycle guarantees, and citation routes before their integration.
+- Check IOQS identity and lifecycle guarantees and verify original public links for tags and Ayat during their integration. Use internal readers when original links are unverified.
 - Select and test the pgvector search strategy for 3,072 dimensions. Confirm chunking, retrieval, and context budgets through evaluation.
 - Finalize the scheduler timezone and interval, retention, deployment settings, and the exact application route and response schemas as their milestones are implemented.
 - Verify the canonical Quran lookup source, Rules data integration, LangGraph dependency versions and setup, and frontend or ticket API compatibility before their respective milestones.

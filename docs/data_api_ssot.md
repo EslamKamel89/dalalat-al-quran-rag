@@ -1,6 +1,6 @@
 # Data API Source of Truth
 
-This document records upstream IOQS observations. Articles are the first ingestion resource. The tags and verse explanation endpoints are pending discovery. The [database ERD](erd.dbml) defines which fields the local mirror stores, and the [specification](spec.md) defines how ingestion uses them.
+This document records upstream IOQS observations. Articles are the first ingestion resource. See [verse explanations and tags](#verse-explanations-and-tags) for the other two endpoints. The [database ERD](erd.dbml) defines which fields the local mirror stores, and the [specification](spec.md) defines how ingestion uses them.
 
 ## Articles
 
@@ -85,3 +85,70 @@ HTML length fell from 1,066,344 to 249,834 characters (76.6%). For each of the 2
 - The endpoint includes records with `enabled` equal to both `0` and `1`. Its upstream publication semantics remain unverified. The first release mirrors the flag and uses `deleted_at` for deletion eligibility. The exact semantics of `seq`, `series`, `parent`, `lang_id`, and the non-null forms of `created_by` and `file` remain unverified.
 - Sample timestamps use UTC with six fractional digits. All sampled `deleted_at` values were null. Stable ID guarantees, ordering across crawls, incremental filters or change feeds, deletion and restoration behavior, and authoritative inventory coverage are unverified. The application rejects zero-total inventories and requires a validated nonempty listing for automatic deletion. Pagination checks cannot detect a consistently filtered listing. Such a listing could trigger deletion of valid articles. Confirm complete coverage with IOQS and compare against an authoritative inventory. This external dependency does not block Step 7 completion or entry into Step 8.
 - The sampled article records contained no canonical URL field. The paginator links address API pages. A verified public URL pattern or an implemented internal source route is needed for article citations.
+
+## Verse explanations and tags
+
+### Requests and pagination
+
+On 2026-12-30, unauthenticated curl requests to pages 1, 2 and the reported last page of each endpoint returned HTTP 200 and `application/json`.
+
+| Resource | HTTPS GET path under `https://ioqs.org/control-panel/api/v1/` | `total` | `last_page` at limit 10 | Last page |
+|---|---|---:|---:|---|
+| Verse explanations | `get-mcp-ayat/{limit}/{page}` | 6,236 | 624 | 6 records, IDs 6231–6236 |
+| Tags | `get-mcp-tags/{limit}/{page}` | 382 | 39 | 2 records, IDs 792 and 793 |
+
+```sh
+curl -fLsS https://ioqs.org/control-panel/api/v1/get-mcp-ayat/10/1
+curl -fLsS https://ioqs.org/control-panel/api/v1/get-mcp-tags/10/1
+```
+
+Both use the [article pagination envelope](#response). Records are in `data`. The fields `current_page`, `from`, `to`, `last_page` and `total` were integers. `per_page` was the string `"10"`. For both resources, `/10/1` returned positions 1–10 and `/10/2` returned 11–20. The first page had `prev_page_url: null` and the last had `next_page_url: null`.
+
+Increment the one-based page number in the HTTPS path. The first page’s `next_page_url` used HTTP and kept the original path with `/10/1?page=2`. The query form was not tested for these resources.
+
+### Nullable content
+
+Accept JSON `null` for both `description` in tags and `explanation` in ayat. In the 2026-12-30 full scan, 67 of 382 tags had a null `description`. All 6,236 ayat had string values for `explanation`, but the field may also be null.
+
+### Verse explanations
+
+The 26 sampled records covered `1:1` through `1:7`, `2:1` through `2:13` and `114:1` through `114:6`.
+
+| Field | Observed JSON type | Example or observation |
+|---|---|---|
+| `id` | integer | IOQS record ID `11` |
+| `surah_name` | string | `سورة البقرة` |
+| `verse_number` | integer | `4` within the surah |
+| `verse_key` | string | `"2:4"` identifies the surah and verse |
+| `explanation` | string | Arabic HTML with nested elements and inline formatting. [Allow null](#nullable-content). |
+| `created_at` | null | Null in all 26 records |
+| `updated_at` | string | `"2026-02-14T11:17:56.000000Z"` for ID 11 |
+
+Use `verse_key` for the verse reference. The verse number restarts at each surah. The sample had no separate Quran text field.
+
+### Tags
+
+| Field | Observed JSON type | Example or observation |
+|---|---|---|
+| `id` | integer | IOQS record ID `31`. IDs have gaps. |
+| `name` | string | `ظن/يظنون` for ID 31 |
+| `description` | string or null | Arabic HTML for ID 31, null for ID 34 (`شهد/رأي`) |
+| `created_at` | string | `"2022-07-07T13:06:57.000000Z"` for ID 31 |
+| `updated_at` | string | `"2024-10-27T10:21:20.000000Z"` for ID 31 |
+
+Of 22 sampled tags, 12 had a null `description` despite having a name. Preserve the full name, including any slashes. The sample does not establish whether slash-separated terms are aliases.
+
+### Full scan of `updated_at` for change detection
+
+On 2026-12-30, curl fetched every reported page with a limit of 500. Page numbers and record ranges matched the requests. Each resource’s distinct ID count matched its reported total.
+
+| Resource | Pages | Distinct IDs | Null `updated_at` | Missing `updated_at` | Null `created_at` |
+|---|---:|---:|---:|---:|---:|
+| Verse explanations | 1–13 | 6,236 | 0 | 0 | 6,236 |
+| Tags | 1 | 382 | 0 | 0 | 0 |
+
+All 6,618 `updated_at` values parsed as UTC timestamps with six fractional digits. Null `created_at` values on ayat do not affect comparisons based on `updated_at`. A single scan cannot establish whether every future edit advances `updated_at` or whether the field will always be populated.
+
+### Limits of the observations
+
+Neither resource included `enabled`, `deleted_at`, a public citation URL or explicit relationships to other resources in the sampled records. These checks do not establish stable IDs across crawls, complete inventory coverage, deletion behavior or timestamp guarantees. The totals describe the sampled responses only.

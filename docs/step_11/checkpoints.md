@@ -40,4 +40,4 @@ Verify management authorization and CSRF through the tunnel. Confirm one matchin
 
 **Pass when** — Check Arabic answers on desktop and mobile. Verify that each citation opens the highlighted passage. Follow the reader’s original article link and verify its IOQS ID. Check that the answer uses direct evidence and preserves one source line per distinct article with all its distinct passage links, including unused evidence. Confirm one history entry per valid tool invocation. For two passages from the same article, check that the source line contains two clickable labels. Each must use the full article title, an em dash and a passage-specific summary of at most ten words. Only the summary counts toward the limit.
 
-See the [acceptance record and verification gaps](progress.md#private-testing). The [Step 14 baseline](progress.md#step-14-baseline) will be captured before enabling enhancement.
+See the [acceptance record and verification gaps](progress.md#private-testing). The [archived cleaning baseline](progress.md#step-14-baseline) will be captured before enabling enhancement.
