@@ -1,5 +1,6 @@
 {% extends "dashboard/templates/layouts/layout.html" %}
 {% from "ingestion/templates/components/job_submission.html" import submission_script, submission_state %}
+{% import "articles/templates/components/resource.html" as resource with context %}
 {% set page_title = "Ingestion jobs" %}
 {% from "ingestion/templates/components/job_fields.html" import stamp, duration, mode_label, status_badge with context %}
 
@@ -73,5 +74,5 @@
     </p>
     {% include "ingestion/templates/components/index_maintenance.html" %}
   </div>
-  {{ submission_script(json_body=true) }}
+  {{ submission_script(resource, json_body=true) }}
 {% endblock %}

@@ -4,15 +4,15 @@ from src.core.config.dependencies import SettingsDep
 from src.core.diagnostics.debug import pr
 from src.core.persistence.dependencies import SessionFactoryDep
 from src.ingestion.models.jobs import IngestionMode
-from src.ingestion.repositories.jobs import ArticleIngestionBusyError
+from src.ingestion.repositories.jobs import IngestionBusyError
 from src.ingestion.routes.index_reset import router as index_reset_router
 from src.ingestion.routes.job_control import router as job_control_router
 from src.ingestion.schemas.articles import (
     ArticleIngestionAccepted,
     ArticleIngestionRequest,
 )
-from src.ingestion.services.delivery import reserve_article_recovery
-from src.ingestion.services.jobs import failed_article_mode
+from src.ingestion.services.delivery import reserve_job_recovery
+from src.ingestion.services.jobs import failed_job_mode
 from src.ingestion.services.publication import admit_and_publish, publish_article_job
 
 router = APIRouter(
@@ -65,7 +65,7 @@ async def replace_article_ingestion(
         raise HTTPException(422, "Replacement accepts only the job ID.")
 
     # 2. Job 41 failed in EMBED, but its saved mode may be FULL.
-    mode = await failed_article_mode(session_factory, job_id=job_id)
+    mode = await failed_job_mode(session_factory, job_id=job_id)
     if mode is None:
         pr(
             {"status": "replacement_ineligible", "job_id": job_id},
@@ -89,7 +89,7 @@ async def _submit_article_ingestion(
 
     try:
         job_id, outcome = await admit_and_publish(mode, settings, session_factory)
-    except ArticleIngestionBusyError as exc:
+    except IngestionBusyError as exc:
         # Job 41 is still queued or running.
         # Reject this request without creating another job.
         pr(
@@ -152,7 +152,7 @@ async def recover_article_ingestion(
 
     # 2. Lock job 42 and recheck its eligibility.
     # Its first accepted recovery reserves dispatch attempt 2.
-    dispatch_attempt = await reserve_article_recovery(
+    dispatch_attempt = await reserve_job_recovery(
         session_factory,
         settings=settings,
         job_id=job_id,

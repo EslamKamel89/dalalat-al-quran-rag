@@ -28,7 +28,7 @@ Local job 1 ran `chunk_only`. Job 2 ran `full` and activated the existing genera
 | Bodies under 50 / under 100 characters | 7 / 18 |
 | Verified heading-only chunks | 12 |
 
-Coverage starts at the readable text extracted from stored cleaned HTML. The [earlier 20-article audit](chunking_experiment.md#cleaning-and-passage-extraction-audit) separately examined cleaning. Token statistics use the stored count for the [full embedding input](../src/articles/services/tokenization.py#L31), including title and optional section.
+Coverage starts at the readable text extracted from stored cleaned HTML. The [earlier 20-article audit](chunking_experiment.md#cleaning-and-passage-extraction-audit) separately examined cleaning. Token statistics use the stored count for the [full embedding input](../src/articles/services/tokenization.py#L22), including title and optional section.
 
 ## Regression examples
 
@@ -87,13 +87,13 @@ Use the [12 verified examples across six articles](heading_only_chunks.md) to co
 ## Repeating the audit
 
 1. Read active chunks with the [heading example query](heading_only_chunks.md#reproduce-and-evaluate). Remove the `WHERE c.content = c.section` filter and include `a.cleaned_html`, `c.section` and `c.token_count`. Group by article and order by chunk index.
-2. Run [extract_passages](../src/articles/services/passages.py#L104) once per article. Join passage text using `PASSAGE_SEPARATOR`. Check `text[start:end] == content`, compare starts and ends with passage offsets, and check for non-whitespace before, between and after covered ranges. A mid-word start has non-whitespace characters on both sides.
-3. Initialize `previous_end = 0` per article. Compare the full body with `text[max(start, previous_end):end]` for the bracket counts, then set `previous_end = end`. For an introduction, check whether the next range covers the entire phrase. Review [overlap selection](../src/articles/services/chunk_ranges.py#L99) when investigating differences.
+2. Run [extract_passages](../src/ingestion/services/passages.py#L115) once per article. Join passage text using `PASSAGE_SEPARATOR`. Check `text[start:end] == content`, compare starts and ends with passage offsets, and check for non-whitespace before, between and after covered ranges. A mid-word start has non-whitespace characters on both sides.
+3. Initialize `previous_end = 0` per article. Compare the full body with `text[max(start, previous_end):end]` for the bracket counts, then set `previous_end = end`. For an introduction, check whether the next range covers the entire phrase. Review [overlap selection](../src/ingestion/services/chunk_ranges.py#L109) when investigating differences.
 4. Treat the counts as a dated baseline. On changed inputs, verify coverage, offsets, source order and token limits first. Compare the same Arabic queries, ranked evidence and citation ranges before deciding whether changed boundaries improve retrieval.
 
 ## Paragraph boundaries · 2026-12-25
 
-The original assessment above describes stored generations. For new builds, [passage preparation](../src/articles/services/passage_splitting.py) keeps the lines of a single paragraph together, including internal `<br>` breaks. A paragraph can split only if its own embedding input, with title and section, exceeds the limit. [Range assembly](../src/articles/services/chunk_ranges.py) repeats only complete passages within the section. The default 64-token overlap is a ceiling. If the last passage cannot fit, the next chunk starts without overlap.
+The original assessment above describes stored generations. For new builds, [passage preparation](../src/ingestion/services/passage_splitting.py) keeps the lines of a single paragraph together, including internal `<br>` breaks. A paragraph can split only if its own embedding input, with title and section, exceeds the limit. [Range assembly](../src/ingestion/services/chunk_ranges.py) repeats only complete passages within the section. The default 64-token overlap is a ceiling. If the last passage cannot fit, the next chunk starts without overlap.
 
 In article 64, generation 2, chunk 11 starts at character 4923 inside the paragraph at [4845, 5014). The in-memory run placed the full paragraph in [4845, 5396), starting with «ومن هنا يتبين» and using 442 tokens. Repacking earlier paragraphs can change subsequent chunk indices. Stored citations still refer to the original ranges.
 

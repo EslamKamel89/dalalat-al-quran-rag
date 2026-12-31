@@ -5,16 +5,19 @@ from bs4 import BeautifulSoup, Tag
 from bs4.element import NavigableString
 from langchain_core.documents import Document
 
+from src.articles.models.storage import SourceType
 from src.core.diagnostics.debug import pr
 
-HEADING_TAGS = {
-    "h1",
-    "h2",
-    "h3",
-    "h4",
-    "h5",
-    "h6",
-}
+HEADING_TAGS = frozenset(
+    {
+        "h1",
+        "h2",
+        "h3",
+        "h4",
+        "h5",
+        "h6",
+    }
+)
 
 BLOCK_TAGS = {
     *HEADING_TAGS,
@@ -62,6 +65,7 @@ def _normalize_whitespace(text: str) -> str:
 
 def _iter_text_blocks(
     root: Tag,
+    heading_tags: frozenset[str],
 ) -> Iterator[tuple[str, str, int | None]]:
     """Yield readable text blocks in document order without duplicating text."""
 
@@ -84,7 +88,7 @@ def _iter_text_blocks(
             if not isinstance(child, Tag):
                 continue
 
-            if child.name == "br" and element_type in HEADING_TAGS:
+            if child.name == "br" and element_type in heading_tags:
                 buffer.append(" ")
                 continue
 
@@ -108,14 +112,27 @@ def _iter_text_blocks(
     yield from flush("text")
 
 
-def extract_passages(html: str) -> list[Document]:
+def extract_passages(
+    html: str,
+    *,
+    heading_tags: frozenset[str] = HEADING_TAGS,
+    source_type: SourceType | None = None,
+    source_id: int | None = None,
+    upstream_id: int | None = None
+) -> list[Document]:
+    # Drafts omit the identity. For article 17, every passage retains the
+    # same (ARTICLE, 17, 817), including fragments split later for token limits.
+    if (source_id is None) != (upstream_id is None) or (
+        source_id is not None and source_type is None
+    ):
+        raise ValueError("Incomplete passage identity")
     soup = BeautifulSoup(html, "lxml")
     root = soup.body or soup
     passages: list[Document] = []
     current_section: str | None = None
     current_offset = 0
-    for element_type, text, paragraph_index in _iter_text_blocks(root):
-        if element_type in HEADING_TAGS:
+    for element_type, text, paragraph_index in _iter_text_blocks(root, heading_tags):
+        if element_type in heading_tags:
             current_section = text
         start_offset = current_offset
         end_offset = current_offset + len(text)
@@ -126,6 +143,11 @@ def extract_passages(html: str) -> list[Document]:
             "start_offset": start_offset,
             "end_offset": end_offset,
         }
+        if source_type is not None:
+            metadata["source_type"] = source_type.value
+        if source_id is not None and upstream_id is not None:
+            metadata["source_id"] = source_id
+            metadata["upstream_id"] = upstream_id
         if paragraph_index is not None:
             metadata["paragraph_index"] = paragraph_index
         passage = Document(page_content=text, metadata=dict(metadata))
@@ -135,10 +157,10 @@ def extract_passages(html: str) -> list[Document]:
         {
             "passage_count": len(passages),
             "heading_count": sum(
-                get_metadata(passage)["element_type"] in HEADING_TAGS
+                get_metadata(passage)["element_type"] in heading_tags
                 for passage in passages
             ),
         },
-        "ArticlePassages.extract_passages",
+        "Ingestion.extract_passages",
     )
     return passages

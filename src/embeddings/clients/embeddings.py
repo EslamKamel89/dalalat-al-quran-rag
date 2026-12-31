@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from langchain_openai import OpenAIEmbeddings
 from openai import APITimeoutError, AsyncOpenAI, OpenAIError
 
-from src.articles.services.tokenization import count_tokens
+from src.ingestion.services.tokenization import count_tokens
 from src.core.config.settings import Settings
 from src.core.diagnostics.debug import pr
 from src.embeddings.repositories.embeddings import (

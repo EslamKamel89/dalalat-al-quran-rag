@@ -1,6 +1,6 @@
-{% from "articles/templates/components/chunk_preview.html" import chunk_preview %}
+{% from "dashboard/templates/components/chunk_preview.html" import chunk_preview %}
 {% macro link(label, number, generation=none, rel="") %}
-<a class="btn btn-sm btn-outline" hx-boost="true" hx-target="#article-panel" hx-swap="outerHTML"
+<a class="btn btn-sm btn-outline" hx-boost="true" hx-target="#{{ panel_id }}" hx-swap="outerHTML"
    {% if rel %}rel="{{ rel }}"{% endif %}
    href="{{ detail_url }}&amp;tab=generations&amp;part={{ number }}{% if generation %}&amp;generation={{ generation }}&amp;versions_page={{ versions_page }}{% endif %}">{{ label }}</a>
 {% endmacro %}
@@ -16,7 +16,7 @@
 <div class="flex flex-wrap items-center justify-between gap-2">
     {% if build %}
     <h3 class="text-lg font-bold">Chunks for generation #{{ build.id }} · {{ build.status.value }}
-        {% if build.id == article.active_generation_id %}<span class="badge badge-success">Active</span>{% endif %}
+        {% if build.id == record.active_generation_id %}<span class="badge badge-success">Active</span>{% endif %}
     </h3>
     {{ link("Back to generations", versions_page) }}
     {% else %}
@@ -25,13 +25,13 @@
     {% endif %}
 </div>
 {% if not rows %}
-<p>{{ "No chunks stored for this generation." if build else "No generations stored for this article." }}</p>
+<p>{{ "No chunks stored for this generation." if build else "No generations stored for this " ~ resource.singular ~ "." }}</p>
 {% elif not build %}
     {% for build, model in rows %}
     <section id="generation-{{ build.id }}" class="space-y-3 rounded-xl border border-base-300 p-4">
         <h4 class="flex flex-wrap items-center gap-2 font-bold">Generation #{{ build.id }}
             <span class="badge badge-outline">{{ build.status.value }}</span>
-            {% if build.id == article.active_generation_id %}<span class="badge badge-success">Active</span>{% endif %}
+            {% if build.id == record.active_generation_id %}<span class="badge badge-success">Active</span>{% endif %}
             {% if build.status != "complete" and build.status != "retired" or build.persisted_chunk_count != build.expected_chunk_count %}
             <span class="badge badge-warning">Incomplete</span>
             {% endif %}
@@ -49,14 +49,14 @@
         <h4 class="font-bold">Chunk #{{ item.id }} · Generation #{{ item.generation_id }}</h4>
         {{ facts([("Chunk index", item.chunk_index), ("Section", item.section, "ar"), ("Token count", item.token_count),
                   ("Start offset", item.start_offset), ("End offset (exclusive)", item.end_offset), ("Source version at", item.source_version_at),
-                  ("Source type", item.source_type.value), ("Local ID", item.source_id), ("Upstream ID", article.upstream_id)]) }}
+                  ("Source type", item.source_type.value), ("Local ID", item.source_id), ("Upstream ID", record.upstream_id)]) }}
         <div class="space-y-3" x-data="{ preview: false }">
             <div class="join" role="group" aria-label="View chunk #{{ item.id }}">
                 <button type="button" class="btn btn-sm join-item" :class="{ 'btn-primary': !preview }"
                         :aria-pressed="!preview" aria-controls="text-{{ item.id }}" @click="preview = false">Chunk content</button>
                 <button type="button" class="btn btn-sm join-item" :class="{ 'btn-primary': preview }"
                         :aria-pressed="preview" aria-controls="input-{{ item.id }}" @click="preview = true"
-                        hx-get="{{ url_for('article_embedding_input', article_id=article.id, generation_id=build.id, chunk_id=item.id).path }}"
+                        hx-get="{{ resource.input_path(record.id, build.id, item.id) }}"
                         hx-target="#input-{{ item.id }}" hx-trigger="click once" hx-sync="this:drop">Embedding input</button>
             </div>
             <div id="text-{{ item.id }}" x-show="!preview">
@@ -80,7 +80,7 @@
                 {% endif %}
                 <details>
                     <summary class="cursor-pointer font-bold" hx-trigger="click once"
-                             hx-get="{{ url_for('article_vector', article_id=article.id, generation_id=build.id, chunk_id=item.id, model_id=model.id).path }}"
+                             hx-get="{{ resource.vector_path(record.id, build.id, item.id, model.id) }}"
                              hx-target="#vector-{{ item.id }}-{{ model.id }}" hx-sync="this:drop">Show vector values for model #{{ model.id }}</summary>
                     <div id="vector-{{ item.id }}-{{ model.id }}" aria-live="polite">Loading…</div>
                 </details>

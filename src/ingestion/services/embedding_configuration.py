@@ -6,7 +6,7 @@ from src.core.config.settings import Settings
 from src.core.diagnostics.debug import pr
 from src.core.persistence.dependencies import SessionFactory
 from src.ingestion.models.jobs import IngestionJobItem, IngestionMode, IngestionPhase
-from src.ingestion.repositories.jobs import get_article_job
+from src.ingestion.repositories.jobs import get_ingestion_job
 from src.ingestion.services.job_lifecycle import check_cancellation, is_phase_active
 from src.embeddings.repositories.embeddings import (
     EmbeddingConfiguration,
@@ -23,7 +23,7 @@ async def pin_embedding_configuration(
 ) -> EmbeddingConfiguration:
     """Serialize first selection and recover an existing pin independently of settings."""
     async with session_factory.begin() as session:
-        job = await get_article_job(session, job_id)
+        job = await get_ingestion_job(session, job_id)
         if phase not in (
             IngestionPhase.CHUNK,
             IngestionPhase.EMBED,
@@ -68,7 +68,7 @@ async def report_incompatible_builds(
     after_id = None
     while True:
         async with session_factory.begin() as session:
-            job = await get_article_job(session, job_id)
+            job = await get_ingestion_job(session, job_id)
             if (
                 job.mode != IngestionMode.EMBED_ONLY
                 or not is_phase_active(job, IngestionPhase.EMBED)

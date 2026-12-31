@@ -15,6 +15,10 @@ class ArticleSnapshot:
     last_ingestion_time: datetime
     deleted_at: datetime | None
 
+    @property
+    def source_id(self) -> int:
+        return self.article_id
+
 
 async def get_article_inventory(
     session: AsyncSession,

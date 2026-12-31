@@ -23,7 +23,7 @@ from src.articles.models.storage import (
     DocumentGeneration,
     SourceType,
 )
-from src.ingestion.models.jobs import IngestionJob, IngestionJobItem
+from src.ingestion.repositories.job_items import read_source_history
 from src.embeddings.models.embeddings import ChunkEmbedding
 
 PAGE_SIZE = 20
@@ -192,21 +192,14 @@ async def read_article_history(
     # insertions with no local ID, even if they also recorded IOQS 100.
     if part > (2**63 - 1) // PAGE_SIZE:
         return None
-    job, item = IngestionJob, IngestionJobItem
-    query = (
-        select(job, item)
-        .join(item, col(item.job_id) == job.id)
-        .where(
-            col(job.source_type) == SourceType.ARTICLE,
-            col(item.source_type) == SourceType.ARTICLE,
-            col(item.source_id) == article_id,
-            col(item.upstream_id) == upstream_id,
-        )
-        .order_by(col(job.created_at).desc(), col(job.id).desc())
-        .offset((part - 1) * PAGE_SIZE)
-        .limit(PAGE_SIZE + 1)
+    rows = await read_source_history(
+        session,
+        source_type=SourceType.ARTICLE,
+        source_id=article_id,
+        upstream_id=upstream_id,
+        offset=(part - 1) * PAGE_SIZE,
+        limit=PAGE_SIZE + 1,
     )
-    rows = (await session.exec(query)).all()
     if not rows and part > 1:
         return None
     return {"rows": rows[:PAGE_SIZE], "part": part, "more": len(rows) > PAGE_SIZE}

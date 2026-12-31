@@ -16,7 +16,9 @@ from src.ingestion.models.jobs import (
     IngestionPhase,
 )
 from src.ingestion.services import embedding_configuration, ingestion, jobs
+from src.ingestion.services import synchronization as shared_scan
 from src.ingestion.workers import worker
+from src.ingestion.tests import helpers
 from src.ingestion.tests.storage.database import (
     database,
     postgres_settings,
@@ -110,9 +112,7 @@ def test_coordinator_routes(database, coordinator, monkeypatch, mode, claimed):
                 )
         else:
             kwargs = {} if mode == IngestionMode.FULL else {"mode": mode}
-            job_id = await ingestion.run_ingestion(
-                sessions, settings=settings, **kwargs
-            )
+            job_id = await helpers.run_ingestion(sessions, settings=settings, **kwargs)
         job = await only_job(sessions)
         assert job.attempts == 1
         assert events == expected
@@ -177,7 +177,7 @@ def test_coordinator_errors(database, coordinator, monkeypatch, point):
     async def verify():
         mode = IngestionMode.EMBED_ONLY if point == "embed" else IngestionMode.FULL
         with pytest.raises(RuntimeError, match="injected"):
-            await ingestion.run_ingestion(sessions, settings=settings, mode=mode)
+            await helpers.run_ingestion(sessions, settings=settings, mode=mode)
         job = await only_job(sessions)
         assert events == (
             []
@@ -231,8 +231,8 @@ def test_coordinator_cancellation(database, coordinator, monkeypatch, point):
     settings, events = coordinator
     operation = point.removeprefix("before_")
     owner, name = {
-        "creation": (ingestion, "start_ingestion_job"),
-        "finalization": (synchronization, "complete_article_synchronization"),
+        "creation": (helpers, "start_ingestion_job"),
+        "finalization": (shared_scan, "complete_synchronization"),
         "report": (synchronization, "get_article_scan_result"),
         "prepare": (ingestion, "prepare_articles"),
         "transition": (ingestion, "finish_processing_phase"),
@@ -256,7 +256,7 @@ def test_coordinator_cancellation(database, coordinator, monkeypatch, point):
         if operation == "transition":
             monkeypatch.setattr(ingestion, "prepare_articles", ready)
         monkeypatch.setattr(owner, name, pause)
-        task = asyncio.create_task(ingestion.run_ingestion(sessions, settings=settings))
+        task = asyncio.create_task(helpers.run_ingestion(sessions, settings=settings))
         await asyncio.wait_for(reached.wait(), timeout=10)
         task.cancel()
         release.set()

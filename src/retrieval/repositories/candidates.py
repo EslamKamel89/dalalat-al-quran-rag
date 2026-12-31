@@ -1,11 +1,10 @@
 """Retrieve compatible passages from live article generations."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from sqlalchemy import Float
-from sqlmodel import col
+from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
-from sqlmodel.sql.expression import Select
 
 from src.articles.models.storage import (
     Article,
@@ -27,20 +26,22 @@ def cosine_similarity(distance: float) -> float:
     return 1 - distance**2 / 2
 
 
-@dataclass(frozen=True, slots=True)
-class ArticleCandidate:
-    article_id: int
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Candidate:
+    source_id: int
     upstream_id: int
     title: str
     generation_id: int
     chunk_id: int
     chunk_index: int
-    content: str
+    chunk_text: str
     section: str | None
     start_offset: int | None
     end_offset: int | None
     token_count: int | None
     distance: float
+    source_type: SourceType
+    metadata: dict[str, str | int | None] = field(default_factory=dict)
 
     @property
     def cosine_similarity(self) -> float:
@@ -49,11 +50,10 @@ class ArticleCandidate:
 
 async def find_article_candidates(
     db: AsyncSession,
-    *,
     model: EmbeddingConfiguration,
     query: list[float],
     limit: int,
-) -> list[ArticleCandidate]:
+) -> list[Candidate]:
     vector = validate_vector(query, model.dimensions)
     # pgvector's <-> operator returns L2 distance, e.g. 0.25 for chunk 90.
     distance = (
@@ -64,33 +64,7 @@ async def find_article_candidates(
 
     # 1. Follow each vector to its chunk, generation and owning article.
     statement = (
-        Select[
-            int,
-            int,
-            str,
-            int,
-            int,
-            int,
-            str,
-            str | None,
-            int | None,
-            int | None,
-            int | None,
-            float,
-        ](
-            col(Article.id),
-            col(Article.upstream_id),
-            col(Article.name),
-            col(DocumentChunk.generation_id),
-            col(DocumentChunk.id),
-            col(DocumentChunk.chunk_index),
-            col(DocumentChunk.content),
-            col(DocumentChunk.section),
-            col(DocumentChunk.start_offset),
-            col(DocumentChunk.end_offset),
-            col(DocumentChunk.token_count),
-            distance,
-        )
+        select(DocumentChunk, Article.upstream_id, Article.name, distance)
         .select_from(ChunkEmbedding)
         .join(DocumentChunk, col(DocumentChunk.id) == ChunkEmbedding.chunk_id)
         .join(
@@ -113,5 +87,26 @@ async def find_article_candidates(
         .order_by(distance, col(DocumentChunk.id))
         .limit(limit)
     )
-    result = await db.exec(statement)
-    return [ArticleCandidate(*row) for row in result]
+    candidates: list[Candidate] = []
+    for chunk, upstream_id, title, l2 in await db.exec(statement):
+        if chunk.id is None:
+            raise RuntimeError("Missing persisted chunk ID")
+        # The ownership checks above pair chunk.source_id=17 with upstream_id=64.
+        candidates.append(
+            Candidate(
+                source_type=chunk.source_type,
+                source_id=chunk.source_id,
+                upstream_id=upstream_id,
+                title=title,
+                generation_id=chunk.generation_id,
+                chunk_id=chunk.id,
+                chunk_index=chunk.chunk_index,
+                chunk_text=chunk.content,
+                section=chunk.section,
+                start_offset=chunk.start_offset,
+                end_offset=chunk.end_offset,
+                token_count=chunk.token_count,
+                distance=l2,
+            )
+        )
+    return candidates

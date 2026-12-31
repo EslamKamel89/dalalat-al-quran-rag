@@ -28,6 +28,7 @@ from src.ingestion.tests.storage.database import (
     postgres_settings,
 )  # noqa: F401
 from src.retrieval.models.history import RetrievalRecord
+from src.retrieval.repositories.history import current_passages
 
 URL = "/diagnostics/retrieval/history"
 
@@ -118,6 +119,13 @@ def test_saved_ranking_and_current_passages(indexed: Dashboard) -> None:
 
     async def verify() -> None:
         async with sessions.begin() as db:
+            # A saved tag match cannot resolve through the article reader, even for a live ID.
+            assert (
+                await current_passages(
+                    db, [{"source_type": "tag", "chunk_id": 91, "score": 0.9}]
+                )
+                == {}
+            )
             # 92 is inactive, 95 is a tag, 96 has the wrong owner and 999 is missing.
             db.add(
                 RetrievalRecord(

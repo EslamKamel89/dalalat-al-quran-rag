@@ -14,8 +14,9 @@ from src.articles.schemas.dashboard import (
     HtmlVersion,
     InputSource,
 )
-from src.articles.services.passages import extract_passages
-from src.articles.services.tokenization import build_embedding_input, count_tokens
+from src.ingestion.services.passages import extract_passages
+from src.articles.services.tokenization import build_embedding_input
+from src.ingestion.services.tokenization import count_tokens
 from src.embeddings.repositories.embeddings import EmbeddingConfiguration
 
 # Keep image descriptions but omit every fetch attribute, including src and srcset.

@@ -1,18 +1,27 @@
-"""Map a saved passage range to text nodes in the complete sanitized article."""
+"""Map a saved passage range to text nodes in the complete sanitized source."""
 
 from bs4 import BeautifulSoup
+from markupsafe import Markup
 
-from src.articles.services.cleaning import clean_article_html
-from src.articles.services.passages import PASSAGE_SEPARATOR, extract_passages
+from src.ingestion.services.cleaning import CleanedHTML
+from src.ingestion.services.passages import (
+    HEADING_TAGS,
+    PASSAGE_SEPARATOR,
+    extract_passages,
+)
 
 
 def highlight_passage(
-    html: str, start: int | None, end: int | None, content: str
-) -> str | None:
-    cleaned = clean_article_html(html)
+    cleaned: CleanedHTML,
+    start: int | None,
+    end: int | None,
+    content: str,
+    *,
+    heading_tags: frozenset[str] = HEADING_TAGS,
+) -> Markup | None:
     if not cleaned.indexable or start is None or end is None:
         return None
-    passages = extract_passages(cleaned.html)
+    passages = extract_passages(cleaned.html, heading_tags=heading_tags)
     text = PASSAGE_SEPARATOR.join(p.page_content for p in passages)
     if (
         not 0 <= start < end <= len(text)
@@ -44,4 +53,4 @@ def highlight_passage(
         offset = following
         if offset >= stop:
             break
-    return root.decode_contents()
+    return Markup(root.decode_contents())

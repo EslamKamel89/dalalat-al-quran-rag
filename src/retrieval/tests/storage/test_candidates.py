@@ -9,6 +9,7 @@ from src.articles.models.storage import (
     Article,
     DocumentGeneration,
     DocumentGenerationStatus,
+    SourceType,
 )
 from src.articles.tests.dashboard.conftest import dashboard  # noqa: F401
 from src.articles.tests.dashboard.test_article_indexing import indexed  # noqa: F401
@@ -17,14 +18,15 @@ from src.embeddings.clients.embeddings import EmbeddingAdapter, EmbeddingResult
 from src.embeddings.models.embeddings import ChunkEmbedding
 from src.embeddings.repositories.embeddings import resolve_embedding_configuration
 from src.ingestion.tests.storage.dashboard_examples import STAMP
-from src.ingestion.tests.storage.database import (
+from src.ingestion.tests.storage.database import (  # noqa: F401
     database,
     postgres_settings,
-)  # noqa: F401
-from src.retrieval.repositories.candidates import ArticleCandidate, cosine_similarity
+)
+from src.retrieval.repositories.candidates import Candidate, cosine_similarity
 from src.retrieval.services.search import (
-    RetrievalConfig,
-    search_articles,
+    ResourceSearch,
+    article_search,
+    embed_question,
     search_candidates,
 )
 from src.retrieval.services.selection import SelectionLimits, select_passages
@@ -64,24 +66,26 @@ def test_search_candidates(indexed, postgres_settings, monkeypatch, tmp_path) ->
                 "retrieval_per_article": 1,
             }
         )
-        return await search_candidates(text, settings=settings, sessions=sessions)
+        query = await embed_question(text, settings=settings, sessions=sessions)
+        resource = article_search(settings)
+        return resource, await search_candidates(query, resource, sessions)
 
     async def ranked_search(
         limits: SelectionLimits,
-    ) -> tuple[RetrievalConfig, list[ArticleCandidate]]:
+    ) -> tuple[ResourceSearch, list[Candidate]]:
         dotenv = tmp_path / ".env"
         dotenv.write_text(
             f"APP_RETRIEVAL_TOP_N_CHUNKS={limits.top_n_chunks}\n"
-            f"APP_RETRIEVAL_PER_ARTICLE={limits.per_article}\n"
+            f"APP_RETRIEVAL_PER_ARTICLE={limits.per_source}\n"
             f"APP_RETRIEVAL_TOKEN_BUDGET={limits.token_budget}\n"
             f"APP_RETRIEVAL_MIN_SIMILARITY={limits.min_similarity}\n"
             "APP_RETRIEVAL_CANDIDATE_LIMIT=3\n"
         )
-        return await search_articles(
-            question,
-            settings=Settings.model_validate({"_env_file": dotenv}),
-            sessions=sessions,
-        )
+        settings = Settings.model_validate({"_env_file": dotenv})
+        resource = article_search(settings)
+        query = await embed_question(question, settings=settings, sessions=sessions)
+        candidates = await search_candidates(query, resource, sessions)
+        return resource, select_passages(candidates, resource.selection)
 
     async def verify() -> None:
         # Simulate a malformed non-string caller at the validation boundary.
@@ -130,9 +134,9 @@ def test_search_candidates(indexed, postgres_settings, monkeypatch, tmp_path) ->
         config, rows = await search("  " + question + "  ")
         provider.assert_awaited_once_with([question])
         assert rows[0].cosine_similarity == pytest.approx(0.96875)
-        assert config.embedding == model and config.version == "v1"
+        assert config.source_type == SourceType.ARTICLE and config.version == "v1"
         assert [(r.chunk_id, r.distance) for r in rows] == [(90, 0.25)]
-        assert (rows[0].article_id, rows[0].upstream_id, rows[0].generation_id) == (
+        assert (rows[0].source_id, rows[0].upstream_id, rows[0].generation_id) == (
             1,
             100,
             73,
@@ -151,7 +155,7 @@ def test_search_candidates(indexed, postgres_settings, monkeypatch, tmp_path) ->
         assert [f"{row.cosine_similarity:.3f}" for row in ranked] == ["0.969", "0.969"]
         assert ranked[0].chunk_index == 0 and ranked[0].token_count == 456
         assert ranked[0].section == "الباب" and ranked[0].end_offset == len(
-            ranked[0].content
+            ranked[0].chunk_text
         )
         _, first = await search()
         assert first == ranked[:1]
@@ -170,7 +174,7 @@ def test_search_candidates(indexed, postgres_settings, monkeypatch, tmp_path) ->
         # Moving the start to 81 leaves less than half shared. Both fit in 460 tokens.
         pair = [long, replace(short, start_offset=81, end_offset=121)]
         assert select_passages(pair, replace(limits, token_budget=460)) == pair
-        assert select_passages(pair, replace(limits, per_article=1)) == pair[:1]
+        assert select_passages(pair, replace(limits, per_source=1)) == pair[:1]
         assert select_passages(pair, replace(limits, token_budget=4)) == pair[1:]
         assert select_passages(pair, replace(limits, token_budget=3)) == []
         assert select_passages(pair, replace(limits, min_similarity=0.97)) == []
@@ -220,7 +224,7 @@ def test_search_candidates(indexed, postgres_settings, monkeypatch, tmp_path) ->
                 )
             )
         _, mixed = await search(limit=2)
-        assert [(row.article_id, row.chunk_id) for row in mixed] == [(2, 93), (1, 91)]
+        assert [(row.source_id, row.chunk_id) for row in mixed] == [(2, 93), (1, 91)]
 
         _, selected = await ranked_search(SelectionLimits(2, 1, 912, 0.96))
         assert selected == mixed
@@ -236,14 +240,15 @@ def test_search_candidates(indexed, postgres_settings, monkeypatch, tmp_path) ->
 
 
 def test_selection_boundaries() -> None:
-    first = ArticleCandidate(
-        article_id=1,
+    first = Candidate(
+        source_type=SourceType.ARTICLE,
+        source_id=1,
         upstream_id=64,
         title="النور",
         generation_id=73,
         chunk_id=90,
         chunk_index=0,
-        content="نور",
+        chunk_text="نور",
         section=None,
         start_offset=None,
         end_offset=None,
@@ -251,10 +256,10 @@ def test_selection_boundaries() -> None:
         distance=1.0,
     )
     limits = SelectionLimits(
-        top_n_chunks=2, per_article=2, token_budget=12, min_similarity=0.5
+        top_n_chunks=2, per_source=2, token_budget=12, min_similarity=0.5
     )
     duplicate = replace(first, chunk_id=91, chunk_index=1)
-    distinct = replace(first, chunk_id=92, chunk_index=2, content="الحق")
+    distinct = replace(first, chunk_id=92, chunk_index=2, chunk_text="الحق")
     # At exactly 0.5, missing offsets still permit distinct text from the same article.
     assert select_passages([first, duplicate, distinct], limits) == [first, distinct]
     below = replace(distinct, distance=1.00001)
@@ -264,14 +269,15 @@ def test_selection_boundaries() -> None:
 def test_selection_global_limit() -> None:
     # Three different sources fit the budget. Keep the first two in database order.
     rows = [
-        ArticleCandidate(
-            article_id=i,
+        Candidate(
+            source_type=SourceType.ARTICLE,
+            source_id=i,
             upstream_id=60 + i,
             title=f"مقال {i}",
             generation_id=70 + i,
             chunk_id=90 + i,
             chunk_index=0,
-            content="نور",
+            chunk_text="نور",
             section=None,
             start_offset=0,
             end_offset=3,
@@ -281,7 +287,7 @@ def test_selection_global_limit() -> None:
         for i in (1, 2, 3)
     ]
     limits = SelectionLimits(
-        top_n_chunks=2, per_article=1, token_budget=12, min_similarity=0
+        top_n_chunks=2, per_source=1, token_budget=12, min_similarity=0
     )
     assert select_passages(rows, limits) == rows[:2]
     assert select_passages([], limits) == []

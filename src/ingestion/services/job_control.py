@@ -1,25 +1,27 @@
-"""Apply operator cancellation and repair requests under the article job lock."""
+"""Apply operator cancellation and repair requests under the job lock."""
 
 from datetime import UTC, datetime
 
+from src.articles.models.storage import SourceType
 from src.core.diagnostics.debug import pr
 from src.core.persistence.dependencies import SessionFactory
 from src.ingestion.models.jobs import IngestionJobStatus, RepairStatus
-from src.ingestion.repositories.jobs import lock_article_job
+from src.ingestion.repositories.jobs import lock_ingestion_job
 
 
-async def request_article_cancellation(
+async def request_job_cancellation(
     session_factory: SessionFactory,
     *,
     job_id: int,
+    source_type: SourceType = SourceType.ARTICLE,
 ) -> IngestionJobStatus | None:
     """Request cancellation while preserving committed ingestion work."""
 
-    title = "ArticleIngestion.request_article_cancellation"
+    title = "Ingestion.request_job_cancellation"
     async with session_factory.begin() as session:
-        # 1. Lock the exact article job before changing its lifecycle.
+        # 1. Lock the exact job before changing its lifecycle.
         # A concurrent recovery or worker claim must serialize here.
-        job = await lock_article_job(session, job_id)
+        job = await lock_ingestion_job(session, job_id, source_type)
         if job is None:
             return None
         # 2. COMPLETED, FAILED and CANCELLED jobs retain their history.
@@ -69,14 +71,15 @@ async def request_article_cancellation(
     return job_status
 
 
-async def repair_article_job(
+async def repair_ingestion_job(
     session_factory: SessionFactory,
     *,
     job_id: int,
+    source_type: SourceType = SourceType.ARTICLE,
 ) -> RepairStatus | None:
-    """Close an abandoned article job after confirmed worker termination."""
+    """Close an abandoned job after confirmed worker termination."""
     async with session_factory.begin() as session:
-        job = await lock_article_job(session, job_id)
+        job = await lock_ingestion_job(session, job_id, source_type)
         if (
             job is None
             or job.status != IngestionJobStatus.RUNNING
@@ -96,6 +99,6 @@ async def repair_article_job(
 
     pr(
         {"job_id": job_id, "status": result.value},
-        "ArticleIngestion.repair_article_job",
+        "Ingestion.repair_ingestion_job",
     )
     return result

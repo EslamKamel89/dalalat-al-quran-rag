@@ -67,16 +67,16 @@ function articleSearch() {
   };
 }
 
-function articleReader() {
+function passageReader() {
   return {
     size: 2, highlight: false, notice: "",
     shareLink() {
       // Keep #chunk-2 when sharing a passage from the preview.
       return this.share({url: location.href}, "تم نسخ الرابط");
     },
-    shareArticle() {
+    shareText() {
       // innerText skips the hidden preview article and preserves visible line breaks.
-      return this.share({text: this.$refs.body.innerText}, "المشاركة غير متاحة. تم نسخ نص المقال.");
+      return this.share({text: this.$refs.body.innerText}, `المشاركة غير متاحة. تم نسخ نص ${this.$root.dataset.subject}.`);
     },
     async share(data, fallback) {
       if (!navigator.share || (navigator.canShare && !navigator.canShare(data))) {
@@ -90,7 +90,7 @@ function articleReader() {
         if (error.name !== "AbortError") this.notice = "تعذّرت المشاركة. جرّب النسخ بدلًا منها.";
       }
     },
-    async copyText(text, message = "تم نسخ نص المقال") {
+    async copyText(text, message = `تم نسخ نص ${this.$root.dataset.subject}`) {
       this.$refs.copyMenu.open = false;
       this.$refs.copyButton.focus();
       try {
@@ -105,7 +105,7 @@ function articleReader() {
 
 function readerPreview() {
   return {
-    ...articleReader(), chunk: 0, highlight: true,
+    ...passageReader(), chunk: 0, highlight: true,
     init() { this.select(); },
     select() {
       this.chunk = Number(/^#chunk-([123])$/.exec(location.hash)?.[1] || 0);

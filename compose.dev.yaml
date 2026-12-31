@@ -1,7 +1,7 @@
 services:
   api:
-    ports:
-      - "127.0.0.1:8123:8000"
+    # ports:
+    #   - "127.0.0.1:8123:8000"
     environment:
       APP_ENVIRONMENT: development
       APP_SHOW_OPENAPI: "${APP_SHOW_OPENAPI:-false}"
@@ -27,3 +27,12 @@ services:
       APP_PR_DEBUG: "${APP_PR_DEBUG:-false}"
     volumes:
       - ./src:/app/src:ro
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN: "${DEV_TUNNEL_TOKEN:-}"
+    depends_on:
+      api:
+        condition: service_healthy

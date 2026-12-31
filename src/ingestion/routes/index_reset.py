@@ -5,10 +5,11 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict
 
+from src.articles.models.storage import SourceType
 from src.articles.repositories.generations import reset_article_index
 from src.core.persistence.dependencies import SessionFactoryDep
 from src.ingestion.repositories.jobs import (
-    ArticleIngestionBusyError,
+    IngestionBusyError,
     require_idle_inventory,
 )
 
@@ -50,11 +51,11 @@ async def _reset_index(
     try:
         async with session_factory.begin() as session:
             # 2. Job 42 blocks both actions. New admissions wait for commit.
-            await require_idle_inventory(session)
+            await require_idle_inventory(session, SourceType.ARTICLE)
             # 3. Delete dependent rows and rewind milestones together.
             chunks, embeddings = await reset_article_index(
                 session, clear_html=operation == "cleaned"
             )
-    except ArticleIngestionBusyError as exc:
+    except IngestionBusyError as exc:
         raise HTTPException(409, "Article ingestion is active.") from exc
     return ResetResult(operation=operation, chunks=chunks, embeddings=embeddings)

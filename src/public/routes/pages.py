@@ -9,7 +9,7 @@ from fastapi.templating import Jinja2Templates
 
 from src.core.config.dependencies import SettingsDep
 from src.core.persistence.dependencies import SessionFactoryDep
-from src.retrieval.services.context import ArticleEvidence, retrieve_articles
+from src.retrieval.services.context import retrieve_articles
 from src.retrieval.services.search import MAX_QUESTION_CHARS, InvalidQuestion
 
 router = APIRouter(include_in_schema=False)
@@ -56,7 +56,7 @@ async def search_results(
     # Only a submitted question creates a public record. GETs and card clicks do not.
     headers = {"Cache-Control": "no-store"}
     try:
-        rows: list[ArticleEvidence] = await retrieve_articles(
+        rows = await retrieve_articles(
             question,
             channel="public",
             settings=settings,
@@ -74,7 +74,7 @@ async def search_results(
         context={
             "question": question,
             "rows": rows,
-            "article_count": len({row.article_id for row in rows}),
+            "article_count": len({row.source_id for row in rows}),
         },
         headers=headers,
     )

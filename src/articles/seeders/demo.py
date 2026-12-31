@@ -20,9 +20,10 @@ from src.articles.schemas.ioqs import IOQSArticle
 from src.articles.services.chunk_processing import _store_chunk_generation
 from src.articles.services.chunking import ArticleChunk, chunk_article
 from src.articles.services.cleaning import clean_article_html
+from src.articles.services.handler import ArticleHandler
 from src.articles.services.lifecycle import MirrorAction
 from src.articles.services.mirroring import apply_article_fields
-from src.articles.services.passages import extract_passages
+from src.ingestion.services.passages import extract_passages
 from src.core.config.settings import Settings, get_settings
 from src.core.diagnostics.debug import pr
 from src.core.persistence.database import create_database_engine, create_session_factory
@@ -53,18 +54,21 @@ async def seed_demo(settings: Settings) -> None:
                 session, selector=settings.active_embedding_model
             )
         # Finish IOQS reads before taking the inventory lock for the single insert.
-        incoming, html, chunks = await choose_article(settings, model)
+        record, html, chunks = await choose_article(settings, model)
+        incoming = ArticleHandler().map_record(record)
         async with sessions.begin() as session:
             await require_idle_inventory(session)
-            existing = select(Article.id).where(Article.upstream_id == incoming.id)
+            existing = select(Article.id).where(
+                Article.upstream_id == incoming.upstream_id
+            )
             if (await session.exec(existing)).first() is not None:
                 raise ValueError(
-                    f"IOQS article {incoming.id} already exists. Nothing changed."
+                    f"IOQS article {incoming.upstream_id} already exists. Nothing changed."
                 )
 
             article = Article(
-                upstream_id=incoming.id,
-                name=incoming.name,
+                upstream_id=incoming.upstream_id,
+                name=incoming.title,
                 cleaned_html=html,
                 last_ingestion_time=datetime.now(UTC),
                 indexing_status=ArticleIndexingStatus.CLEANED,
@@ -72,9 +76,11 @@ async def seed_demo(settings: Settings) -> None:
             apply_article_fields(article, incoming)
             session.add(article)
             await session.flush()
+            if article.id is None:
+                raise RuntimeError("A seeded article must have a persisted local ID")
             # IOQS 1753 now has local id 42. Only this new article owns the demo chunks.
             chunks = [
-                replace(chunk, source_id=article.id, upstream_id=incoming.id)
+                replace(chunk, source_id=article.id, upstream_id=incoming.upstream_id)
                 for chunk in chunks
             ]
             for failed in (True, False):
@@ -144,8 +150,8 @@ async def seed_demo(settings: Settings) -> None:
                         job_id=job.id,
                         source_type=SourceType.ARTICLE,
                         source_id=article.id,
-                        upstream_id=incoming.id,
-                        title=incoming.name,
+                        upstream_id=incoming.upstream_id,
+                        title=incoming.title,
                         action=(
                             MirrorAction.INSERT if failed else MirrorAction.UNCHANGED
                         ),
@@ -159,7 +165,7 @@ async def seed_demo(settings: Settings) -> None:
             "ArticleDemo",
         )
         print(
-            f"Seeded article {article.id} (IOQS {incoming.id}), active generation {generation.id}, "
+            f"Seeded article {article.id} (IOQS {incoming.upstream_id}), active generation {generation.id}, "
             f"one failed and one complete build with {len(stored)} chunks each and synthetic vectors."
         )
     finally:

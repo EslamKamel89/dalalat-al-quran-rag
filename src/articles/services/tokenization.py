@@ -1,31 +1,22 @@
-from functools import lru_cache
+"""The article input contract for indexing, publication and diagnostics."""
 
-import tiktoken
-from tiktoken import Encoding
+from functools import partial
 
-from src.core.diagnostics.debug import pr
+from src.articles.models.storage import SourceType
+from src.ingestion.services.chunk_rules import ChunkRules
 
 
-@lru_cache(maxsize=8)
-def get_tokenizer(encoding_name: str) -> Encoding:
-    """Load the tokenizer used by the configured embedding model."""
-    # Job 42 and job 43 can reuse the same encoding_name without sharing
-    # either job's model ID, input limit or provider resources.
-    encoding = tiktoken.get_encoding(encoding_name)
-    pr(
-        {
-            "status": "loaded",
-            "encoding": encoding.name,
-        },
-        "Tokenization.get_tokenizer",
+def article_chunk_rules(article_title: str, input_format_version: str) -> ChunkRules:
+    # Bind the title once. Every trial range and stored chunk uses the same
+    # format, even when the section changes within article 17.
+    return ChunkRules(
+        source_type=SourceType.ARTICLE,
+        build_input=partial(
+            build_embedding_input,
+            article_title=article_title,
+            input_format_version=input_format_version,
+        ),
     )
-
-    return encoding
-
-
-def count_tokens(text: str, *, encoding: str) -> int:
-    """Count ordinary text tokens without interpreting special tokens."""
-    return len(get_tokenizer(encoding).encode_ordinary(text))
 
 
 def build_embedding_input(

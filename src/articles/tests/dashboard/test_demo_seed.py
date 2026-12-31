@@ -236,7 +236,7 @@ def test_bounded_selection(database, demo_settings, monkeypatch, available):
 @pytest.mark.parametrize("queued", [True, False])
 def test_demo_refuses_active_ingestion(database, demo_settings, queued):
     from src.ingestion.models.jobs import IngestionMode
-    from src.ingestion.repositories.jobs import ArticleIngestionBusyError
+    from src.ingestion.repositories.jobs import IngestionBusyError
     from src.ingestion.services.jobs import start_ingestion_job
 
     run, sessions = database
@@ -250,7 +250,7 @@ def test_demo_refuses_active_ingestion(database, demo_settings, queued):
             page_size=2,
             queue_only=queued,
         )
-        with pytest.raises(ArticleIngestionBusyError):
+        with pytest.raises(IngestionBusyError):
             await demo.seed_demo(settings)
         async with sessions() as session:
             (job,) = (await session.exec(select(IngestionJob))).all()

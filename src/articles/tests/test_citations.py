@@ -46,17 +46,43 @@ def test_article_citation_by_upstream_id(dashboard: Dashboard) -> None:
         assert "مقال 64" in response.text and "مقال 99" not in response.text
         assert "private source" not in response.text
         # Local article 17 links to the original by its upstream ID, 64.
-        header = BeautifulSoup(response.text, "html.parser").select_one("header nav")
+        reader = BeautifulSoup(response.text, "html.parser")
+        assert reader.select_one(
+            'html[dir="rtl"][lang="ar"] section[data-subject="المقال"][x-data="passageReader()"]'
+        )
+        assert "نسخ نص المقال" in reader.text and "مشاركة نص المقال" in reader.text
+        assert not reader.select_one('input[x-model="highlight"]')
+        header = reader.select_one("header nav")
         assert header and header.select_one('a[href="/search"]')
         original = header.select_one('a[href="https://dalalat.org/#/articles/64"]')
         assert original and original["target"] == "_blank"
         assert "noopener" in original["rel"] and "noreferrer" in original["rel"]
+        # Both /64 and /0064 resolve to the same canonical upstream link.
+        padded = await client.get("/articles/0064")
+        assert (
+            padded.status_code == 200
+            and 'href="https://dalalat.org/#/articles/64"' in padded.text
+        )
         for invalid in ("17", "0", "-1", "abc", str(2**63)):
             assert (await client.get(f"/articles/{invalid}")).status_code == 404
 
         async with sessions.begin() as db:
             article = await db.get(Article, 17)
             assert article
+            article.cleaned_html = "<script>unsafe()</script>"
+
+        unavailable = await client.get("/articles/64")
+        assert unavailable.status_code == 404
+        assert "https://dalalat.org/#/articles/" not in unavailable.text
+        assert (
+            "private source" not in unavailable.text
+            and "unsafe()" not in unavailable.text
+        )
+
+        async with sessions.begin() as db:
+            article = await db.get(Article, 17)
+            assert article
+            article.cleaned_html = "<p>نص 64</p>"
             article.deleted_at = STAMP
         removed = await client.get("/articles/64")
         assert removed.status_code == 410

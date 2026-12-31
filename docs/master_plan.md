@@ -8,11 +8,11 @@
 | 10 | Public search, question API and private history | Search and API agree on ranked passages. Only operators can inspect history. |
 | 11 | [MCP server and private ChatGPT integration](step_11/checkpoints.md) | [Complete · 2026-12-26](step_11/progress.md#private-testing) |
 | 12 | [AWS EC2 release](#12-prepare-production-and-deploy-to-aws-ec2) | [Complete · 2026-12-26](step_12/progress.md) · [Deferred verification](step_12/progress.md#deferred-verification) |
-| 13 | [Generalize the article flow](step_13/checkpoints.md) | Article parity across ingestion, retrieval and UI, with a smaller MCP payload and citations for used evidence only |
+| 13 | [Generalize the article flow](step_13/checkpoints.md) | [Complete locally · 2026-12-30](progress.md#notes) · Article regression and Compose checks passed |
 | 14 | [Connect tags](step_14/checkpoints.md) | End-to-end tag checks and combined Steps 13–14 release on EC2 |
 | 15 | [Connect verse explanations](step_15/checkpoints.md) | Three independent search tabs, three resource tools and one combined MCP tool |
 
-**Next after Step 12.** Begin with [Step 13.1](step_13/checkpoints.md#131-establish-the-article-baseline-and-handler). The [former Steps 13 and 14](archive/steps_13_14.md) are archived without a scheduled date.
+**Step 13 is complete locally.** Next is [14.1 — Map and persist tags](step_14/checkpoints.md#141-map-and-persist-tags). The [former Steps 13 and 14](archive/steps_13_14.md) are archived without a scheduled date.
 
 Testing is mandatory inside every step. [Steps 1–8](#completed-history) and accepted [Step 9 checkpoints](step_09/progress.md) retain their original numbering. The [specification](spec.md) defines behavior and [progress](progress.md) records evidence.
 

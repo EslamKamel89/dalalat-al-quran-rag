@@ -4,16 +4,14 @@ from time import perf_counter
 import httpx
 from pydantic import ValidationError
 
-from src.articles.clients.pagination import (
-    IOQSError,
-    IOQSPaginationError as IOQSPaginationError,
-    validate_inventory_coverage,
-    validate_inventory_page,
-    validate_page_metadata,
-)
-from src.articles.schemas.ioqs import IOQSArticlePage
+from src.articles.models.storage import SourceType
+from src.articles.schemas.ioqs import IOQSArticle, IOQSArticlePage
 from src.core.config.settings import Settings
 from src.core.diagnostics.debug import pr
+from src.ingestion.schemas.ioqs import IOQSPage
+from src.ingestion.services.pagination import IOQSError
+from src.ingestion.services.pagination import IOQSPaginationError as IOQSPaginationError
+from src.ingestion.services.pagination import inventory_pages, validate_page_metadata
 
 ARTICLES_URL = "https://ioqs.org/control-panel/api/v1/get-mcp-articles"
 
@@ -208,101 +206,10 @@ class IOQSArticleClient:
 
         return result
 
-    def validate_page(
-        self,
-        result: IOQSArticlePage,
-        expected_page: int,
-    ) -> None:
-        validate_page_metadata(result, expected_page, self.page_size)
-
-    async def iter_pages(self) -> AsyncIterator[IOQSArticlePage]:
-        title = "IOQSArticleClient.iter_pages.inventory"
-
-        page_number = 1
-        expected_total: int | None = None
-        seen_ids: set[int] = set()
-        started_at = perf_counter()
-
-        pr(
-            {
-                "status": "started",
-                "page_size": self.page_size,
-            },
-            title,
+    def validate_page(self, result: IOQSPage[IOQSArticle], expected_page: int) -> None:
+        validate_page_metadata(
+            result, expected_page, self.page_size, SourceType.ARTICLE
         )
 
-        try:
-            while True:
-                result = await self.fetch_page(page_number)
-
-                self.validate_page(result, page_number)
-
-                if expected_total is None:
-                    expected_total = result.total
-
-                    pr(
-                        {
-                            "total_articles": expected_total,
-                            "total_pages": result.last_page,
-                        },
-                        "IOQSArticleClient.iter_pages.baseline",
-                    )
-
-                # With seen_ids={17, 18}, a second page containing 18 fails
-                # before its records reach the mirror or change seen_ids.
-                page_ids = validate_inventory_page(
-                    result, page_number, expected_total, seen_ids
-                )
-                seen_ids.update(page_ids)
-
-                progress = (
-                    len(seen_ids) / expected_total * 100 if expected_total else 100.0
-                )
-
-                pr(
-                    {
-                        "status": "success",
-                        "page": page_number,
-                        "last_page": result.last_page,
-                        "article_ids": sorted(page_ids),
-                        "received": len(seen_ids),
-                        "remaining": expected_total - len(seen_ids),
-                        "total": expected_total,
-                        "progress_percent": round(progress, 2),
-                    },
-                    "IOQSArticleClient.iter_pages.progress",
-                )
-
-                yield result
-
-                if page_number == result.last_page:
-                    break
-
-                page_number += 1
-
-            validate_inventory_coverage(seen_ids, expected_total)
-
-        except IOQSError as exc:
-            pr(
-                {
-                    "status": "failed",
-                    "page": page_number,
-                    "received": len(seen_ids),
-                    "expected": expected_total,
-                    "error_type": type(exc).__name__,
-                    "duration_seconds": round(perf_counter() - started_at, 2),
-                },
-                title,
-            )
-
-            raise
-
-        pr(
-            {
-                "status": "success",
-                "pages": page_number,
-                "records": len(seen_ids),
-                "duration_seconds": round(perf_counter() - started_at, 2),
-            },
-            title,
-        )
+    def iter_pages(self) -> AsyncIterator[IOQSPage[IOQSArticle]]:
+        return inventory_pages(self.fetch_page, self.validate_page, SourceType.ARTICLE)

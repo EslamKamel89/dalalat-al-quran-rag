@@ -2,6 +2,7 @@
 
 from datetime import UTC, datetime
 
+from src.articles.models.storage import SourceType
 from src.core.diagnostics.debug import pr
 from src.core.persistence.dependencies import SessionFactory
 from src.ingestion.models.jobs import (
@@ -10,7 +11,7 @@ from src.ingestion.models.jobs import (
     IngestionMode,
     IngestionPhase,
 )
-from src.ingestion.repositories.jobs import get_article_job
+from src.ingestion.repositories.jobs import get_ingestion_job
 
 
 class IngestionCancelled(Exception):
@@ -18,11 +19,15 @@ class IngestionCancelled(Exception):
 
 
 async def check_phase_entry(
-    session_factory: SessionFactory, *, job_id: int, phase: IngestionPhase
+    session_factory: SessionFactory,
+    *,
+    job_id: int,
+    phase: IngestionPhase,
+    source_type: SourceType = SourceType.ARTICLE,
 ) -> None:
     """Verify the locked job before starting the next phase."""
     async with session_factory.begin() as session:
-        job = await get_article_job(session, job_id)
+        job = await get_ingestion_job(session, job_id, source_type)
         if not is_phase_active(job, phase):
             raise RuntimeError("Processing phase is not active")
         # Job 42 cancelled between PREPARE and CHUNK must not pin a model.
@@ -52,7 +57,7 @@ def is_phase_active(
     if phase not in phases:
         return False
 
-    # Job 42 must finish synchronization before processing local articles.
+    # Job 42 must finish synchronization before processing local records.
     # SYNCHRONIZE requires an incomplete inventory.
     if phase == IngestionPhase.SYNCHRONIZE:
         return not job.inventory_complete
@@ -73,11 +78,15 @@ def check_cancellation(job: IngestionJob) -> None:
 
 
 async def cancel_ingestion_job(
-    session_factory: SessionFactory, *, job_id: int, phase: IngestionPhase
+    session_factory: SessionFactory,
+    *,
+    job_id: int,
+    phase: IngestionPhase,
+    source_type: SourceType = SourceType.ARTICLE,
 ) -> None:
     """Finalize the request after the interrupted transaction has rolled back."""
     async with session_factory.begin() as session:
-        job = await get_article_job(session, job_id)
+        job = await get_ingestion_job(session, job_id, source_type)
         if not is_phase_active(job, phase) or job.cancellation_requested_at is None:
             return
 
@@ -87,7 +96,7 @@ async def cancel_ingestion_job(
 
     pr(
         {"job_id": job_id, "phase": phase.value, "status": "cancelled"},
-        "ArticleIngestion.cancel_ingestion_job",
+        "Ingestion.cancel_ingestion_job",
     )
 
 
@@ -96,6 +105,7 @@ async def finish_processing_phase(
     *,
     job_id: int,
     phase: IngestionPhase,
+    source_type: SourceType = SourceType.ARTICLE,
 ) -> None:
     """Advance one successfully drained local pass, including an empty pass."""
     from src.ingestion.services.ingestion import resolve_phases
@@ -105,7 +115,7 @@ async def finish_processing_phase(
 
     async with session_factory.begin() as session:
         # 1. A second PREPARE finisher for job_id=42 sees CHUNK after waiting.
-        job = await get_article_job(session, job_id)
+        job = await get_ingestion_job(session, job_id, source_type)
         if not is_phase_active(job, phase):
             raise RuntimeError("Processing phase is not active")
 
@@ -131,7 +141,7 @@ async def finish_processing_phase(
             "phase": current_phase,
             "status": status,
         },
-        "ArticleIngestion.finish_processing_phase",
+        "Ingestion.finish_processing_phase",
     )
 
 
@@ -140,11 +150,12 @@ async def fail_ingestion_job(
     *,
     job_id: int,
     phase: IngestionPhase,
+    source_type: SourceType = SourceType.ARTICLE,
 ) -> None:
     """Fail only the expected active phase after a systemic error."""
     async with session_factory.begin() as session:
         # Job 42 already reached CHUNK. A delayed PREPARE error changes nothing.
-        job = await get_article_job(session, job_id)
+        job = await get_ingestion_job(session, job_id, source_type)
         if not is_phase_active(job, phase):
             return
 
@@ -154,5 +165,5 @@ async def fail_ingestion_job(
 
     pr(
         {"job_id": job_id, "phase": phase.value, "status": "failed"},
-        "ArticleIngestion.fail_ingestion_job",
+        "Ingestion.fail_ingestion_job",
     )

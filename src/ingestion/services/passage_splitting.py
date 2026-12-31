@@ -5,20 +5,17 @@ import regex
 from langchain_core.documents import Document
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
-from src.articles.services.passages import (
-    HEADING_TAGS,
-    PASSAGE_SEPARATOR,
-    get_metadata,
-)
-from src.articles.services.tokenization import build_embedding_input, count_tokens
 from src.embeddings.repositories.embeddings import EmbeddingConfiguration
+from src.ingestion.services.chunk_rules import ChunkRules
+from src.ingestion.services.passages import PASSAGE_SEPARATOR, get_metadata
+from src.ingestion.services.tokenization import count_tokens
 
 
 def prepare_passage_groups(
     *,
     configuration: EmbeddingConfiguration,
     passages: list[Document],
-    article_title: str,
+    rules: ChunkRules,
     chunk_size: int,
 ) -> list[list[Document]]:
     """Group passages by explicit headings and split oversized passages."""
@@ -29,13 +26,13 @@ def prepare_passage_groups(
         metadata["token_count"] = count_tokens(
             passage.page_content, encoding=configuration.encoding
         )
-        if metadata["element_type"] in HEADING_TAGS and current_group:
+        if metadata["element_type"] in rules.heading_tags and current_group:
             groups.append(current_group)
             current_group = []
         parts: list[Document] = _split_oversized_passage(
             configuration=configuration,
             passage=passage,
-            article_title=article_title,
+            rules=rules,
             chunk_size=chunk_size,
         )
         current_group.extend(parts)
@@ -73,25 +70,21 @@ def _split_oversized_passage(
     *,
     configuration: EmbeddingConfiguration,
     passage: Document,
-    article_title: str,
+    rules: ChunkRules,
     chunk_size: int,
 ) -> list[Document]:
     """Split a passage only when its complete embedding input is oversized."""
     metadata = get_metadata(passage)
     section = metadata["section"]
     content = passage.page_content
-    embedding_input = build_embedding_input(
-        input_format_version=configuration.input_format_version,
-        article_title=article_title,
+    embedding_input = rules.build_input(
         section=section,
         content=content,
     )
     if count_tokens(embedding_input, encoding=configuration.encoding) <= chunk_size:
         return [passage]
 
-    prefix = build_embedding_input(
-        input_format_version=configuration.input_format_version,
-        article_title=article_title,
+    prefix = rules.build_input(
         section=section,
         content="",
     )
@@ -109,7 +102,7 @@ def _split_oversized_passage(
         configuration=configuration,
         passage=passage,
         parts=parts,
-        article_title=article_title,
+        rules=rules,
         chunk_size=chunk_size,
     )
 
@@ -180,7 +173,7 @@ def _build_split_documents(
     configuration: EmbeddingConfiguration,
     passage: Document,
     parts: list[str],
-    article_title: str,
+    rules: ChunkRules,
     chunk_size: int,
 ) -> list[Document]:
     """Create split documents with exact source offsets and token counts."""
@@ -190,9 +183,7 @@ def _build_split_documents(
     current_offset = metadata["start_offset"]
 
     for part in parts:
-        embedding_input = build_embedding_input(
-            input_format_version=configuration.input_format_version,
-            article_title=article_title,
+        embedding_input = rules.build_input(
             section=metadata["section"],
             content=part,
         )

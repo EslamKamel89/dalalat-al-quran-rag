@@ -1,7 +1,7 @@
 from enum import StrEnum
 
 from src.articles.models.storage import Article
-from src.articles.schemas.ioqs import IOQSArticle
+from src.articles.services.handler import ArticleInput
 
 
 class MirrorAction(StrEnum):
@@ -15,7 +15,7 @@ class MirrorAction(StrEnum):
 
 def classify_article(
     existing: Article | None,
-    incoming: IOQSArticle,
+    incoming: ArticleInput,
 ) -> MirrorAction:
     if existing is None:
         return MirrorAction.INSERT

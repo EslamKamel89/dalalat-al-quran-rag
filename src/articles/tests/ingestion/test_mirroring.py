@@ -16,6 +16,7 @@ from src.articles.repositories.articles import (
     get_article_inventory,
 )
 from src.articles.schemas.ioqs import IOQSArticle
+from src.articles.services.handler import ArticleHandler
 from src.articles.services.lifecycle import MirrorAction
 from src.articles.services.mirroring import (
     ArticleSnapshotConflict,
@@ -23,6 +24,8 @@ from src.articles.services.mirroring import (
 )
 from src.articles.services.scan_reports import get_article_scan_result
 from src.articles.tests.ingestion.ioqs import VERSION, record, scan
+from src.ingestion.schemas.resources import ResourceInput
+from src.ingestion.services.resources import ordered_inputs
 from src.ingestion.tests.storage.database import (
     database,
     postgres_settings,
@@ -139,7 +142,9 @@ def test_restore_and_delayed_writes(database, updated_at):
         with pytest.raises(ArticleSnapshotConflict):
             async with sessions.begin() as session:
                 await mirror_article(
-                    session, IOQSArticle.model_validate(incoming), live
+                    session,
+                    ArticleHandler().map_record(IOQSArticle.model_validate(incoming)),
+                    live,
                 )
         assert (await scan(sessions, incoming)).restored == 1
         article = await stored(sessions, 1)
@@ -158,7 +163,9 @@ def test_restore_and_delayed_writes(database, updated_at):
         with pytest.raises(ArticleSnapshotConflict):
             async with sessions.begin() as session:
                 await mirror_article(
-                    session, IOQSArticle.model_validate(tombstone), deleted
+                    session,
+                    ArticleHandler().map_record(IOQSArticle.model_validate(tombstone)),
+                    deleted,
                 )
 
     run(verify())
@@ -173,6 +180,7 @@ def test_cleanup_preserves_history(database, change):
         now = datetime.now(UTC)
         async with sessions.begin() as session:
             article = await get_article_by_upstream_id(session, 1)
+            assert article is not None and article.id is not None
             generation = DocumentGeneration(
                 source_type=SourceType.ARTICLE,
                 source_id=article.id,
@@ -191,6 +199,7 @@ def test_cleanup_preserves_history(database, change):
             )
             session.add_all([generation, model])
             await session.flush()
+            assert generation.id is not None and model.id is not None
             article.active_generation_id = generation.id
             article.cleaned_html = "<p>text</p>"
             article.indexing_status = ArticleIndexingStatus.INDEXED
@@ -203,6 +212,7 @@ def test_cleanup_preserves_history(database, change):
             )
             session.add(chunk)
             await session.flush()
+            assert chunk.id is not None
             session.add(
                 ChunkEmbedding(
                     chunk_id=chunk.id,
@@ -216,6 +226,7 @@ def test_cleanup_preserves_history(database, change):
                 await scan(sessions)
         async with sessions() as session:
             same = await get_article_by_upstream_id(session, 1)
+            assert same is not None
             assert same.indexing_status == ArticleIndexingStatus.INDEXED
             assert same.active_generation_id == generation.id
             assert same.cleaned_html == "<p>text</p>"
@@ -255,3 +266,73 @@ def test_cleanup_preserves_history(database, change):
         assert await get_article_scan_result(sessions, original.job_id) == original
 
     run(verify())
+
+
+def test_article_fields_survive_mirroring(database) -> None:
+    run, sessions = database
+    # Upstream 817 is unrelated to the database-assigned article_id.
+    original = record(
+        817,
+        description=None,
+        created_at=None,
+        updated_at=None,
+        parent=31,
+        seq=7,
+        series=4,
+        enabled=1,
+    )
+    report = run(scan(sessions, original))
+    article = run(stored(sessions, 817))
+    assert article is not None and article.id is not None
+    assert report.items[0].article_id == article.id
+    assert article.name == "مقال 817"
+    assert article.description is article.created_at is article.updated_at is None
+    assert (article.parent, article.seq, article.series, article.enabled) == (
+        31,
+        7,
+        4,
+        True,
+    )
+
+    revised = record(817, name="عنوان جديد", updated_at=FUTURE, seq=None, series=None)
+    report = run(scan(sessions, revised))
+    saved = run(stored(sessions, 817))
+    assert saved is not None and saved.id == article.id
+    assert report.updated == 1
+    assert (saved.name, saved.description) == ("عنوان جديد", "<p>نص</p>")
+    assert saved.updated_at == datetime.fromisoformat(FUTURE)
+    assert saved.created_at == datetime.fromisoformat(VERSION)
+    assert saved.parent is saved.seq is saved.series is None
+    assert saved.enabled is False
+
+
+def test_overlapping_resource_inputs() -> None:
+    class LabelHandler:
+        def map_record(self, record: tuple[int, str]) -> ResourceInput[None]:
+            identity, label = record
+            return ResourceInput(
+                source_type=SourceType.TAG,
+                upstream_id=identity,
+                title=label,
+                html=None,
+                created_at=None,
+                updated_at=datetime.fromisoformat(VERSION),
+                deleted_at=None,
+                metadata=None,
+            )
+
+    articles = ordered_inputs(
+        ArticleHandler(),
+        tuple(IOQSArticle.model_validate(record(i)) for i in (818, 817)),
+    )
+    labels = ordered_inputs(LabelHandler(), ((818, "ثان"), (817, "أول")))
+    assert [item.upstream_id for item in articles] == [817, 818]
+    assert [item.upstream_id for item in labels] == [817, 818]
+    by_source = {
+        (item.source_type, item.upstream_id): item for item in articles + labels
+    }
+    assert len(by_source) == 4
+    article = by_source[SourceType.ARTICLE, 817]
+    label = by_source[SourceType.TAG, 817]
+    assert (article.title, article.html) == ("مقال 817", "<p>نص</p>")
+    assert (label.title, label.html) == ("أول", None)

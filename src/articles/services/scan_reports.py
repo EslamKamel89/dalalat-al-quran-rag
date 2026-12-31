@@ -2,18 +2,17 @@
 
 from dataclasses import dataclass
 
+from src.articles.models.storage import SourceType
 from src.articles.repositories.articles import ArticleSnapshot
 from src.articles.services.lifecycle import MirrorAction
 from src.core.persistence.dependencies import SessionFactory
 from src.ingestion.models.jobs import (
-    IngestionJob,
     IngestionJobItem,
     IngestionJobStatus,
     IngestionMode,
     IngestionPhase,
 )
-from src.ingestion.repositories.job_items import get_article_items
-from src.ingestion.repositories.jobs import get_article_job
+from src.ingestion.repositories.job_items import read_scan_history
 
 
 @dataclass(frozen=True, slots=True)
@@ -113,8 +112,8 @@ async def get_article_scan_result(
     session_factory: SessionFactory, job_id: int
 ) -> ArticleScanResult:
     async with session_factory.begin() as session:
-        job: IngestionJob = await get_article_job(session, job_id)
-        rows: list[IngestionJobItem] = await get_article_items(session, job_id)
+        history = await read_scan_history(session, job_id, SourceType.ARTICLE)
+        job = history.job
         return ArticleScanResult(
             job_id=job_id,
             status=job.status,
@@ -132,8 +131,7 @@ async def get_article_scan_result(
                     failed=row.failed,
                     failed_phase=row.failed_phase,
                 )
-                for row in rows
-                if not row.is_missing and not row.local_only
+                for row in history.observations
             ),
             local_items=tuple(
                 ArticleScanItem(
@@ -145,13 +143,11 @@ async def get_article_scan_result(
                     failed_phase=row.failed_phase,
                     incompatible_generation_id=row.incompatible_generation_id,
                 )
-                for row in rows
-                if row.local_only
+                for row in history.local
             ),
             missing=tuple(
                 MissingArticle(row.upstream_id, row.title, build_missing_snapshot(row))
-                for row in rows
-                if row.is_missing
+                for row in history.missing
             ),
         )
 

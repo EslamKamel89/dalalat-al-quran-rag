@@ -51,7 +51,13 @@ class Passage:
 async def current_passages(
     db: AsyncSession, matches: list[SavedMatch]
 ) -> dict[int, Passage]:
-    if not matches:
+    # Only article matches may be resolved against the article mirror.
+    article_chunk_ids = [
+        match["chunk_id"]
+        for match in matches
+        if match.get("source_type", SourceType.ARTICLE) == SourceType.ARTICLE
+    ]
+    if not article_chunk_ids:
         return {}
     # If 91 has disappeared, only 17 resolves. The template still renders both saved ranks.
     chunk, generation = DocumentChunk, DocumentGeneration
@@ -60,7 +66,7 @@ async def current_passages(
         .join(generation, col(generation.id) == chunk.generation_id)
         .join(Article, col(Article.id) == chunk.source_id)
         .where(
-            col(chunk.id).in_([match["chunk_id"] for match in matches]),
+            col(chunk.id).in_(article_chunk_ids),
             col(chunk.source_type) == SourceType.ARTICLE,
             col(generation.source_type) == SourceType.ARTICLE,
             col(generation.source_id) == chunk.source_id,

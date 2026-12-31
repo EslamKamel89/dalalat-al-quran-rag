@@ -195,7 +195,7 @@ def test_session_actions(browser):
     headers = {"X-CSRF-Token": client.cookies["admin_csrf"]}
     path = "/ingestion/articles/jobs/42/cancel"
     with patch(
-        "src.ingestion.routes.job_control.request_article_cancellation",
+        "src.ingestion.routes.job_control.request_job_cancellation",
         return_value="cancelled",
     ) as cancel:
         assert client.post(path).status_code == 403

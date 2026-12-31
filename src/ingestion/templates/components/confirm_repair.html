@@ -8,7 +8,7 @@
             @click="$refs.repair.showModal()">
         Repair abandoned job
     </button>
-    {% set endpoint = url_for("repair_article_ingestion", job_id=job.id).path %}
+    {% set endpoint = url_for(resource.repair_route, job_id=job.id).path %}
     {% set return_url = list_url ~ "?page=" ~ history.page %}
     {% call confirm_action("Are you sure you want to repair job #" ~ job.id ~ "?", "Yes, repair job", endpoint, return_url, "repair", job.id) %}
         <input type="hidden" name="worker_stopped" value="true">

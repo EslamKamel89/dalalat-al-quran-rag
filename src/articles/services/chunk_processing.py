@@ -25,14 +25,14 @@ from src.articles.services.mirroring import (
     ArticleSnapshotConflict,
     validate_article_snapshot,
 )
-from src.articles.services.passages import extract_passages, get_metadata
+from src.ingestion.services.passages import extract_passages
 from src.articles.services.preparation import load_article_for_indexing
 from src.core.config.settings import Settings
 from src.core.diagnostics.debug import pr
 from src.core.persistence.dependencies import SessionFactory
 from src.ingestion.models.jobs import IngestionPhase
 from src.ingestion.repositories.job_items import set_processing_item_failure
-from src.ingestion.repositories.jobs import get_article_job
+from src.ingestion.repositories.jobs import get_ingestion_job
 from src.ingestion.services.job_lifecycle import check_phase_entry, is_phase_active
 from src.embeddings.repositories.embeddings import EmbeddingConfiguration
 
@@ -44,7 +44,7 @@ async def chunk_articles(
     settings: Settings,
     configuration: EmbeddingConfiguration,
 ) -> None:
-    """Build inactive generations during run_ingestion's CHUNK phase."""
+    """Build inactive generations during the CHUNK phase."""
     after_article_id = None
     while True:
         # Job 42 includes unchanged CLEANED article 17, but not SKIPPED 18.
@@ -115,7 +115,7 @@ async def chunk_articles(
 async def _require_chunking(
     session: AsyncSession, job_id: int, configuration: EmbeddingConfiguration
 ) -> None:
-    job = await get_article_job(session, job_id)
+    job = await get_ingestion_job(session, job_id)
     if (
         not is_phase_active(job, IngestionPhase.CHUNK)
         or job.embedding_model_id != configuration.id
@@ -131,17 +131,14 @@ def _chunk_prepared_article(
     configuration: EmbeddingConfiguration,
 ) -> list[ArticleChunk]:
     """Build chunks from the sanitized HTML supplied by the chunking pass."""
-    passages: list[Document] = extract_passages(cleaned_html)
+    passages: list[Document] = extract_passages(
+        cleaned_html,
+        source_type=SourceType.ARTICLE,
+        source_id=candidate.snapshot.article_id,
+        upstream_id=candidate.upstream_id,
+    )
     if not passages:
         raise ValueError("Indexable article produced no readable passages")
-    for passage in passages:
-        get_metadata(passage).update(
-            {
-                "source_type": SourceType.ARTICLE.value,
-                "source_id": candidate.snapshot.article_id,
-                "upstream_id": candidate.upstream_id,
-            }
-        )
     pr(
         {
             "status": "success",
@@ -249,7 +246,8 @@ async def _store_chunk_generation(
         raise RuntimeError("Missing generation ID")
     for index, chunk in enumerate(chunks):
         if (
-            chunk.source_id != article.id
+            chunk.source_type != SourceType.ARTICLE
+            or chunk.source_id != article.id
             or chunk.upstream_id != article.upstream_id
             or chunk.chunk_index != index
         ):

@@ -58,7 +58,7 @@ playground() {
 
 Build the [frontend assets](#frontend-assets) before starting Compose if the generated files are missing or outdated.
 
-**1. Configure the environment.** Create `.env` only if absent. Set `POSTGRES_PASSWORD` in it before continuing.
+**1. Configure the environment.** Create `.env` only if absent. Set `POSTGRES_PASSWORD` in it before continuing. For the full development stack, configure [development dashboard access](#development-dashboard-access) first.
 
 ```bash
 if [ ! -f .env ]; then cp .env.example .env; fi
@@ -72,7 +72,13 @@ dev_init
 
 This builds the API and worker, waits for PostgreSQL, applies migrations, seeds system data, checks the revision and schema, then starts the full stack. Each step runs only if the previous one succeeded. The [system seeder](src/core/seeders/system.py) installs model defaults. It does not ingest articles.
 
-**3. Verify startup.** Expect healthy API, PostgreSQL and Redis containers and a running worker. The worker can consume previously queued jobs immediately. Open [the health endpoint](http://127.0.0.1:8123/health). Only the development override publishes the API on the host.
+**3. Verify startup.** Expect healthy API, PostgreSQL and Redis containers and a running worker. The worker can consume previously queued jobs immediately. Check `/health` on the development hostname. To verify the API inside Compose independently of the tunnel, run
+
+```bash
+dev exec -T api python -c "from urllib.request import urlopen; print(urlopen('http://127.0.0.1:8000/health', timeout=5).status)"
+```
+
+Expect HTTP 200.
 
 ## One-time article demo
 
@@ -86,7 +92,7 @@ dev run --rm --no-deps api python -m src.articles.seeders.demo
 
 The command checks at most three upstream pages, preferring 3–5 natural chunks and otherwise choosing the closest available count to four. It prints the article IDs, active generation ID and chunk count per build. It creates no model, calls no embedding provider and publishes no job. A duplicate upstream ID or a failed write leaves existing records intact.
 
-With the development API and Redis running, sign in at [the local login page](http://127.0.0.1:8123/login) and choose **Articles** or open [the article list](http://127.0.0.1:8123/diagnostics/articles). Use the configured public origin if different. Search for the printed local ID, check both IDs in the result and choose **View**. Review the original and cleaned text, passage boundaries, generation, chunks, vectors and job history.
+With the development API and Redis running, open `/login` on the development hostname and choose **Articles** or open `/diagnostics/articles` directly. Search for the printed local ID, check both IDs in the result and choose **View**. Review the original and cleaned text, passage boundaries, generation, chunks, vectors and job history.
 
 Select **Generations**, choose **View chunks** and compare the failed and active builds. Expand one vector or inspect the reconstructed input. Use **Command+B** on macOS to toggle navigation outside editable fields. The desktop sidebar remembers its state independently of the mobile drawer. See the [dashboard reference](docs/spec.md#read-only-article-dashboard).
 
@@ -102,11 +108,13 @@ Send an anonymous JSON POST to `/retrieval/articles` on the API origin. In Postm
 {"question": "ما الفرق بين منه وفيه؟"}
 ```
 
-A live request can incur an embedding charge and save the question. Configure the provider, active embedding model and `APP_PUBLIC_ORIGIN` first. History uses [migration 499fe46250f3](migrations/versions/499fe46250f3_add_retrieval_history.py). Existing active complete generations must match the selected model to return passages.
+A live request can incur an embedding charge and save the question. Configure the provider, active embedding model and `APP_PUBLIC_ORIGIN` first. History uses [migration b2d9495ec610](migrations/versions/b2d9495ec610_retrieval_resource_outcomes.py). Existing active complete generations must match the selected model to return passages.
 
-- **200** returns a list in rank order. Higher cosine score and lower L2 distance mean a closer match. Follow `article_url` for the whole article or `chunk_url` for the highlighted passage. No matches returns `[]`.
+- **200** returns a list in rank order. Higher cosine score and lower L2 distance mean a closer match. Follow `chunk_url` for the highlighted passage and use the reader to open the article. No matches returns `[]`.
 - **422** rejects an invalid question or extra fields. Send one nonblank string of at most 8,192 characters within the model token limit.
 - **503** indicates retrieval is unavailable. A history write failure alone does not change the response.
+
+For local Step 13 MCP verification, discover `article_context` at `/mcp/` and submit the same question. Each item in `structuredContent.results` contains only `source_type`, `title`, `content`, `section`, `score` and `chunk_url`. The Arabic text gives the result count or empty state. Check that rendered answers link only passages used, with the supplied URL and a label combining the title and a summary of at most ten words. Production retains the earlier contract until the combined Steps 13–14 release.
 
 ### Retrieval settings
 
@@ -124,14 +132,9 @@ Use integers satisfying `1 <= per_article <= top_n_chunks <= candidate_limit <= 
 
 ### Development dashboard access
 
-The development override publishes only `127.0.0.1:8123` on the Mac. Uvicorn listens on port 8000 inside the container. Set `APP_PUBLIC_ORIGIN` in the local `.env` to the exact browser origin used for sign-in.
+The [development override](compose.dev.yaml) starts `cloudflared` after the API becomes healthy. It publishes no host ports. Use a dedicated development tunnel and hostname, separate from EC2. Route that hostname to `http://api:8000` on the Compose network. Set `DEV_TUNNEL_TOKEN` in the local ignored `.env` and set `APP_PUBLIC_ORIGIN` to the exact HTTPS browser origin, without a trailing slash. Keep the production token and hostname separate. Configure access protection before exposing the development dashboard.
 
-| Browser entry point | APP_PUBLIC_ORIGIN |
-|---|---|
-| Local development | `http://127.0.0.1:8123` |
-| Permanent public origin via Cloudflare Tunnel | `https://dalalat.rag-ai.org` |
-
-For a connector running on the Mac, the tunnel service URL is `http://127.0.0.1:8123`. After changing the origin, run `dev up -d --wait` to apply it. A login POST from another origin can return 403. The standard development command enables API reload. The worker runs separately.
+Run `dev up -d --wait` after changes. Check `dev ps -a api cloudflared` and verify `/health` through the development hostname. A mismatched login origin can return 403. For an internal run without a tunnel, start only `dev up -d --wait api worker` on an initialized database. This does not stop a connector already running. The API reloads on source changes. The worker runs separately.
 
 Open `/articles/64` without cookies to read the mirrored article with IOQS upstream ID 64. A missing or unprepared article returns 404. A soft-deleted article returns 410. The protected `/diagnostics/articles/{article_id}` still uses the local ID.
 
@@ -368,7 +371,7 @@ Enter the password twice at the hidden prompts. Replace the existing `ADMIN_PASS
 
 See [Frontend assets](#frontend-assets) for build commands and public URLs.
 
-Configure `ADMIN_EMAIL`, a single-quoted Argon2id `ADMIN_PASSWORD_HASH` and `SESSION_TTL_SECONDS` (default 86400) independently of `APP_AUTHORIZATION_SECRET`. Open /login after restarting the API. Missing credentials or unavailable Redis return 503. Set `APP_PUBLIC_ORIGIN` to the exact browser origin, including scheme and any non-default port, without a path or trailing slash. For local development use `http://127.0.0.1:8123` if that is the address you open. Recreate the API after changes. A supplied Origin must match and every submission needs a valid CSRF token. IP throttling defaults to off. Before external exposure, configure trusted client addresses and set `APP_IP_RATE_LIMIT_ENABLED=true` or enforce equivalent proxy limits. When enabled, `APP_LOGIN_MAX_ATTEMPTS` (5) and `APP_LOGIN_WINDOW_SECONDS` (60) control the fixed window per client address. Use positive integers. Successful login opens the protected job list at `/diagnostics/ingestion/jobs`. Use **Log out** in the header to revoke the session and return to login. Use either client below for ingestion management.
+Configure `ADMIN_EMAIL`, a single-quoted Argon2id `ADMIN_PASSWORD_HASH` and `SESSION_TTL_SECONDS` (default 86400) independently of `APP_AUTHORIZATION_SECRET`. Open /login after restarting the API. Missing credentials or unavailable Redis return 503. Set `APP_PUBLIC_ORIGIN` to the exact browser origin, including scheme and any non-default port, without a path or trailing slash. Use the [development hostname](#development-dashboard-access) for the development stack. Recreate the API after changes. A supplied Origin must match and every submission needs a valid CSRF token. IP throttling defaults to off. Before external exposure, configure trusted client addresses and set `APP_IP_RATE_LIMIT_ENABLED=true` or enforce equivalent proxy limits. When enabled, `APP_LOGIN_MAX_ATTEMPTS` (5) and `APP_LOGIN_WINDOW_SECONDS` (60) control the fixed window per client address. Use positive integers. Successful login opens the protected job list at `/diagnostics/ingestion/jobs`. Use **Log out** in the header to revoke the session and return to login. Use either client below for ingestion management.
 
 ### Start from the dashboard
 
@@ -466,7 +469,7 @@ Only a technical administrator can confirm that execution has stopped. Elapsed t
 
 ### Private retrieval history and manual cleanup
 
-Apply [migration 499fe46250f3](migrations/versions/499fe46250f3_add_retrieval_history.py) through the [existing database upgrade](#upgrade-an-existing-database) before opening **Retrieval history** at `/diagnostics/retrieval/history`. Validated submissions to `POST /search` and `POST /retrieval/articles` use the public and API channels respectively. Recording is best effort. Opening a page or following a citation does not record a question.
+Apply [migration b2d9495ec610](migrations/versions/b2d9495ec610_retrieval_resource_outcomes.py) through the [existing database upgrade](#upgrade-an-existing-database) before opening **Retrieval history** at `/diagnostics/retrieval/history`. Validated submissions to `POST /search` and `POST /retrieval/articles` use the public and API channels respectively. Each validated MCP question uses the MCP channel. Recording is best effort. Opening a page or following a citation does not record a question.
 
 Sign in and select **View** to inspect the submitted question, channel, outcome and saved order. The current title or passage may have changed or disappeared. Keep questions private. To exercise the screens with isolated examples, run `.venv/bin/python -m pytest -q --tb=short src/retrieval/tests/storage/test_history.py`.
 

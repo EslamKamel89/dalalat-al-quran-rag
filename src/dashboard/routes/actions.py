@@ -8,7 +8,7 @@ from fastapi.templating import Jinja2Templates
 
 from src.core.persistence.dependencies import SessionFactoryDep
 from src.ingestion.models.jobs import IngestionMode
-from src.ingestion.repositories.jobs import active_article_job_id
+from src.ingestion.repositories.jobs import active_job_id
 from src.ingestion.services.ingestion import resolve_phases
 
 router = APIRouter(prefix="/diagnostics", include_in_schema=False)
@@ -21,7 +21,7 @@ async def actions_page(
 ) -> HTMLResponse:
     # Job 42 disables start and both resets. Each POST rechecks under lock.
     async with session_factory() as session:
-        active = await active_article_job_id(session)
+        active = await active_job_id(session)
     return templates.TemplateResponse(
         request=request,
         name="dashboard/templates/screens/actions.html",

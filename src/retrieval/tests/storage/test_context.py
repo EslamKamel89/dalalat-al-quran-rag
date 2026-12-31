@@ -13,11 +13,15 @@ from pytest import MonkeyPatch
 from sqlmodel import col, select
 from starlette.types import Receive, Scope, Send
 
-from src.articles.models.storage import Article, DocumentChunk, DocumentGeneration
+from src.articles.models.storage import (
+    Article,
+    DocumentChunk,
+    DocumentGeneration,
+    SourceType,
+)
 from src.articles.tests.dashboard.conftest import dashboard  # noqa: F401
 from src.articles.tests.dashboard.test_article_indexing import indexed  # noqa: F401
 from src.core.config.settings import Settings
-from src.ingestion.tests.storage.dashboard_examples import Dashboard
 from src.embeddings.clients.embeddings import (
     EmbeddingAdapter,
     EmbeddingInputTooLong,
@@ -25,14 +29,16 @@ from src.embeddings.clients.embeddings import (
 )
 from src.embeddings.models.embeddings import ChunkEmbedding
 from src.embeddings.repositories.embeddings import resolve_embedding_configuration
-from src.ingestion.tests.storage.database import (
+from src.ingestion.tests.storage.dashboard_examples import Dashboard
+from src.ingestion.tests.storage.database import (  # noqa: F401
     database,
     postgres_settings,
-)  # noqa: F401
+)
 from src.main import create_app
 from src.retrieval.models.history import RetrievalRecord
 from src.retrieval.routes.mcp import ArticleResults
 from src.retrieval.services import context, search
+from src.retrieval.services.selection import Evidence
 
 URL = "/retrieval/articles"
 UI_KEYS = {"ui", "ui/resourceUri", "openai/outputTemplate"}
@@ -96,21 +102,29 @@ def test_mcp_contract(
                 "standalone question",
                 "lower ranks",
                 "remains uncertain",
-                "one clickable source line per distinct returned article",
-                "unused evidence",
-                "link each distinct passage to its chunk_url exactly as supplied",
+                "Cite only passages used in your answer.",
+                "Link each distinct used passage to its chunk_url exactly as supplied",
                 'For each chunk_url, use the exact article title followed by " — " '
                 "and a summary of that passage in at most ten words as one clickable label.",
                 "omit sources",
             ):
                 assert phrase in instructions
+            assert "unused evidence" not in instructions
             assert "article_url" not in instructions
             assert tool.inputSchema["required"] == ["question"]
             assert tool.outputSchema
             # A client discovers the citation field before requesting any passages.
             item = tool.outputSchema["properties"]["results"]["items"]
-            assert "chunk_url" in item["required"]
-            assert "article_url" not in item["properties"]
+            fields = {
+                "source_type",
+                "title",
+                "content",
+                "section",
+                "score",
+                "chunk_url",
+            }
+            assert set(item["required"]) == set(item["properties"]) == fields
+            assert item["additionalProperties"] is False
             for args in (
                 {},
                 {"question": " "},
@@ -195,11 +209,11 @@ def test_article_context(
                 row["chunk_url"]
                 == f"http://test/articles/100/generations/73/chunks/{row['chunk_id']}"
             )
-            passage = await client.get(row["chunk_url"])
-            assert passage.status_code == 200
+            citation = await client.get(row["chunk_url"])
+            assert citation.status_code == 200
             assert [
                 n.text
-                for n in BeautifulSoup(passage.text, "html.parser").select(
+                for n in BeautifulSoup(citation.text, "html.parser").select(
                     ".cited-passage"
                 )
             ] == [row["content"]]
@@ -214,6 +228,38 @@ def test_article_context(
             assert saved.matches == [
                 {"chunk_id": r["chunk_id"], "score": r["score"]} for r in rows
             ]
+        assert saved.resource_outcomes is None
+        assert set(rows[0]) == {
+            "rank",
+            "score",
+            "metric",
+            "distance",
+            "distance_metric",
+            "article_id",
+            "upstream_id",
+            "title",
+            "generation_id",
+            "chunk_id",
+            "chunk_index",
+            "content",
+            "section",
+            "start_offset",
+            "end_offset",
+            "token_count",
+            "embedding",
+            "retrieval_version",
+            "chunk_url",
+        }
+        mcp_rows = [
+            {
+                "source_type": "article",
+                **{
+                    key: row[key]
+                    for key in ("title", "content", "section", "score", "chunk_url")
+                },
+            }
+            for row in rows
+        ]
         # A real database constraint failure during commit must leave the response intact.
         async with sessions.begin() as db:
             connection = await db.connection()
@@ -226,7 +272,7 @@ def test_article_context(
             async with mcp_client(postgres_settings, monkeypatch) as mcp:
                 result = await mcp.call_tool("article_context", {"question": QUESTION})
                 assert not result.isError and result.structuredContent == {
-                    "results": rows
+                    "results": mcp_rows
                 }
         finally:
             async with sessions.begin() as db:
@@ -240,7 +286,9 @@ def test_article_context(
         provider.reset_mock()
         async with mcp_client(postgres_settings, monkeypatch) as mcp:
             result = await mcp.call_tool("article_context", {"question": QUESTION})
-            assert not result.isError and result.structuredContent == {"results": rows}
+            assert not result.isError and result.structuredContent == {
+                "results": mcp_rows
+            }
             provider.assert_awaited_once_with([QUESTION])
             assert UI_KEYS.isdisjoint(result.meta or {})
             evidence = ArticleResults.model_validate(result.structuredContent).results
@@ -361,7 +409,14 @@ def test_article_context_errors(dashboard: Dashboard, monkeypatch: MonkeyPatch) 
         assert (await client.post(URL, json=body)).json() == failed.json()
         provider.side_effect = None
         assert (await client.post(URL, json=body)).json() == []
-        assert log.call_count == 2 and QUESTION not in str(log.call_args_list)
+        assert (
+            sum(
+                call.args[1] == "Retrieval.record_history"
+                for call in log.call_args_list
+            )
+            == 2
+        )
+        assert QUESTION not in str(log.call_args_list)
 
     run(verify())
 
@@ -445,17 +500,19 @@ def test_public_card_content(
         # The three-line preview is CSS only. The complete text must survive expansion.
         content = "سطر طويل من المقال\n" * 40 + "<script>private()</script>"
         rows = [
-            context.ArticleEvidence(
+            Evidence(
+                source_type=SourceType.ARTICLE,
+                metadata={},
                 rank=rank,
                 score=0.8,
                 distance=0.632455532,
-                article_id=local,
+                source_id=local,
                 upstream_id=upstream,
                 title="<b>عنوان</b>",
                 generation_id=local,
                 chunk_id=key,
                 chunk_index=rank - 1,
-                content=content,
+                chunk_text=content,
                 section=section,
                 start_offset=None,
                 end_offset=None,

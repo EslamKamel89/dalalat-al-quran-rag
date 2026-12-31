@@ -1,9 +1,9 @@
 <div class="flex flex-wrap items-center justify-between gap-3">
     <h3 class="text-lg font-bold">{{ "Compare HTML" if tab == "comparison" else versions[0].label }}</h3>
-    <a class="btn btn-sm btn-outline" hx-boost="true" hx-target="#article-panel" hx-swap="outerHTML show:none"
+    <a class="btn btn-sm btn-outline" hx-boost="true" hx-target="#{{ panel_id }}" hx-swap="outerHTML show:none"
        href="{{ detail_url }}&amp;tab={{ 'original' if tab == 'comparison' else 'comparison' }}">{{ "Close comparison" if tab == "comparison" else "Compare HTML" }}</a>
 </div>
-{{ facts([("Original characters", article.original_length), ("Cleaned characters", article.cleaned_length),
+{{ facts([("Original characters", record.original_length), ("Cleaned characters", record.cleaned_length),
           ("Difference (cleaned − original)", "%+d"|format(change) if change is not none else "Unavailable"),
           ("Reduction", "%.2f%%"|format(reduction) if reduction is not none else "Unavailable")]) }}
 <div class="grid grid-cols-1 gap-4 {% if tab == 'comparison' %}lg:grid-cols-2{% endif %}">

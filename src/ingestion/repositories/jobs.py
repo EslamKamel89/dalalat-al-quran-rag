@@ -6,34 +6,52 @@ from src.articles.models.storage import SourceType
 from src.ingestion.models.jobs import IngestionJob, IngestionJobStatus
 
 
-class ArticleIngestionBusyError(RuntimeError):
-    """An article ingestion job is already queued or running."""
+INVENTORY_LOCK_KEYS = {
+    SourceType.ARTICLE: 1,
+    SourceType.TAG: 2,
+    SourceType.VERSE_EXPLANATION: 3,
+}
 
 
-async def lock_article_inventory(session: AsyncSession) -> None:
+class IngestionBusyError(RuntimeError):
+    """An ingestion job for this resource is already queued or running."""
+
+
+async def lock_inventory(
+    session: AsyncSession, source_type: SourceType = SourceType.ARTICLE
+) -> None:
     # PostgreSQL's two-key namespace is separate from the bigint article locks.
-    await session.exec(select(func.pg_advisory_xact_lock(51001, 1)))
+    # Keep the deployed article key (51001, 1). Tag admission can proceed
+    # while an article reset holds its own transaction lock.
+    key = INVENTORY_LOCK_KEYS[source_type]
+    await session.exec(select(func.pg_advisory_xact_lock(51001, key)))
 
 
-async def require_idle_inventory(session: AsyncSession) -> None:
-    """Reject admission while an article job is queued or running."""
+async def require_idle_inventory(
+    session: AsyncSession, source_type: SourceType = SourceType.ARTICLE
+) -> None:
+    """Reject admission while a job for this resource is queued or running."""
 
     # 1. Concurrent requests A and B compete for the same inventory lock.
     # B waits until A commits or rolls back its admission transaction.
-    await lock_article_inventory(session)
+    await lock_inventory(session, source_type)
 
     # 2. Request A committed job 42 as QUEUED.
     # Request B must reject admission even before a worker starts job 42.
-    if await active_article_job_id(session) is not None:
-        raise ArticleIngestionBusyError("An article ingestion job is queued or running")
+    if await active_job_id(session, source_type) is not None:
+        raise IngestionBusyError(
+            f"An ingestion job for {source_type.value} is queued or running"
+        )
 
 
-async def active_article_job_id(session: AsyncSession) -> int | None:
+async def active_job_id(
+    session: AsyncSession, source_type: SourceType = SourceType.ARTICLE
+) -> int | None:
     """Read the blocker without acquiring the admission lock on dashboard visits."""
     active_job = (
         select(IngestionJob.id)
         .where(
-            col(IngestionJob.source_type) == SourceType.ARTICLE,
+            col(IngestionJob.source_type) == source_type,
             col(IngestionJob.status).in_(
                 (
                     IngestionJobStatus.QUEUED,
@@ -80,11 +98,12 @@ async def claim_ingestion_job(
     return result.scalar_one_or_none()
 
 
-async def lock_article_job(
+async def lock_ingestion_job(
     session: AsyncSession,
     job_id: int,
+    source_type: SourceType = SourceType.ARTICLE,
 ) -> IngestionJob | None:
-    """Lock the requested article job and refresh its committed state."""
+    """Lock the requested resource job and refresh its committed state."""
 
     # Operator A and operator B both request job 42.
     # The second transaction waits for the first transaction to finish.
@@ -92,27 +111,27 @@ async def lock_article_job(
         select(IngestionJob)
         .where(
             col(IngestionJob.id) == job_id,
-            col(IngestionJob.source_type) == SourceType.ARTICLE,
+            col(IngestionJob.source_type) == source_type,
         )
         .with_for_update()
         .execution_options(populate_existing=True)
     )
 
-    # A missing job or a tag job returns None.
-    # Never substitute another article job.
+    # A mismatched resource returns None even when the job ID exists.
     return (await session.exec(statement)).one_or_none()
 
 
-async def get_article_job(
+async def get_ingestion_job(
     session: AsyncSession,
     job_id: int,
+    source_type: SourceType = SourceType.ARTICLE,
 ) -> IngestionJob:
-    """Require an existing locked article ingestion job."""
+    """Require an existing locked ingestion job."""
 
     # Existing processing operations require job 42 to exist.
-    job = await lock_article_job(session, job_id)
+    job = await lock_ingestion_job(session, job_id, source_type)
 
     if job is None:
-        raise ValueError("Unknown article scan")
+        raise ValueError(f"Unknown {source_type.value} scan")
 
     return job

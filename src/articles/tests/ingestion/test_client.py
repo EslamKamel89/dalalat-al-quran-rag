@@ -8,7 +8,7 @@ from src.articles.clients.ioqs import (
     IOQSRequestError,
     IOQSResponseError,
 )
-from src.articles.clients.pagination import validate_inventory_coverage
+from src.ingestion.services.pagination import validate_inventory_coverage
 from src.articles.tests.ingestion.ioqs import client_for, pages, record
 
 

@@ -26,7 +26,9 @@ from src.ingestion.models.jobs import (
     IngestionPhase as Phase,
 )
 from src.ingestion.services import embedding_configuration, ingestion
-from src.ingestion.services.job_control import request_article_cancellation
+from src.ingestion.services import embedding as shared_embedding
+from src.ingestion.services.job_control import request_job_cancellation
+from src.ingestion.tests import helpers
 from src.ingestion.tests.storage.database import (
     database,
     postgres_settings,
@@ -39,7 +41,7 @@ async def cancel_running(sessions):
     async with sessions() as session:
         query = select(IngestionJob).where(IngestionJob.status == Status.RUNNING)
         job = (await session.exec(query)).one()
-    assert await request_article_cancellation(sessions, job_id=job.id) == Status.RUNNING
+    assert await request_job_cancellation(sessions, job_id=job.id) == Status.RUNNING
 
 
 async def cancelled_job(sessions, phase):
@@ -86,7 +88,7 @@ def test_scan_boundaries(database, monkeypatch, standalone, stop_page):
                 result = await synchronization.scan_articles(sessions, client)
                 assert result.status == Status.CANCELLED
             else:
-                await ingestion.run_ingestion(sessions, settings=settings)
+                await helpers.run_ingestion(sessions, settings=settings)
 
         job = await cancelled_job(sessions, Phase.SYNCHRONIZE)
         assert len(calls) == stop_page == job.next_page - 1
@@ -122,7 +124,7 @@ def test_finish_current_article(database, monkeypatch, phase):
         async with client_for(pages([record(17), record(18)])) as client:
             monkeypatch.setattr(ingestion, "IOQSArticleClient", lambda **kwargs: client)
             monkeypatch.setattr(owner, name, interrupt)
-            await ingestion.run_ingestion(sessions, settings=settings)
+            await helpers.run_ingestion(sessions, settings=settings)
         job = await cancelled_job(sessions, phase)
         assert job.inventory_complete
         async with sessions() as session:
@@ -175,13 +177,14 @@ def test_embedding_window(database, vector_run, monkeypatch, point, mode):
             await vector_run(sessions, None, Mode.CHUNK_ONLY, 6)
         if point != "in_flight":
             name = "check_phase_entry" if point == "dispatch" else "activate_generation"
-            original = getattr(embedding, name)
+            owner = shared_embedding if point == "dispatch" else embedding
+            original = getattr(owner, name)
 
             async def interrupt(*args, **kwargs):
                 await cancel_running(sessions)
                 return await original(*args, **kwargs)
 
-            monkeypatch.setattr(embedding, name, interrupt)
+            monkeypatch.setattr(owner, name, interrupt)
         report = await vector_run(sessions, embed, mode, 6)
         assert report.status == Status.CANCELLED and not report.failed
         await cancelled_job(sessions, Phase.EMBED)
@@ -215,7 +218,7 @@ def test_embedding_window(database, vector_run, monkeypatch, point, mode):
 def test_cancel_between_local_reports(database, vector_run, monkeypatch):
     run, sessions = database
     query = embedding_configuration.get_incompatible_builds
-    lock = embedding_configuration.get_article_job
+    lock = embedding_configuration.get_ingestion_job
     cursors = []
 
     async def one_build(session, **kwargs):
@@ -235,7 +238,7 @@ def test_cancel_between_local_reports(database, vector_run, monkeypatch):
         monkeypatch.setattr(
             embedding_configuration, "get_incompatible_builds", one_build
         )
-        monkeypatch.setattr(embedding_configuration, "get_article_job", before_lock)
+        monkeypatch.setattr(embedding_configuration, "get_ingestion_job", before_lock)
         report = await vector_run(sessions, None)
         assert report.status == Status.CANCELLED
         assert cursors == [None] and len(report.local_items) == 1

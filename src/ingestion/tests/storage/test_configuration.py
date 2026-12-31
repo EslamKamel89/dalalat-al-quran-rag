@@ -28,6 +28,7 @@ from src.ingestion.services import (
     job_lifecycle,
     jobs,
 )
+from src.ingestion.tests import helpers
 from src.ingestion.tests.storage.database import (
     database,
     postgres_settings,
@@ -249,7 +250,7 @@ def test_embed_only_compatibility_history(database, monkeypatch):
                 )
 
         monkeypatch.setattr(ingestion, "embed_articles", check)
-        job_id = await ingestion.run_ingestion(
+        job_id = await helpers.run_ingestion(
             sessions, settings=settings, mode=IngestionMode.EMBED_ONLY
         )
         report = await get_article_scan_result(sessions, job_id)

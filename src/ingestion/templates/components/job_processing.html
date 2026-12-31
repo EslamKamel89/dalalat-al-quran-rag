@@ -37,17 +37,17 @@
                         <path d="M12 3 2 8l10 5 10-5-10-5ZM2 12l10 5 10-5M2 16l10 5 10-5"/>
                     </svg>
                 </span>
-                <h2 id="processing" class="text-lg font-bold">Current article data</h2>
+                <h2 id="processing" class="text-lg font-bold">Current {{ resource.singular }} data</h2>
             </div>
             <span class="badge badge-soft badge-info">{{ processing.matched }} of {{ inventory.total }} items still match</span>
         </div>
         {% if not processing.matched %}
         <p class="rounded-xl border border-dashed border-base-300 bg-base-200/40 px-4 py-6 text-center text-sm">
-            No current article matches both the local and upstream IDs recorded for this job.
+            No current {{ resource.singular }} matches both the local and upstream IDs recorded for this job.
         </p>
         {% else %}
         <p class="max-w-4xl text-sm leading-relaxed text-base-content/75">
-            These articles still match both saved IDs. Their data can change after the job.
+            These {{ resource.plural }} still match both saved IDs. Their data can change after the job.
             Generations have no job ID, so the chunk and vector totals created by job #{{ job.id }} are unknown.
         </p>
         <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -101,20 +101,20 @@
     {# Keep the disclosure open across polls. Only its list of matching IDs changes. #}
     <details class="group border-t border-base-300 text-sm not-has-[a]:hidden">
         <summary class="flex cursor-pointer list-none items-center justify-between gap-3 bg-base-200/40 px-4 py-4 font-semibold transition-colors hover:bg-base-200 sm:px-6">
-            Inspect a matching article by indexing status
+            Inspect a matching {{ resource.singular }} by indexing status
             <svg class="size-5 shrink-0 group-open:rotate-180 motion-safe:transition-transform" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                 <path d="m6 9 6 6 6-6"/>
             </svg>
         </summary>
         <p class="px-4 pt-4 text-base-content/75 sm:px-6">The first matching local ID is shown for each status. Passages are recalculated from current cleaned HTML. Historical passage counts are unavailable.</p>
         <ul id="processing-links" class="divide-y divide-base-300 px-4 pb-2 sm:px-6">
-            {% for state, article_id in processing.examples.items() | sort %}
-            {% set path = url_for("article_detail", article_id=article_id).path %}
+            {% for state, source_id in processing.examples.items() | sort %}
+            {% set path = resource.detail_path(source_id) %}
             <li class="flex flex-wrap items-center justify-between gap-3 py-3">
-                <a class="link font-bold" id="inspect-{{ article_id }}" href="{{ path }}">Article #{{ article_id }} · {{ state.value | capitalize }}</a>
+                <a class="link font-bold" id="inspect-{{ source_id }}" href="{{ path }}">{{ resource.singular|capitalize }} #{{ source_id }} · {{ state.value | capitalize }}</a>
                 <div class="flex flex-wrap gap-2">
-                    <a class="btn btn-soft btn-sm" id="passages-{{ article_id }}" href="{{ path }}?tab=passages" aria-label="Passages for article {{ article_id }}">Passages</a>
-                    <a class="btn btn-primary btn-soft btn-sm" id="generations-{{ article_id }}" href="{{ path }}?tab=generations" aria-label="Generations for article {{ article_id }}">Generations</a>
+                    <a class="btn btn-soft btn-sm" id="passages-{{ source_id }}" href="{{ path }}?tab=passages" aria-label="Passages for {{ resource.singular }} {{ source_id }}">Passages</a>
+                    <a class="btn btn-primary btn-soft btn-sm" id="generations-{{ source_id }}" href="{{ path }}?tab=generations" aria-label="Generations for {{ resource.singular }} {{ source_id }}">Generations</a>
                 </div>
             </li>
             {% endfor %}

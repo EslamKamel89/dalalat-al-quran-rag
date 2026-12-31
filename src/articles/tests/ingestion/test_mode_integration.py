@@ -27,6 +27,7 @@ from src.ingestion.models.jobs import (
     IngestionPhase as Phase,
 )
 from src.ingestion.services import ingestion
+from src.ingestion.tests import helpers
 from src.ingestion.tests.storage.database import (
     database,
     postgres_settings,
@@ -89,9 +90,7 @@ def pipeline(database, monkeypatch):
         before = pin.await_count
         previous = len(clients)
         try:
-            job_id = await ingestion.run_ingestion(
-                sessions, settings=settings, mode=mode
-            )
+            job_id = await helpers.run_ingestion(sessions, settings=settings, mode=mode)
         finally:
             assert not responses and all(c.is_closed for c in clients)
             assert len(clients) - previous <= 1

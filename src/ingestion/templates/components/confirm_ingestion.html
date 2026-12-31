@@ -14,12 +14,12 @@
 </li>
 {% endmacro %}
 
-{% set endpoint = url_for("enqueue_article_ingestion").path %}
+{% set endpoint = url_for(resource.start_route).path %}
 {% call confirm_action("Confirm ingestion", "Start ingestion", endpoint, list_url) %}
     <input type="hidden" name="mode" :value="mode">
     <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-primary/10 px-4 py-3">
         <div>
-            <p class="text-xs font-semibold uppercase tracking-wider text-base-content/70">Articles</p>
+            <p class="text-xs font-semibold uppercase tracking-wider text-base-content/70">{{ resource.plural|capitalize }}</p>
             {% for value, phase, description in modes %}
             <p class="text-lg font-bold" x-show="mode === '{{ value }}'">{{ mode_label(value) }}</p>
             {% endfor %}
@@ -31,10 +31,10 @@
         <h4 class="mb-3 text-sm font-semibold">Planned phases</h4>
         <ol class="space-y-3" aria-label="Phases in execution order">
             {{ phase_item("synchronize", "Sync",
-                "Fetch the IOQS inventory and update local article records.",
+                "Fetch the IOQS inventory and update local " ~ resource.singular ~ " records.",
                 "M4 10a8 8 0 0 1 14-4l2 3m0-6v6h-6M20 14a8 8 0 0 1-14 4l-2-3m0 6v-6h6") }}
             {{ phase_item("prepare", "Prepare",
-                "Clean eligible article HTML and save the cleaned content.",
+                "Clean eligible " ~ resource.singular ~ " HTML and save the cleaned content.",
                 "M5 3h10l4 4v14H5zM14 3v5h5M8 12h8m-8 4h6") }}
             {{ phase_item("chunk", "Chunk",
                 "Split prepared text into chunks and save them for embedding.",

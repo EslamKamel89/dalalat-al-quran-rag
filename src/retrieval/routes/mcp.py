@@ -6,19 +6,30 @@ from fastmcp import FastMCP
 from fastmcp.server.dependencies import get_http_request
 from fastmcp.server.http import StarletteWithLifespan
 from fastmcp.tools import ToolResult
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, FiniteFloat
 
+from src.articles.models.storage import SourceType
 from src.core.config.dependencies import get_request_settings
 from src.core.persistence.dependencies import get_session_factory
 from src.retrieval.routes.articles import QuestionText
-from src.retrieval.services.context import ArticleEvidence, retrieve_articles
+from src.retrieval.services.context import retrieve_articles
 from src.retrieval.services.search import InvalidQuestion
 
 mcp = FastMCP("Dalalat Al-Quran", mask_error_details=True)
 
 
+class MCPPassage(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    source_type: SourceType
+    title: str
+    content: str
+    section: str | None
+    score: FiniteFloat
+    chunk_url: str
+
+
 class ArticleResults(BaseModel):
-    results: list[ArticleEvidence]
+    results: list[MCPPassage]
 
 
 @mcp.tool(
@@ -43,14 +54,14 @@ async def article_context(question: QuestionText) -> ToolResult:
     rerank every passage against the original question and relevant context.
     Use vector scores as initial signals. Prefer direct answers even at lower ranks,
     then use supporting context. Ignore unrelated passages when composing the answer.
-    Preserve the returned order, ranks and scores. Rerank only for answer composition.
+    Preserve the returned order and scores. Rerank only for answer composition.
     If evidence is incomplete or conflicting, explain what remains uncertain.
 
-    Include one clickable source line per distinct returned article, even for
-    unused evidence. Show its title and link each distinct passage to
+    Cite only passages used in your answer. Link each distinct used passage to
     its chunk_url exactly as supplied. For each chunk_url, use the exact article
     title followed by " — " and a summary of that passage in at most ten words
-    as one clickable label. If no passages match, say so and omit sources.
+    as one clickable label. If no passages match, say so. If you use no passages,
+    omit sources.
     """
     request = get_http_request()
     try:
@@ -68,7 +79,19 @@ async def article_context(question: QuestionText) -> ToolResult:
 
     # For two rows, content reports the count. Only structured_content carries the passages.
     return ToolResult(
-        structured_content=ArticleResults(results=rows),
+        structured_content=ArticleResults(
+            results=[
+                MCPPassage(
+                    source_type=row.source_type,
+                    title=row.title,
+                    content=row.chunk_text,
+                    section=row.section,
+                    score=row.score,
+                    chunk_url=row.chunk_url,
+                )
+                for row in rows
+            ]
+        ),
         content=(f"عدد المقاطع ذات الصلة: {len(rows)}" if rows else "لا توجد نتائج."),
     )
 

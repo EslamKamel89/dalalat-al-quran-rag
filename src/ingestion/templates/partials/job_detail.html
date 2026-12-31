@@ -1,3 +1,4 @@
+{% import "articles/templates/components/resource.html" as resource with context %}
 {% from "ingestion/templates/components/job_fields.html" import percentage %}
 
 {% set detail_url = url_for("job_detail", job_id=job.id).path %}

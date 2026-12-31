@@ -12,8 +12,8 @@ from src.ingestion.schemas.articles import (
     ArticleRepairResult,
 )
 from src.ingestion.services.job_control import (
-    repair_article_job,
-    request_article_cancellation,
+    repair_ingestion_job,
+    request_job_cancellation,
 )
 
 router = APIRouter()
@@ -48,7 +48,7 @@ async def cancel_article_ingestion(
     # 2. Lock job 42 and persist its cancellation request.
     # A queued job stops immediately. A running job remains active
     # until its worker reaches a safe checkpoint.
-    job_status = await request_article_cancellation(
+    job_status = await request_job_cancellation(
         session_factory,
         job_id=job_id,
     )
@@ -87,7 +87,7 @@ async def repair_article_ingestion(
         )
 
     # 2. A cancellation requested while the dialog was open takes priority.
-    result = await repair_article_job(session_factory, job_id=job_id)
+    result = await repair_ingestion_job(session_factory, job_id=job_id)
     # 3. A second POST for job 42 sees the terminal state and changes nothing.
     if result is None:
         raise HTTPException(

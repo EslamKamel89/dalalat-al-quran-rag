@@ -3,14 +3,15 @@ from dataclasses import dataclass
 
 from langchain_core.documents import Document
 
-from src.articles.services.passages import get_metadata
-from src.articles.services.tokenization import build_embedding_input, count_tokens
 from src.embeddings.repositories.embeddings import EmbeddingConfiguration
+from src.ingestion.services.chunk_rules import ChunkRules
+from src.ingestion.services.passages import get_metadata
+from src.ingestion.services.tokenization import count_tokens
 
 
 @dataclass(frozen=True, slots=True)
 class ChunkRange:
-    """A continuous range within the reconstructed readable article."""
+    """A continuous range within the reconstructed readable source."""
 
     start_offset: int
     end_offset: int
@@ -21,8 +22,8 @@ def assemble_chunk_ranges(
     *,
     configuration: EmbeddingConfiguration,
     groups: list[list[Document]],
-    article_text: str,
-    article_title: str,
+    readable_text: str,
+    rules: ChunkRules,
     chunk_size: int,
     chunk_overlap: int,
 ) -> list[ChunkRange]:
@@ -36,8 +37,8 @@ def assemble_chunk_ranges(
         for start_offset, end_offset in _group_ranges(
             configuration=configuration,
             group=group,
-            text=article_text,
-            article_title=article_title,
+            text=readable_text,
+            rules=rules,
             limit=chunk_size,
             overlap=chunk_overlap,
         ):
@@ -56,13 +57,13 @@ def _group_ranges(
     configuration: EmbeddingConfiguration,
     group: list[Document],
     text: str,
-    article_title: str,
+    rules: ChunkRules,
     limit: int,
     overlap: int,
 ) -> Iterator[tuple[int, int]]:
     """
     Greedily combine prepared passages within one section.
-    Think of _group_ranges() as a sliding window over the article text.
+    Think of _group_ranges() as a sliding window over the readable text.
     It expands the window until adding another passage would exceed 640
     tokens, then repeats only complete passages within the overlap limit.
     """
@@ -73,12 +74,10 @@ def _group_ranges(
 
     def fits(left: int, right: int) -> bool:
         """
-        If I take the article text between these two character positions
+        If I take the readable text between these two character positions
         and add its embedding prefix, will it fit within 640 tokens?
         """
-        embedding_input = build_embedding_input(
-            input_format_version=configuration.input_format_version,
-            article_title=article_title,
+        embedding_input = rules.build_input(
             section=first["section"],
             content=text[left:right],
         )

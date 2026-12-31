@@ -4,13 +4,13 @@
 
 {% macro saved_mode() %}
     <div class="rounded-xl bg-primary/10 px-4 py-3">
-        <p class="text-xs font-semibold uppercase tracking-wider text-base-content/70">Article · Saved mode</p>
+        <p class="text-xs font-semibold uppercase tracking-wider text-base-content/70">{{ resource.singular|capitalize }} · Saved mode</p>
         <p class="text-lg font-bold">{{ mode_label(job.mode.value) }}</p>
     </div>
 {% endmacro %}
 
 {% if job.status.value == "queued" %}
-{% set endpoint = url_for("recover_article_ingestion", job_id=job.id).path %}
+{% set endpoint = url_for(resource.recover_route, job_id=job.id).path %}
 {% call confirm_action("Recover delivery for job #" ~ job.id ~ "?", "Recover delivery", endpoint, none, "recover", job.id) %}
     {{ saved_mode() }}
     <div x-show="!pending && !result" class="space-y-3 text-sm">
@@ -21,7 +21,7 @@
 {% endif %}
 
 {% if job.status.value in ("queued", "running") %}
-{% set endpoint = url_for("cancel_article_ingestion", job_id=job.id).path %}
+{% set endpoint = url_for(resource.cancel_route, job_id=job.id).path %}
 {% call confirm_action("Cancel job #" ~ job.id ~ "?", "Cancel job", endpoint, none, "cancel", job.id) %}
     {{ saved_mode() }}
     <div x-show="!pending && !result" class="space-y-3 text-sm">
@@ -32,7 +32,7 @@
 {% endif %}
 
 {# An active job can fail during a poll. Its replacement dialog must already be available. #}
-{% set endpoint = url_for("replace_article_ingestion", job_id=job.id).path %}
+{% set endpoint = url_for(resource.replace_route, job_id=job.id).path %}
 {% call confirm_action("Replace failed job #" ~ job.id ~ "?", "Start replacement", endpoint, url_for("jobs_page").path, "replace", job.id) %}
     {{ saved_mode() }}
     <div x-show="!pending && !result" class="space-y-3 text-sm">
@@ -42,4 +42,4 @@
         {% endif %}
     </div>
 {% endcall %}
-{{ submission_script() }}
+{{ submission_script(resource) }}

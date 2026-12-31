@@ -19,11 +19,12 @@ def recovery_eligibility(
     job: IngestionJob,
     settings: Settings,
     now: datetime,
+    source_type: SourceType = SourceType.ARTICLE,
 ) -> RecoveryEligibility:
     """Use the same job evidence for the dashboard and the locked reservation."""
-    if job.source_type != SourceType.ARTICLE:
+    if job.source_type != source_type:
         return RecoveryEligibility(
-            False, "Only article jobs support delivery recovery."
+            False, f"Only {source_type.value} jobs support delivery recovery."
         )
     if job.status != IngestionJobStatus.QUEUED or job.finished_at is not None:
         return RecoveryEligibility(False, "Only queued jobs can be recovered.")

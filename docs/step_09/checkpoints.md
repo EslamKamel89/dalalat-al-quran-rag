@@ -4,7 +4,7 @@
 
 Implement background article ingestion in the [approved walkthrough order](../master_plan.md#9-implement-background-execution-recovery-and-the-manual-trigger). Track status and evidence in [Step 9 progress](progress.md). See the [recovery contract](../spec.md#61-scheduling-jobs-and-recovery), [article scan rules](../spec.md#62-first-release-article-scan) and [job schema](../erd.dbml).
 
-Step 8 verified the inline pipeline. [run_ingestion()](../../src/ingestion/services/ingestion.py) creates a job and coordinates four passes. [synchronize_articles()](../../src/articles/services/synchronization.py) currently rejects a partially committed scan. Reuse the job for pre-start delivery recovery only. Repair abandoned jobs before replacement.
+Step 8 verified the inline pipeline. The [inline test helper](../../src/ingestion/tests/helpers.py) preserves that coverage. Production uses the [Dramatiq worker](../../src/ingestion/workers/worker.py). [synchronize_articles()](../../src/articles/services/synchronization.py) currently rejects a partially committed scan. Reuse the job for pre-start delivery recovery only. Repair abandoned jobs before replacement.
 
 Run focused checkpoint tests and essential safety checks in Step 9. Complete comprehensive integration, interruption and regression checks within 9.13 before closing Step 9. References inside accepted checkpoints retain their historical numbering.
 
@@ -65,7 +65,7 @@ Read all ingestion timing from [Settings](../spec.md#background-task-timing). In
 
 Use one coordinator for phase order, cancellation checks and job outcomes. Delegate synchronization, record selection, processing and storage to the article handler. Reuse the current phase functions and preserve their transaction boundaries, including synchronization’s own phase transition. Defer generic content types and additional resource handlers until a second resource needs them.
 
-- Extract a shared execution function in 9.4. Inline `run_ingestion()` calls it after job creation. The worker calls it after atomic claim with the saved job and mode. Neither path creates a second job. Preserve the inline contract. In every processing write transaction lock and verify the job ID, resource, RUNNING status and expected phase. Reject stale writes, including deletion, activation, failure and completion.
+- Dramatiq delivers only the job ID to `ingest_article()`. The worker calls `process_delivery()`, then `handle_delivery()`. Only a successful, committed claim reaches `execute_ingestion()` with the existing job ID and saved mode. Duplicate deliveries return without running phases. In every processing write transaction lock and verify the job ID, resource, RUNNING status and expected phase. Reject stale writes, including deletion, activation, failure and completion.
 - Resume only requested passes. Advance after bounded work is durably accounted for. Resume unfinished articles from stored milestones, including unchanged articles and partial builds.
 - Mark the first job-level failure FAILED with finished_at. Preserve individual article failures and continue other articles. Never retry or resume a started job ID.
 - Check cancellation at existing safe boundaries between pages, articles, batches and phases. Finish the current atomic operation first. On cancellation set CANCELLED, cancelled_at and finished_at together. If shutdown leaves a RUNNING job, use 9.12 after confirmed termination.

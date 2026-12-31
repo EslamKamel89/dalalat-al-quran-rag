@@ -24,7 +24,8 @@ from src.articles.schemas.dashboard import (
     ArticleTotals,
     InputSource,
 )
-from src.articles.services.tokenization import build_embedding_input, count_tokens
+from src.articles.services.tokenization import build_embedding_input
+from src.ingestion.services.tokenization import count_tokens
 from src.articles.tests.dashboard.examples import URL, seed_articles
 from src.embeddings.clients.embeddings import EmbeddingAdapter
 from src.embeddings.models.embeddings import ChunkEmbedding, EmbeddingModel

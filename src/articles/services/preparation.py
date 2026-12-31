@@ -13,7 +13,8 @@ from src.articles.repositories.indexing import (
     IndexingCandidate,
     get_indexing_candidates,
 )
-from src.articles.services.cleaning import CleanArticle, clean_article_html
+from src.articles.services.cleaning import clean_article_html
+from src.ingestion.services.cleaning import CleanedHTML
 from src.articles.services.mirroring import (
     ArticleSnapshotConflict,
     validate_article_snapshot,
@@ -23,7 +24,7 @@ from src.core.diagnostics.debug import pr
 from src.core.persistence.dependencies import SessionFactory
 from src.ingestion.models.jobs import IngestionPhase
 from src.ingestion.repositories.job_items import set_processing_item_failure
-from src.ingestion.repositories.jobs import get_article_job
+from src.ingestion.repositories.jobs import get_ingestion_job
 from src.ingestion.services.job_lifecycle import check_phase_entry, is_phase_active
 
 
@@ -33,7 +34,7 @@ async def prepare_articles(
     job_id: int,
     settings: Settings,
 ) -> None:
-    """Prepare all eligible articles during run_ingestion's PREPARE phase."""
+    """Prepare all eligible articles during the PREPARE phase."""
     after_article_id = None
     while True:
         # Job 42 selects local IDs 17 and 18, including unchanged PENDING rows.
@@ -68,7 +69,7 @@ async def prepare_articles(
 
 
 async def _require_preparation(session: AsyncSession, job_id: int) -> None:
-    job = await get_article_job(session, job_id)
+    job = await get_ingestion_job(session, job_id)
     if not is_phase_active(job, IngestionPhase.PREPARE):
         raise RuntimeError("Job is no longer eligible for preparation")
 
@@ -180,7 +181,7 @@ async def _persist_skipped_article(
     *,
     job_id: int,
     candidate: IndexingCandidate,
-    cleaned: CleanArticle,
+    cleaned: CleanedHTML,
 ) -> bool:
     """Persist sanitized HTML for a current, non-indexable article."""
     if cleaned.indexable:
@@ -195,7 +196,7 @@ async def _persist_preparation(
     *,
     job_id: int,
     candidate: IndexingCandidate,
-    cleaned: CleanArticle | None,
+    cleaned: CleanedHTML | None,
 ) -> bool:
     """Commit a current result, or record a cleaning failure when cleaned is None."""
     async with session_factory.begin() as session:

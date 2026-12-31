@@ -11,7 +11,7 @@ from sqlmodel import select
 from src.articles.models.storage import Article, ArticleIndexingStatus, SourceType
 from src.articles.repositories.indexing import IndexingCandidate
 from src.articles.services import preparation
-from src.articles.services.cleaning import CleanArticle
+from src.ingestion.services.cleaning import CleanedHTML
 from src.articles.services.scan_reports import get_article_scan_result
 from src.articles.services.synchronization import run_article_scan
 from src.articles.tests.dashboard.conftest import dashboard  # noqa: F401
@@ -157,7 +157,7 @@ def test_replace_interrupted_preparation(
         *,
         job_id: int,
         candidate: IndexingCandidate,
-        cleaned: CleanArticle | None,
+        cleaned: CleanedHTML | None,
     ) -> bool:
         writes.append(candidate.upstream_id)
         if len(writes) == 2:

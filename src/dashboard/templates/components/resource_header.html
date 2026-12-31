@@ -1,0 +1,24 @@
+{% from "dashboard/templates/components/indexing_status.html" import status_tones %}
+{% set active_label = "#" ~ record.active_generation_id if record.active_generation_id is not none else "None" %}
+
+    <header class="rounded-2xl border border-base-300 bg-base-100 p-5 shadow-sm sm:p-6">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+            <a href="{{ url_for(resource.list_route).path }}?{{ params|urlencode }}" class="inline-flex items-center gap-2 text-sm font-bold">
+                <svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <path d="M20 12H4m7-7-7 7 7 7"/>
+                </svg>
+                Back to {{ resource.plural }}
+            </a>
+            <div class="flex flex-wrap gap-2">
+                <span class="badge {{ status_tones[record.indexing_status] }} badge-soft">{{ record.indexing_status.value }}</span>
+                {% if badge %}<span class="badge badge-outline">{{ badge }}</span>{% endif %}
+                {% if record.deleted_at %}<span class="badge badge-error badge-soft">Deleted</span>{% endif %}
+            </div>
+        </div>
+        <h2 id="{{ resource.key }}-title" lang="ar" dir="rtl" class="my-4 text-xl font-bold wrap-anywhere sm:text-2xl">{{ record.name }}</h2>
+        <div class="flex flex-wrap gap-x-6 gap-y-2 text-sm text-base-content/70">
+            <span>Local ID <b class="text-base-content">{{ record.id }}</b></span>
+            <span>Upstream ID <b class="text-base-content">{{ record.upstream_id }}</b></span>
+            <span>Active generation <bdi class="font-bold text-base-content">{{ active_label }}</bdi></span>
+        </div>
+    </header>

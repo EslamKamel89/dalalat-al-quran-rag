@@ -19,7 +19,7 @@ from src.articles.repositories.articles import get_article_by_upstream_id
 from src.articles.repositories.generations import get_generation_chunks
 from src.articles.services import chunk_processing
 from src.articles.services.scan_reports import get_article_scan_result
-from src.articles.services.passages import extract_passages
+from src.ingestion.services.passages import extract_passages
 from src.articles.tests.ingestion.ioqs import pages, record
 from src.core.config.settings import Settings
 from src.ingestion.models.jobs import (
@@ -30,6 +30,7 @@ from src.ingestion.models.jobs import (
     IngestionPhase,
 )
 from src.ingestion.services import ingestion
+from src.ingestion.tests import helpers
 from src.ingestion.tests.storage.database import (
     database,
     postgres_settings,
@@ -60,7 +61,7 @@ def chunk_run(monkeypatch):
             chunk_overlap_tokens=8,
             openai_api_key=None,
         )
-        job_id = await ingestion.run_ingestion(
+        job_id = await helpers.run_ingestion(
             sessions, settings=settings, mode=IngestionMode.CHUNK_ONLY
         )
         assert not responses

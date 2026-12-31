@@ -1,9 +1,8 @@
-from dataclasses import dataclass
+"""Article-specific HTML allowlist used by ingestion and public readers."""
 
 import nh3
-from bs4 import BeautifulSoup
 
-from src.core.diagnostics.debug import pr
+from src.ingestion.services.cleaning import CleanedHTML, clean_html
 
 _ALLOWED_TAGS = {
     # Document structure
@@ -69,37 +68,5 @@ _HTML_CLEANER = nh3.Cleaner(
 )
 
 
-@dataclass(frozen=True, slots=True)
-class CleanArticle:
-    html: str
-    indexable: bool
-
-
-def _has_indexable_content(html: str) -> bool:
-    """Return whether sanitized HTML contains letters or numbers."""
-    soup = BeautifulSoup(html, "lxml")
-    return any(character.isalnum() for text in soup.strings for character in text)
-
-
-def clean_article_html(description: str | None) -> CleanArticle:
-    """Sanitize article HTML and determine whether it contains indexable text."""
-
-    original_html = description or ""
-
-    cleaned_html = _HTML_CLEANER.clean(original_html)
-
-    indexable = _has_indexable_content(cleaned_html)
-
-    pr(
-        {
-            "original_length": len(original_html),
-            "cleaned_length": len(cleaned_html),
-            "indexable": indexable,
-        },
-        "ArticleCleaning.clean_article_html",
-    )
-
-    return CleanArticle(
-        html=cleaned_html,
-        indexable=indexable,
-    )
+def clean_article_html(description: str | None) -> CleanedHTML:
+    return clean_html(description, cleaner=_HTML_CLEANER)

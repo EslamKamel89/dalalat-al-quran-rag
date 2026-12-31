@@ -1,4 +1,5 @@
 {% extends "dashboard/templates/layouts/layout.html" %}
+{% import "articles/templates/components/resource.html" as resource with context %}
 {% set page_title = "Actions" %}
 
 {% from "ingestion/templates/components/job_submission.html" import submission_script, submission_state %}
@@ -23,7 +24,7 @@
           <span class="grid size-10 place-items-center rounded-xl bg-primary/10 text-primary">
             <svg class="size-5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 4a1 1 0 0 1 1.5-.86l13 8a1 1 0 0 1 0 1.72l-13 8A1 1 0 0 1 6 20Z"/></svg>
           </span>
-          <h2 class="card-title">Article ingestion</h2>
+          <h2 class="card-title">{{ resource.singular|capitalize }} ingestion</h2>
         </div>
         <p class="text-base-content/75">Choose Sync, Prepare, Chunk, Embed or Full. Review the phases before starting a job.</p>
         <div class="card-actions"><button type="button" class="btn btn-primary w-full sm:w-auto" {% if active_job_id %}disabled{% else %}@click="mode = ''; $refs.start.showModal()"{% endif %}>Start ingestion</button></div>
@@ -49,11 +50,11 @@
         Danger zone
       </h2>
       <p class="mt-2 text-sm">Both resets permanently remove indexed passages. Existing passage links lose their content.
-        Original articles and history are preserved. You must rebuild the index manually.</p>
+        Original {{ resource.plural }} and history are preserved. You must rebuild the index manually.</p>
     </header>
     {% for operation, label, detail, next_mode in [
-      ("chunks", "Reset chunks", "Delete all article chunks and embeddings. Keep cleaned HTML.", "Chunk"),
-      ("cleaned", "Reset cleaned HTML", "Clear cleaned HTML, chunks and embeddings. Recheck skipped articles during preparation.", "Prepare")
+      ("chunks", "Reset chunks", "Delete all " ~ resource.singular ~ " chunks and embeddings. Keep cleaned HTML.", "Chunk"),
+      ("cleaned", "Reset cleaned HTML", "Clear cleaned HTML, chunks and embeddings. Recheck skipped " ~ resource.plural ~ " during preparation.", "Prepare")
     ] %}
     <div class="flex flex-col gap-4 border-t border-error/20 p-5 sm:p-6 md:flex-row md:items-center md:justify-between" x-data="{ confirmation: '' }">
       <div>
@@ -61,10 +62,10 @@
         <p class="mt-1 text-sm text-base-content/75">{{ detail }}</p>
         <p class="mt-2 text-sm">Resume with <strong>{{ next_mode }}</strong> or <strong>Full</strong>.</p>
       </div>
-      {{ reset_control(operation, label, detail, next_mode, active_job_id, list_url, "shrink-0 md:w-52") }}
+      {{ reset_control(resource, operation, label, detail, next_mode, active_job_id, list_url, "shrink-0 md:w-52") }}
     </div>
     {% endfor %}
   </section>
 </div>
-{{ submission_script(json_body=true) }}
+{{ submission_script(resource, json_body=true) }}
 {% endblock %}

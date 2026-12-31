@@ -130,11 +130,12 @@ def test_index_reset(indexed: Dashboard, path: str, screen: str) -> None:
                     State.CLEANED,
                 ]
             )
-            assert [a.cleaned_html for a in live] == (
+            expected_html: list[str | None] = (
                 [None] * 5
                 if clear
                 else ["CLEANED_HTML", "CLEANED_HTML", "original", None, "original"]
             )
+            assert [a.cleaned_html for a in live] == expected_html
             assert set((await db.exec(select(col(DocumentChunk.id)))).all()) == {94, 95}
             assert sorted((await db.exec(select(ChunkEmbedding.chunk_id))).all()) == [
                 94,
@@ -314,5 +315,24 @@ def test_manual_rebuild_after_reset(
                 g.status == (Build.RETIRED if g.id in old else Build.COMPLETE)
                 for g in history
             )
+
+    run(verify())
+
+
+@pytest.mark.parametrize("path", [CHUNKS, CLEANED])
+def test_article_reset_during_foreign_job(indexed: Dashboard, path: str) -> None:
+    run, sessions, client, _ = indexed
+
+    async def verify() -> None:
+        async with sessions.begin() as db:
+            job = article_job(Status.RUNNING)
+            job.source_type = SourceType.TAG
+            db.add(job)
+        assert (await client.post(path, headers=CSRF, json=CONFIRM)).status_code == 200
+        async with sessions() as db:
+            saved = await db.get(IngestionJob, 42)
+            assert saved and saved.status == Status.RUNNING
+            assert await db.get(DocumentChunk, 91) is None
+            assert await db.get(DocumentChunk, 94) is not None
 
     run(verify())

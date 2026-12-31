@@ -6,14 +6,18 @@ from pathlib import Path
 import pytest
 import tiktoken
 
+from src.articles.models.storage import SourceType
 from src.articles.repositories.articles import ArticleSnapshot
 from src.articles.repositories.indexing import IndexingCandidate
 from src.articles.services.chunking import chunk_article
 from src.articles.services.cleaning import clean_article_html
 from src.articles.services.chunk_processing import _chunk_prepared_article
-from src.articles.services.passages import extract_passages
-from src.articles.services.tokenization import (
-    build_embedding_input,
+from src.ingestion.services.chunk_rules import ChunkRules
+from src.ingestion.services.chunking import chunk_passages
+from src.ingestion.services.embedding import checked_embedding_input
+from src.ingestion.services.passages import extract_passages
+from src.articles.services.tokenization import build_embedding_input
+from src.ingestion.services.tokenization import (
     count_tokens,
     get_tokenizer,
 )
@@ -559,3 +563,70 @@ def test_mixed_paragraph_coverage(
                 == paragraph
             )
         start = end + 2
+
+
+def test_resource_rules_control_sections_budget_and_replay(configuration):
+    # A test resource shares article 17's IDs but only h3 starts a section.
+    def prefix(*, section, content):
+        return f"Topic 17 / {section or 'intro'}\n\n{content}"
+
+    rules = ChunkRules(SourceType.TAG, prefix, frozenset({"h3"}))
+    passages = extract_passages(
+        "<h2>Opening</h2><p>First</p><h3>Light</h3><p>" + "word " * 60 + "</p>",
+        heading_tags=rules.heading_tags,
+        source_type=rules.source_type,
+        source_id=17,
+        upstream_id=817,
+    )
+    chunks = chunk_passages(
+        configuration=configuration,
+        passages=passages,
+        rules=rules,
+        chunk_size=20,
+        chunk_overlap=2,
+    )
+    assert len(chunks) > 3
+    assert chunks[0].content == "Opening\n\nFirst"
+    assert chunks[0].section is None
+    assert all(chunk.section == "Light" for chunk in chunks[1:])
+    readable = "\n\n".join(p.page_content for p in passages)
+    for chunk in chunks:
+        assert (chunk.source_type, chunk.source_id, chunk.upstream_id) == (
+            SourceType.TAG,
+            17,
+            817,
+        )
+        assert readable[chunk.start_offset : chunk.end_offset] == chunk.content
+        assert chunk.embedding_input == prefix(
+            section=chunk.section, content=chunk.content
+        )
+        assert chunk.token_count <= 20
+        assert (
+            checked_embedding_input(
+                rules,
+                configuration,
+                section=chunk.section,
+                content=chunk.content,
+                tokens=chunk.token_count,
+            )
+            == chunk.embedding_input
+        )
+        assert (
+            checked_embedding_input(
+                rules,
+                configuration,
+                section=chunk.section,
+                content=chunk.content,
+                tokens=chunk.token_count + 1,
+            )
+            is None
+        )
+
+    with pytest.raises(ValueError, match="Unexpected passage source type"):
+        chunk_passages(
+            configuration=configuration,
+            passages=passages,
+            rules=replace(rules, source_type=SourceType.ARTICLE),
+            chunk_size=20,
+            chunk_overlap=2,
+        )

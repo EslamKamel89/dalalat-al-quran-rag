@@ -1,6 +1,6 @@
 {% set modes = [
-    ("sync_only", "synchronize", "Update the local article inventory."),
-    ("prepare_only", "prepare", "Sync and clean eligible articles."),
+    ("sync_only", "synchronize", "Update the local " ~ resource.singular ~ " inventory."),
+    ("prepare_only", "prepare", "Sync and clean eligible " ~ resource.plural ~ "."),
     ("chunk_only", "chunk", "Sync, prepare and build chunks."),
     ("embed_only", "embed", "Send eligible local chunks to the embedding provider without syncing."),
     ("full", none, "Run all four phases, including embedding.")
@@ -10,7 +10,7 @@
     <form class="modal-box max-w-lg rounded-2xl p-0 shadow-xl" @submit.prevent="if (mode) { $refs.start.close(); $refs.confirmation.showModal() }">
         <header class="px-5 pt-5 sm:px-6">
             <p class="text-xs font-bold uppercase tracking-widest text-base-content/60">Step 1 of 2</p>
-            <h3 id="start-title" class="mt-1 text-xl font-bold">Start article ingestion</h3>
+            <h3 id="start-title" class="mt-1 text-xl font-bold">Start {{ resource.singular }} ingestion</h3>
         </header>
         <fieldset class="mx-5 my-4 space-y-2 sm:mx-6">
             <legend class="pb-3 text-sm text-base-content/70">Choose an ingestion mode to review.</legend>

@@ -2,10 +2,11 @@
 
 from datetime import UTC, datetime
 
+from src.articles.models.storage import SourceType
 from src.core.config.settings import Settings
 from src.core.diagnostics.debug import pr
 from src.core.persistence.dependencies import SessionFactory
-from src.ingestion.repositories.jobs import get_article_job, lock_article_job
+from src.ingestion.repositories.jobs import get_ingestion_job, lock_ingestion_job
 from src.ingestion.services.job_actions import recovery_eligibility
 
 
@@ -15,9 +16,10 @@ async def record_dispatch_outcome(
     job_id: int,
     dispatch_attempt: int,
     outcome: str,
+    source_type: SourceType = SourceType.ARTICLE,
 ) -> None:
-    """Record the result of the current article publication attempt."""
-    title = "ArticleIngestion.record_dispatch_outcome"
+    """Record the result of the current resource publication attempt."""
+    title = "Ingestion.record_dispatch_outcome"
 
     # 1. Only recognized publication results belong in job history.
     # None is reserved for an attempt awaiting its outcome.
@@ -30,7 +32,7 @@ async def record_dispatch_outcome(
     async with session_factory.begin() as session:
         # 2. Lock job 42 before comparing the attempt number.
         # Manual recovery may already have reserved attempt 2.
-        job = await get_article_job(session, job_id)
+        job = await get_ingestion_job(session, job_id, source_type)
         # 3. A delayed timeout from attempt 1 must never overwrite
         # the result of a newer publication attempt.
         if job.dispatch_attempts != dispatch_attempt:
@@ -63,18 +65,19 @@ async def record_dispatch_outcome(
     )
 
 
-async def reserve_article_recovery(
+async def reserve_job_recovery(
     session_factory: SessionFactory,
     *,
     settings: Settings,
     job_id: int,
+    source_type: SourceType = SourceType.ARTICLE,
 ) -> int | None:
-    """Reserve a manual recovery attempt for an unstarted article job."""
-    title = "ArticleIngestion.reserve_article_recovery"
+    """Reserve a manual recovery attempt for an unstarted job."""
+    title = "Ingestion.reserve_job_recovery"
     async with session_factory.begin() as session:
         # 1. Lock the exact job requested by the operator.
         # Job 42 may have changed since the initial HTTP eligibility check.
-        job = await lock_article_job(session, job_id)
+        job = await lock_ingestion_job(session, job_id, source_type)
         if job is None:
             return None
 
@@ -82,7 +85,7 @@ async def reserve_article_recovery(
         # Another recovery request may have committed while we waited.
         now = datetime.now(UTC)
 
-        if not recovery_eligibility(job, settings, now).allowed:
+        if not recovery_eligibility(job, settings, now, source_type).allowed:
             return None
 
         # 3. Job 42 originally had dispatch_attempts=1.

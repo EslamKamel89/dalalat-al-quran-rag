@@ -6,7 +6,7 @@ from pathlib import Path
 
 import httpx
 import pytest
-from sqlmodel import select
+from sqlmodel import col, select
 
 from src.articles.models.storage import (
     Article,
@@ -14,10 +14,13 @@ from src.articles.models.storage import (
     DocumentChunk,
     DocumentGeneration,
     DocumentGenerationStatus,
+    SourceType,
 )
 from src.articles.services import embedding, generation_activation, vector_storage
 from src.articles.services.scan_reports import get_article_scan_result
-from src.articles.services.tokenization import build_embedding_input, count_tokens
+from src.articles.services.tokenization import build_embedding_input
+from src.ingestion.services.embedding import EmbeddingWork
+from src.ingestion.services.tokenization import count_tokens
 from src.articles.tests.ingestion.ioqs import pages, record
 from src.core.config.settings import Settings
 from src.ingestion.models.jobs import (
@@ -28,6 +31,7 @@ from src.ingestion.models.jobs import (
     IngestionPhase,
 )
 from src.ingestion.services import ingestion
+from src.ingestion.tests import helpers
 from src.ingestion.tests.storage.database import (
     database,
     postgres_settings,
@@ -64,7 +68,7 @@ def vector_run(monkeypatch):
             embedding_concurrency=2,
             openai_api_key=None,
         )
-        job_id = await ingestion.run_ingestion(sessions, settings=settings, mode=mode)
+        job_id = await helpers.run_ingestion(sessions, settings=settings, mode=mode)
         assert not responses
         return await get_article_scan_result(sessions, job_id)
 
@@ -122,13 +126,16 @@ def test_mixed_batches_retry_and_history(database, vector_run):
                     select(Article, DocumentGeneration, ChunkEmbedding)
                     .select_from(Article)
                     .join(
-                        DocumentGeneration, DocumentGeneration.source_id == Article.id
+                        DocumentGeneration,
+                        col(DocumentGeneration.source_id) == Article.id,
                     )
                     .join(
                         DocumentChunk,
-                        DocumentChunk.generation_id == DocumentGeneration.id,
+                        col(DocumentChunk.generation_id) == DocumentGeneration.id,
                     )
-                    .join(ChunkEmbedding, ChunkEmbedding.chunk_id == DocumentChunk.id)
+                    .join(
+                        ChunkEmbedding, col(ChunkEmbedding.chunk_id) == DocumentChunk.id
+                    )
                 )
             ).all()
             assert len(rows) == 6
@@ -188,7 +195,7 @@ def test_bad_responses_stale_source_and_systemic_error(database, vector_run):
         async with sessions() as session:
             job = (
                 await session.exec(
-                    select(IngestionJob).order_by(IngestionJob.id.desc())
+                    select(IngestionJob).order_by(col(IngestionJob.id).desc())
                 )
             ).first()
             assert (
@@ -272,6 +279,7 @@ def test_batch_write_rollback(database, vector_run, monkeypatch):
         "vector",
         "missing",
         "owner",
+        "resource",
         "phase",
     ],
 )
@@ -282,7 +290,7 @@ def test_publication_rechecks_locked_state(database, vector_run, monkeypatch, ch
     async def race(factory, job_id, configuration, work):
         # Another transaction commits between vector storage and publication.
         async with sessions.begin() as session:
-            article = await session.get(Article, work.article_id)
+            article = await session.get(Article, work.source_id)
             generation = await session.get(DocumentGeneration, work.generation_id)
             chunk = await session.get(DocumentChunk, work.chunk_id)
             vector = await session.get(
@@ -307,6 +315,8 @@ def test_publication_rechecks_locked_state(database, vector_run, monkeypatch, ch
                 vector.embedding = [1.0]
             elif change == "missing":
                 await session.delete(vector)
+            elif change == "resource":
+                chunk.source_type = SourceType.TAG
             elif change == "owner":
                 chunk.source_id += 1
             else:
@@ -450,14 +460,14 @@ def test_earlier_chunk_must_still_match_citation(database, vector_run, monkeypat
         async with sessions.begin() as session:
             first, last = (
                 await session.exec(
-                    select(DocumentChunk).order_by(DocumentChunk.chunk_index)
+                    select(DocumentChunk).order_by(col(DocumentChunk.chunk_index))
                 )
             ).all()
             assert last.id == work.chunk_id and first.content == "نص"
             first.content = "حق"
             text = build_embedding_input(
                 input_format_version="v1",
-                article_title=work.title,
+                article_title=work.context,
                 section=None,
                 content=first.content,
             )
@@ -507,7 +517,7 @@ def test_saved_corpus_publication(database, vector_run):
                 await session.exec(
                     select(Article, DocumentGeneration).join(
                         DocumentGeneration,
-                        Article.active_generation_id == DocumentGeneration.id,
+                        col(Article.active_generation_id) == DocumentGeneration.id,
                     )
                 )
             ).all()
@@ -529,7 +539,7 @@ def test_rebuild_visibility_and_pre_deletion_replay(database, vector_run, monkey
     run, sessions = database
     activate = embedding.activate_generation
     chunk = ingestion.chunk_articles
-    previous = []
+    previous: list[EmbeddingWork[str]] = []
     phase_checks = []
     attempts = []
 
@@ -546,23 +556,24 @@ def test_rebuild_visibility_and_pre_deletion_replay(database, vector_run, monkey
                 .select_from(Article)
                 .join(
                     DocumentGeneration,
-                    Article.active_generation_id == DocumentGeneration.id,
+                    col(Article.active_generation_id) == DocumentGeneration.id,
                 )
                 .join(
-                    DocumentChunk, DocumentChunk.generation_id == DocumentGeneration.id
+                    DocumentChunk,
+                    col(DocumentChunk.generation_id) == DocumentGeneration.id,
                 )
-                .join(ChunkEmbedding, ChunkEmbedding.chunk_id == DocumentChunk.id)
+                .join(ChunkEmbedding, col(ChunkEmbedding.chunk_id) == DocumentChunk.id)
                 .where(
                     Article.upstream_id == 17,
-                    Article.deleted_at.is_(None),
+                    col(Article.deleted_at).is_(None),
                     Article.indexing_status == ArticleIndexingStatus.INDEXED,
                     DocumentGeneration.status == DocumentGenerationStatus.COMPLETE,
-                    DocumentGeneration.source_id == Article.id,
+                    col(DocumentGeneration.source_id) == Article.id,
                     DocumentChunk.source_id == Article.id,
                     ChunkEmbedding.embedding_model_id
                     == DocumentGeneration.embedding_model_id,
                 )
-                .order_by(DocumentChunk.chunk_index)
+                .order_by(col(DocumentChunk.chunk_index))
             )
             return (await session.exec(statement)).all()
 
@@ -660,5 +671,47 @@ def test_rebuild_visibility_and_pre_deletion_replay(database, vector_run, monkey
             assert readable[start:end] == content == f"{section}\n\nنص"
         assert attempts[:2] == [1, 2] and sorted(attempts[2:]) == [1, 2]
         assert await get_article_scan_result(sessions, failed.job_id) == failed
+
+    run(verify())
+
+
+def test_storage_rechecks_vectors_written_during_dispatch(database, vector_run):
+    run, sessions = database
+
+    async def embed(texts):
+        # Another writer finishes chunk 301 and leaves a short vector for 302.
+        async with sessions.begin() as session:
+            rows = (
+                await session.exec(
+                    select(DocumentChunk.id, DocumentGeneration.embedding_model_id)
+                    .join(
+                        DocumentGeneration,
+                        col(DocumentGeneration.id) == DocumentChunk.generation_id,
+                    )
+                    .order_by(col(DocumentChunk.id))
+                )
+            ).all()
+            for (chunk_id, model_id), size in zip(rows, (3072, 1), strict=True):
+                assert chunk_id is not None and model_id is not None
+                session.add(
+                    ChunkEmbedding(
+                        chunk_id=chunk_id,
+                        embedding_model_id=model_id,
+                        embedding=[2.0] * size,
+                    )
+                )
+        return [EmbeddingResult(i, [1.0] * 3072) for i in range(len(texts))]
+
+    async def verify():
+        report = await vector_run(sessions, embed, IngestionMode.FULL, 2)
+        assert not report.failed
+        async with sessions() as session:
+            cached, repaired = (
+                await session.exec(
+                    select(ChunkEmbedding).order_by(col(ChunkEmbedding.chunk_id))
+                )
+            ).all()
+            assert list(cached.embedding) == [2.0] * 3072
+            assert list(repaired.embedding) == [1.0] * 3072
 
     run(verify())

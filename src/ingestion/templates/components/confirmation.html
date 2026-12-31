@@ -80,16 +80,16 @@
   </dialog>
 {% endmacro %}
 
-{% macro reset_control(operation, label, description, next_mode, active, return_url, classes="") %}
+{% macro reset_control(resource, operation, label, description, next_mode, active, return_url, classes="") %}
 <button type="button" class="btn btn-outline btn-error {{ classes }}"
         {% if active %}disabled{% else %}@click="confirmation = ''; $refs.{{ operation }}.showModal()"{% endif %}>
   {{ label }}
 </button>
 {% if not active %}
-  {% set endpoint = url_for("reset_article_chunks" if operation == "chunks" else "reset_cleaned_html").path %}
+  {% set endpoint = url_for(resource.resets[operation]).path %}
   {% call confirm_action(label ~ "?", label, endpoint, return_url, operation) %}
     <div class="space-y-3" x-show="!result">
-      <p>{{ description }} Original articles and history are preserved.</p>
+      <p>{{ description }} Original {{ resource.plural }} and history are preserved.</p>
       <p class="alert alert-warning">This permanently removes existing passage links’ content.
         Retrieval stays unavailable until new embeddings are published.</p>
       <p>No job starts automatically. Run {{ next_mode }} next or use Full.</p>

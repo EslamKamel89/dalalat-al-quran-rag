@@ -1,0 +1,29 @@
+{# Article labels and routes are fixed by this feature, never by query parameters. #}
+{% set key = "article" %}
+{% set singular = "article" %}
+{% set plural = "articles" %}
+{% set title_label = "Article title" %}
+{% set search_hint = "Title, local ID or upstream ID" %}
+{% set list_route = "articles_page" %}
+
+{% macro detail_path(id) -%}
+    {{ url_for("article_detail", article_id=id).path }}
+{%- endmacro %}
+{% macro input_path(id, generation, chunk) -%}
+    {{ url_for("article_embedding_input", article_id=id, generation_id=generation, chunk_id=chunk).path }}
+{%- endmacro %}
+{% macro vector_path(id, generation, chunk, model) -%}
+    {{ url_for("article_vector", article_id=id, generation_id=generation, chunk_id=chunk, model_id=model).path }}
+{%- endmacro %}
+{% macro enabled_label(enabled) -%}
+    {{ "Enabled status unknown" if enabled is none else ("Enabled" if enabled else "Disabled") }}
+{%- endmacro %}
+
+{# Both jobs and Actions submit to this same set of protected routes. #}
+{% set start_route = "enqueue_article_ingestion" %}
+{% set recover_route = "recover_article_ingestion" %}
+{% set cancel_route = "cancel_article_ingestion" %}
+{% set replace_route = "replace_article_ingestion" %}
+{% set repair_route = "repair_article_ingestion" %}
+{% set resets = {"chunks": "reset_article_chunks", "cleaned": "reset_cleaned_html"} %}
+{% set busy_message = "An article job is active. Refresh the jobs list." %}

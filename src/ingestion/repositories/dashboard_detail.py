@@ -16,7 +16,7 @@ from src.ingestion.repositories.dashboard_processing import (
     ArticleProcessing,
     read_article_processing,
 )
-from src.ingestion.repositories.jobs import active_article_job_id
+from src.ingestion.repositories.jobs import active_job_id
 from src.embeddings.models.embeddings import EmbeddingModel
 
 
@@ -69,7 +69,7 @@ async def read_job_detail(
         )
         # Failed job 42 stays on screen even when queued job 43 blocks replacement.
         if job.status == IngestionJobStatus.FAILED:
-            blocking_job_id = await active_article_job_id(session)
+            blocking_job_id = await active_job_id(session)
     return JobDetail(job, pinned_model(model), inventory, processing, blocking_job_id)
 
 

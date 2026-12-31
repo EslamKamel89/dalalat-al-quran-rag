@@ -20,14 +20,17 @@ from src.articles.repositories.articles import (
     get_article_inventory,
 )
 from src.articles.repositories.indexing import get_indexing_candidates
-from src.articles.services.cleaning import CleanArticle
+from src.ingestion.services.cleaning import CleanedHTML
 from src.articles.services.preparation import (
     load_article_for_indexing,
     _persist_skipped_article,
 )
 from src.articles.schemas.ioqs import IOQSArticlePage
-from src.articles.services.mirroring import mirror_page
-from src.articles.services.synchronization import start_article_scan
+from src.ingestion.services.mirroring import mirror_page
+from src.articles.services.synchronization import (
+    article_scan_operations,
+    start_article_scan,
+)
 from src.articles.tests.ingestion.ioqs import pages, record, scan
 from src.ingestion.models.jobs import (
     IngestionJob,
@@ -36,6 +39,7 @@ from src.ingestion.models.jobs import (
     IngestionMode,
     IngestionPhase,
 )
+from src.ingestion.tests import helpers
 from src.ingestion.tests.storage.database import (
     database,
     postgres_settings,
@@ -64,6 +68,7 @@ def test_preparation_rechecks_pending_milestone(database):
             inventory = await get_article_inventory(session)
         await mirror_page(
             sessions,
+            operations=article_scan_operations(),
             job_id=job_id,
             page=IOQSArticlePage.model_validate(pages(records)[0]),
             inventory=inventory,
@@ -96,7 +101,7 @@ def test_preparation_rechecks_pending_milestone(database):
                 sessions,
                 job_id=job_id,
                 candidate=candidate,
-                cleaned=CleanArticle(html="<p>...</p>", indexable=False),
+                cleaned=CleanedHTML(html="<p>...</p>", indexable=False),
             )
             async with sessions() as session:
                 saved = await get_article_by_upstream_id(session, 17)
@@ -112,7 +117,7 @@ def test_preparation_rechecks_pending_milestone(database):
             item.failed, item.failed_phase = True, IngestionPhase.PREPARE
             job = await session.get(IngestionJob, job_id)
             job.mode, job.phase = IngestionMode.FULL, IngestionPhase.CHUNK
-        cleaned = CleanArticle(html="<p>...</p>", indexable=False)
+        cleaned = CleanedHTML(html="<p>...</p>", indexable=False)
 
         async def retry():
             return await _persist_skipped_article(
@@ -157,7 +162,7 @@ def prepare_run(monkeypatch):
             return httpx.Response(200, json=responses.pop(0), request=request)
 
         monkeypatch.setattr(httpx.AsyncClient, "send", send)
-        job_id = await ingestion.run_ingestion(
+        job_id = await helpers.run_ingestion(
             sessions, settings=settings, mode=IngestionMode.PREPARE_ONLY
         )
         assert not responses

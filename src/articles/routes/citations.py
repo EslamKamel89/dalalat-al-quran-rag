@@ -7,6 +7,7 @@ from pathlib import Path
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
+from markupsafe import Markup
 from pydantic import AnyHttpUrl
 from sqlmodel import col, select
 from sqlmodel.sql.expression import Select
@@ -18,11 +19,11 @@ from src.articles.models.storage import (
     DocumentGenerationStatus,
     SourceType,
 )
-from src.articles.services.citations import highlight_passage
 from src.articles.services.cleaning import clean_article_html
 from src.core.config.settings import Settings
 from src.core.diagnostics.debug import pr
 from src.core.persistence.dependencies import SessionFactoryDep
+from src.public.services.citations import highlight_passage
 
 router = APIRouter(prefix="/articles", include_in_schema=False)
 templates = Jinja2Templates(directory=Path(__file__).resolve().parents[2])
@@ -35,29 +36,29 @@ async def article_citation(
     session_factory: SessionFactoryDep,
 ) -> HTMLResponse:
     # 1. /articles/64 selects upstream_id=64, even when the local Article.id is 17.
-    number = citation_id(upstream_id)
-    row = None
-    if number:
-        async with session_factory() as session:
-            query = select(
-                Article.name, Article.deleted_at, Article.cleaned_html
-            ).where(col(Article.upstream_id) == number)
-            row = (await session.exec(query)).one_or_none()
+    upstream = citation_id(upstream_id)
+    unavailable = "المقال غير متاح"
+    if not upstream:
+        return render_reader(request, 404, unavailable)
+
+    query = select(Article.name, Article.deleted_at, Article.cleaned_html).where(
+        col(Article.upstream_id) == upstream
+    )
+    async with session_factory() as session:
+        row = (await session.exec(query)).one_or_none()
+    if row is None:
+        return render_reader(request, 404, unavailable)
 
     # 2. A removed article must never expose its old title or body.
-    status, title, body = 404, "المقال غير متاح", ""
-    if row is not None:
-        name, deleted_at, cleaned_html = row
-        if deleted_at is not None:
-            status, title = 410, "أُزيل هذا المقال"
-        elif cleaned_html:
-            # Only the sanitized mirror is eligible. Never fall back to raw description.
-            cleaned = clean_article_html(cleaned_html)
-            if cleaned.indexable:
-                status, title, body = 200, name, cleaned.html
+    name, deleted_at, cleaned_html = row
+    if deleted_at is not None:
+        return render_reader(request, 410, "أُزيل هذا المقال")
 
-    # 3. The full article has no selected passage, even if the URL has a preview hash.
-    return render_reader(request, status, title, body)
+    # 3. Only the sanitized mirror is eligible. Never fall back to raw description.
+    cleaned = clean_article_html(cleaned_html)
+    if not cleaned.indexable:
+        return render_reader(request, 404, unavailable)
+    return render_reader(request, 200, name, Markup(cleaned.html), upstream_id=upstream)
 
 
 CitationRow = tuple[
@@ -81,9 +82,9 @@ async def chunk_citation(
     session_factory: SessionFactoryDep,
 ) -> HTMLResponse:
     # 1. IOQS 64 maps to local article 17. Both generation 73 and chunk 91 must belong to 17.
-    upstream: int = citation_id(upstream_id)
-    build: int = citation_id(generation_id)
-    key: int = citation_id(chunk_id)
+    upstream = citation_id(upstream_id)
+    build = citation_id(generation_id)
+    key = citation_id(chunk_id)
     unavailable = "المقطع غير متاح"
     if not (upstream and build and key):
         return render_reader(request, 404, unavailable)
@@ -140,10 +141,10 @@ async def chunk_citation(
         return render_reader(request, 404, unavailable)
 
     # 3. Chunk 91 must still match its exact range before the reader can display it.
-    body = highlight_passage(html, start, end, content)
+    body = highlight_passage(clean_article_html(html), start, end, content)
     if not body:
         return render_reader(request, 404, unavailable)
-    return render_reader(request, 200, name, body, selected=True)
+    return render_reader(request, 200, name, body, upstream_id=upstream, selected=True)
 
 
 def citation_id(raw: str) -> int:
@@ -155,15 +156,26 @@ def render_reader(
     request: Request,
     status: int,
     title: str,
-    body: str = "",
+    body: Markup | None = None,
     *,
+    upstream_id: int | None = None,
     selected: bool = False,
 ) -> HTMLResponse:
     pr({"status": status, "selected": selected}, "Articles.citation")
     return templates.TemplateResponse(
         request=request,
         name="articles/templates/screens/reader_preview.html",
-        context={"article_title": title, "article_html": body, "selected": selected},
+        context={
+            "page_title": title,
+            "reader_html": body,
+            "selected": selected,
+            # Both full and passage links for IOQS 64 point to the same verified original.
+            "original_url": (
+                f"https://dalalat.org/#/articles/{upstream_id}"
+                if upstream_id is not None
+                else None
+            ),
+        },
         status_code=status,
         headers={"Cache-Control": "no-store"},
     )

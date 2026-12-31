@@ -1,0 +1,33 @@
+{% macro saved_ranking(matches, passages, outcome, source_label, heading="Saved ranking") %}
+  <section>
+    <h2 class="text-xl font-bold">{{ heading }} <span class="badge badge-soft badge-primary">{{ matches | length }}</span></h2>
+    {% if matches %}
+      <p class="mt-1 text-sm text-base-content/70">Ranks, chunk IDs and scores were saved with this request. Titles and passages come from the current {{ source_label }} mirror.</p>
+      <ol class="mt-4 space-y-4">
+        {% for match in matches %}
+          {% set passage = passages.get(match.chunk_id) %}
+          <li class="overflow-hidden rounded-2xl border border-base-300 shadow-sm">
+            <div class="flex flex-wrap items-center gap-4 bg-base-200 p-4 tabular-nums">
+              <span class="badge badge-primary">Rank {{ loop.index }}</span>
+              <strong>Chunk #{{ match.chunk_id }}</strong>
+              <span class="ms-auto">Score <strong>{{ match.score }}</strong></span>
+            </div>
+            <div class="p-5">
+              {% if passage %}
+                <h3 class="text-sm font-bold text-base-content/70">Current {{ source_label }} and passage</h3>
+                <div lang="ar" dir="rtl" class="mt-3 wrap-anywhere text-lg leading-9">
+                  <p class="font-bold text-primary">{{ passage.title }}</p>
+                  <p class="whitespace-pre-wrap">{{ passage.content }}</p>
+                </div>
+              {% else %}
+                <p>Current passage unavailable.</p>
+              {% endif %}
+            </div>
+          </li>
+        {% endfor %}
+      </ol>
+    {% else %}
+      <p class="mt-3 rounded-xl bg-base-200 p-5">{{ "Retrieval failed. No results were saved." if outcome == "failed" else "No matching passages were returned." }}</p>
+    {% endif %}
+  </section>
+{% endmacro %}

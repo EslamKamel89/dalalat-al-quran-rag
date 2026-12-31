@@ -17,13 +17,15 @@ from src.articles.repositories.articles import (
 )
 from src.articles.schemas.ioqs import IOQSArticlePage
 from src.articles.services.lifecycle import MirrorAction
-from src.articles.services.mirroring import ArticleSnapshotConflict, mirror_page
-from src.articles.services.reconciliation import (
-    complete_article_synchronization,
-    fail_article_synchronization,
+from src.articles.services.mirroring import ArticleSnapshotConflict
+from src.ingestion.services.mirroring import mirror_page
+from src.ingestion.services.reconciliation import (
+    complete_synchronization,
+    fail_synchronization,
 )
 from src.articles.services.scan_reports import get_article_scan_result
 from src.articles.services.synchronization import (
+    article_scan_operations,
     scan_articles,
     start_article_scan,
     synchronize_articles,
@@ -38,10 +40,10 @@ from src.ingestion.models.jobs import (
     IngestionPhase,
 )
 from src.ingestion.repositories.job_items import set_processing_item_failure
-from src.ingestion.repositories.jobs import ArticleIngestionBusyError
+from src.ingestion.repositories.jobs import IngestionBusyError
 from src.ingestion.services.delivery import (
     record_dispatch_outcome,
-    reserve_article_recovery,
+    reserve_job_recovery,
 )
 from src.ingestion.services.dispatch import ArticleDispatchError
 from src.ingestion.services.ingestion import resolve_phases
@@ -137,7 +139,7 @@ def test_queued_job_admission(database, source):
                 )
             )
         if source == SourceType.ARTICLE:
-            with pytest.raises(ArticleIngestionBusyError):
+            with pytest.raises(IngestionBusyError):
                 await start_article_scan(sessions, 10)
         else:
             await start_article_scan(sessions, 10)
@@ -167,7 +169,7 @@ def test_competing_job_starts(database):
             return_exceptions=True,
         )
         (error,) = [r for r in results if isinstance(r, RuntimeError)]
-        assert isinstance(error, ArticleIngestionBusyError)
+        assert isinstance(error, IngestionBusyError)
         async with sessions() as session:
             (job,) = (await session.exec(select(IngestionJob))).all()
             assert job.id in results and job.status == IngestionJobStatus.RUNNING
@@ -192,6 +194,7 @@ def test_synchronization_handoff(database, mode):
         async def write(number):
             await mirror_page(
                 sessions,
+                operations=article_scan_operations(),
                 job_id=job_id,
                 inventory=inventory,
                 page=page.model_copy(update={"current_page": number}),
@@ -201,13 +204,17 @@ def test_synchronization_handoff(database, mode):
         if not local:
             # Article 9 disappears. Its deletion and the phase change commit together.
             await write(1)
-            await complete_article_synchronization(sessions, job_id, inventory)
+            await complete_synchronization(
+                sessions, job_id, inventory, article_scan_operations()
+            )
             await write(1)
         with pytest.raises(ValueError, match="inactive scan"):
             await write(1 if local else 2)
         with pytest.raises(RuntimeError, match="No active scan"):
-            await complete_article_synchronization(sessions, job_id, inventory)
-        await fail_article_synchronization(sessions, job_id, None)
+            await complete_synchronization(
+                sessions, job_id, inventory, article_scan_operations()
+            )
+        await fail_synchronization(sessions, job_id, None, SourceType.ARTICLE)
 
         job = await latest(sessions)
         assert job.id == job_id and job.mode == mode
@@ -283,12 +290,18 @@ def test_running_checkpoint_replay_and_exclusion(database):
         assert running.id == job_id and running.attempts == 1
         assert running.created_at <= running.started_at and running.finished_at is None
         assert running.next_page == 1 and running.expected_total is None
-        with pytest.raises(ArticleIngestionBusyError):
+        with pytest.raises(IngestionBusyError):
             await scan(sessions)
         page = IOQSArticlePage.model_validate(
             pages([record(2), record(3), record(4)])[0]
         )
-        await mirror_page(sessions, job_id=job_id, page=page, inventory={})
+        await mirror_page(
+            sessions,
+            operations=article_scan_operations(),
+            job_id=job_id,
+            page=page,
+            inventory={},
+        )
         saved = await get_article_scan_result(sessions, job_id)
         assert saved.pages == 1 and saved.inserted == 2 and not saved.inventory_complete
         assert not saved.missing
@@ -298,7 +311,13 @@ def test_running_checkpoint_replay_and_exclusion(database):
             2,
             3,
         )
-        await mirror_page(sessions, job_id=job_id, page=page, inventory={})
+        await mirror_page(
+            sessions,
+            operations=article_scan_operations(),
+            job_id=job_id,
+            page=page,
+            inventory={},
+        )
         async with client_for([]) as client:
             with pytest.raises(RuntimeError, match="already started"):
                 await synchronize_articles(sessions, client, job_id=job_id)
@@ -871,7 +890,7 @@ def test_recovery_reservation_boundaries(database, postgres_settings):
         tick = timedelta(microseconds=1)
 
         async def reserve():
-            return await reserve_article_recovery(
+            return await reserve_job_recovery(
                 sessions, settings=settings, job_id=job_id
             )
 
@@ -967,9 +986,7 @@ def test_ineligible_recovery_reservation(database, postgres_settings, reason):
             session.add(job)
         before = (await latest(sessions)).model_dump()
         target = before["id"] + int(reason == "missing")
-        result = await reserve_article_recovery(
-            sessions, settings=settings, job_id=target
-        )
+        result = await reserve_job_recovery(sessions, settings=settings, job_id=target)
         assert result is None
         assert (await latest(sessions)).model_dump() == before
 
@@ -1328,7 +1345,7 @@ def test_recovery_across_restart_and_claim(database, postgres_settings):
                     boundary = created + timedelta(seconds=60 * (attempt - 1))
                     clock.now.return_value = boundary - timedelta(microseconds=1)
                     assert (
-                        await reserve_article_recovery(
+                        await reserve_job_recovery(
                             fresh,
                             settings=postgres_settings,
                             job_id=job_id,
@@ -1337,7 +1354,7 @@ def test_recovery_across_restart_and_claim(database, postgres_settings):
                     )
                     clock.now.return_value = boundary
                     assert (
-                        await reserve_article_recovery(
+                        await reserve_job_recovery(
                             fresh,
                             settings=postgres_settings,
                             job_id=job_id,
@@ -1350,7 +1367,7 @@ def test_recovery_across_restart_and_claim(database, postgres_settings):
             # At minute five a delivery can win either side of the reservation lock.
             clock.now.return_value = created + timedelta(minutes=5)
             reserved, claimed = await asyncio.gather(
-                reserve_article_recovery(
+                reserve_job_recovery(
                     sessions, settings=postgres_settings, job_id=job_id
                 ),
                 claim_delivery(sessions, job_id=job_id, source_type=SourceType.ARTICLE),
@@ -1362,7 +1379,7 @@ def test_recovery_across_restart_and_claim(database, postgres_settings):
             assert saved.recovery_attempts == saved.dispatch_attempts - 1
             clock.now.return_value += timedelta(minutes=1)
             assert (
-                await reserve_article_recovery(
+                await reserve_job_recovery(
                     sessions,
                     settings=postgres_settings,
                     job_id=job_id,

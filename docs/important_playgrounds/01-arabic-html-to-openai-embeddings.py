@@ -7,7 +7,7 @@ import asyncio
 
 from src.articles.services.chunking import ArticleChunk, chunk_article
 from src.articles.services.cleaning import clean_article_html
-from src.articles.services.passages import extract_passages
+from src.ingestion.services.passages import extract_passages
 from src.articles.services.tokenization import build_embedding_input
 from src.core.config.settings import Settings, get_settings
 from src.core.diagnostics.debug import pr

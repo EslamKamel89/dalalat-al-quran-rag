@@ -14,7 +14,7 @@ from src.ingestion.models.jobs import (
 )
 from src.ingestion.repositories.jobs import (
     claim_ingestion_job,
-    lock_article_job,
+    lock_ingestion_job,
     require_idle_inventory,
 )
 
@@ -26,10 +26,11 @@ async def start_ingestion_job(
     initial_phase: IngestionPhase,
     page_size: int,
     queue_only: bool = False,
+    source_type: SourceType = SourceType.ARTICLE,
 ) -> int:
-    """Create a durable article job for queued or inline execution."""
+    """Create a durable job for queued or inline execution."""
 
-    title = "ArticleIngestion.start_ingestion_job"
+    title = "Ingestion.start_ingestion_job"
     started_at = perf_counter()
 
     # 1. CHUNK_ONLY starts with SYNCHRONIZE.
@@ -44,14 +45,13 @@ async def start_ingestion_job(
         raise ValueError("Initial ingestion phase does not match the mode")
 
     async with session_factory.begin() as session:
-        # 2. A queued or running article job 41 prevents admission
-        # of job 42 until job 41 reaches a terminal state.
-        await require_idle_inventory(session)
+        # 2. Article job 41 blocks another article job. A tag job can still queue.
+        await require_idle_inventory(session, source_type)
 
         # 3. A manual sync_only request creates a QUEUED job.
         # Model defaults preserve attempts=0 and started_at=None.
         job = IngestionJob(
-            source_type=SourceType.ARTICLE,
+            source_type=source_type,
             mode=mode,
             phase=initial_phase,
             status=IngestionJobStatus.QUEUED,
@@ -90,6 +90,7 @@ async def start_ingestion_job(
         {
             "status": "queued" if queue_only else "started",
             "job_id": job_id,
+            "source_type": source_type.value,
             "mode": mode.value,
             "phase": initial_phase.value,
             "duration_seconds": round(perf_counter() - started_at, 2),
@@ -100,15 +101,16 @@ async def start_ingestion_job(
     return job_id
 
 
-async def failed_article_mode(
+async def failed_job_mode(
     session_factory: SessionFactory,
     *,
     job_id: int,
+    source_type: SourceType = SourceType.ARTICLE,
 ) -> IngestionMode | None:
-    """Read the immutable mode of a terminal failed article job."""
+    """Read the immutable mode of a terminal failed job."""
     async with session_factory.begin() as session:
-        # Job 41 must be an article failure. A failed tag job yields None.
-        job = await lock_article_job(session, job_id)
+        # Job 41 must be a failure for the requested resource.
+        job = await lock_ingestion_job(session, job_id, source_type)
         if job is None or job.status != IngestionJobStatus.FAILED:
             return None
         return job.mode

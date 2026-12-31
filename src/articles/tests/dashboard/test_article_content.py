@@ -6,7 +6,7 @@ import pytest
 from bs4 import BeautifulSoup
 
 from src.articles.models.storage import Article
-from src.articles.services.passages import extract_passages
+from src.ingestion.services.passages import extract_passages
 from src.articles.tests.dashboard.examples import URL, seed_articles
 
 

@@ -12,6 +12,8 @@ from src.articles.services.preparation import prepare_articles
 from src.articles.services.synchronization import synchronize_articles
 from src.core.config.settings import Settings
 from src.core.diagnostics.debug import pr
+from src.embeddings.clients.embeddings import embedding_phase
+from src.embeddings.repositories.embeddings import EmbeddingConfiguration
 from src.ingestion.models.jobs import IngestionMode, IngestionPhase
 from src.ingestion.services.embedding_configuration import (
     pin_embedding_configuration,
@@ -24,9 +26,6 @@ from src.ingestion.services.job_lifecycle import (
     fail_ingestion_job,
     finish_processing_phase,
 )
-from src.ingestion.services.jobs import start_ingestion_job
-from src.embeddings.clients.embeddings import embedding_phase
-from src.embeddings.repositories.embeddings import EmbeddingConfiguration
 
 SessionFactory = async_sessionmaker[AsyncSession]
 
@@ -73,30 +72,6 @@ def resolve_phases(
             raise ValueError("Unsupported ingestion mode")
 
 
-async def run_ingestion(
-    session_factory: SessionFactory,
-    *,
-    settings: Settings,
-    mode: IngestionMode = IngestionMode.FULL,
-) -> int:
-    """Run the requested article ingestion phases and return the job ID."""
-
-    # 1. Inline CHUNK_ONLY starts with SYNCHRONIZE and creates job_id=42 once.
-    phase = resolve_phases(mode)[0]
-    job_id = await start_ingestion_job(
-        session_factory,
-        mode=mode,
-        initial_phase=phase,
-        page_size=settings.ioqs_page_size,
-    )
-
-    # 2. Execute the job we just admitted and return its original ID.
-    await execute_ingestion(
-        session_factory, job_id=job_id, mode=mode, settings=settings
-    )
-    return job_id
-
-
 async def execute_ingestion(
     session_factory: SessionFactory,
     *,
@@ -120,6 +95,7 @@ async def execute_ingestion(
     )
 
     configuration = None
+    phase = phases[0]
     try:
         for phase in phases:
             await check_phase_entry(session_factory, job_id=job_id, phase=phase)

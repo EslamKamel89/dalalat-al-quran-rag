@@ -17,7 +17,7 @@ Use the IOQS upstream ID and check the title and heading text against the snapsh
 
 ## Verified baseline
 
-Each row matched one [extracted passage](../src/articles/services/passages.py#L104) by text and both offsets. Index is zero-based. Ranges use an exclusive end in the extracted passage text. The arrow points to the next nonempty passage type.
+Each row matched one [extracted passage](../src/ingestion/services/passages.py#L115) by text and both offsets. Index is zero-based. Ranges use an exclusive end in the extracted passage text. The arrow points to the next nonempty passage type.
 
 | IOQS ID | Chunk ID | Index | Range | Passage → next | Entire chunk content |
 |---:|---:|---:|---|---|---|
@@ -48,7 +48,7 @@ WHERE c.content = c.section
 ORDER BY a.upstream_id, c.chunk_index;
 ```
 
-Use these cases when comparing changes to [section-based chunk assembly](../src/articles/services/chunk_ranges.py#L21).
+Use these cases when comparing changes to [section-based chunk assembly](../src/ingestion/services/chunk_ranges.py#L21).
 
 - **Nine opening headings.** Start with IOQS 628. Two h1 headings separated by empty paragraphs precede the h2 and body in chunk 6376. Check whether the opening headings stay with useful context when the full embedding input fits. Include the reversed h2 → h1 order in 624.
 - **Two interior headings.** Inspect 5835 and 6201 with their following paragraphs. Measure the combined input before deciding whether a split was necessary. A rule for consecutive headings alone misses both.

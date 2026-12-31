@@ -77,7 +77,21 @@ def postgres_template(tmp_path_factory):
             == "vector"
         )
         assert scalar("SELECT to_regclass('public.articles') IS NULL") == "t"
+        # Upgrade a legacy article search in place. Its original rank and score survive.
+        run(*migration, "upgrade", "499fe46250f3")
+        scalar(
+            """INSERT INTO retrieval_history(created_at,channel,outcome,question,matches)
+                  VALUES (now(),'mcp','success','fixture','[{"chunk_id":91,"score":0.8}]')"""
+        )
         run(*migration, "upgrade", "head")
+        assert (
+            scalar(
+                """SELECT count(*) FROM retrieval_history
+                         WHERE resource_outcomes IS NULL AND question='fixture'
+                         AND matches='[{"chunk_id":91,"score":0.8}]'::jsonb"""
+            )
+            == "1"
+        )
         assert (
             scalar("SELECT to_regclass('ingestion_job_items')") == "ingestion_job_items"
         )

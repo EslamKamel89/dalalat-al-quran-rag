@@ -8,7 +8,7 @@ x-data='{
 }'
 {%- endmacro %}
 
-{% macro submission_script(json_body=false) %}
+{% macro submission_script(resource, json_body=false) %}
   <script>
     {% if json_body %}
     document.addEventListener("DOMContentLoaded", () => {
@@ -29,15 +29,15 @@ x-data='{
       if (xhr.status === 403)
         return { message: "Security check failed. Refresh before trying again." };
       const reset = operation === "chunks" || operation === "cleaned";
-      if (reset && xhr.status === 409) return { message: "An article job is active. Refresh the jobs list." };
+      if (reset && xhr.status === 409) return { message: {{ resource.busy_message|tojson }} };
       if (reset && xhr.status === 422) return { message: "Type RESET to confirm the selected action." };
       if (xhr.status === 409) {
         const conflict = {
-          start: "Another article job is already queued or running.",
+          start: {{ ("Another " ~ resource.singular ~ " job is already queued or running.")|tojson }},
           repair: "This job is no longer eligible for repair. Refresh the jobs list.",
           recover: "This job is no longer eligible for recovery. Refresh to check its status.",
           cancel: "This job can no longer be cancelled. Refresh to check its status.",
-          replace: "Replacement unavailable. Check the failed job and any active article job.",
+          replace: {{ ("Replacement unavailable. Check the failed job and any active " ~ resource.singular ~ " job.")|tojson }},
         };
         return { message: conflict[operation] };
       }

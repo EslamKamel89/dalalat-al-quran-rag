@@ -55,6 +55,7 @@ class ComposeTests(unittest.TestCase):
             "APP_RETRIEVAL_CANDIDATE_LIMIT": "12",
         }
         self.env.update(retrieval)
+        self.env["DEV_TUNNEL_TOKEN"] = "dev-tunnel-fixture"
         for environment, override in (
             ("production", []),
             ("development", ["-f", "compose.dev.yaml"]),
@@ -63,9 +64,21 @@ class ComposeTests(unittest.TestCase):
                 config = json.loads(
                     self.run_docker(*self.base, *override, "config", "--format", "json")
                 )
-                self.assertEqual(
-                    set(config["services"]), {"api", "worker", "postgres", "redis"}
-                )
+                expected = {"api", "worker", "postgres", "redis"}
+                if environment == "development":
+                    expected.add("cloudflared")
+                    tunnel = config["services"]["cloudflared"]
+                    # The connector reaches api:8000 only once the API is healthy.
+                    self.assertEqual(
+                        tunnel["depends_on"]["api"]["condition"], "service_healthy"
+                    )
+                    self.assertFalse(tunnel.get("ports"))
+                    self.assertFalse(tunnel.get("profiles"))
+                    self.assertEqual(tunnel["restart"], "unless-stopped")
+                    self.assertEqual(
+                        tunnel["environment"], {"TUNNEL_TOKEN": "dev-tunnel-fixture"}
+                    )
+                self.assertEqual(set(config["services"]), expected)
                 api = config["services"]["api"]
                 self.assertEqual(api["environment"]["APP_ENVIRONMENT"], environment)
                 for key, value in retrieval.items():
@@ -77,14 +90,10 @@ class ComposeTests(unittest.TestCase):
                     },
                     {"postgres": "service_healthy", "redis": "service_healthy"},
                 )
+                self.assertFalse(api.get("ports"))
                 if environment == "development":
-                    (port,) = api["ports"]
-                    self.assertEqual(port["host_ip"], "127.0.0.1")
-                    self.assertEqual(port["target"], 8000)
-                    self.assertEqual(port["published"], "8123")
                     self.assertIn("--reload", api["command"])
                 else:
-                    self.assertFalse(api.get("ports"))
                     self.assertFalse(api.get("volumes"))
 
                 worker = config["services"]["worker"]

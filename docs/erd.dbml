@@ -207,7 +207,8 @@ Table retrieval_history {
   channel text [not null]
   outcome text [not null]
   question text [not null]
-  matches jsonb [not null, note: 'Ordered array of chunk_id and score pairs. IDs survive source deletion without a foreign key.']
+  matches jsonb [not null, note: 'Ordered chunk_id and score pairs. Searches beyond articles also identify source_type per match. IDs survive source deletion.']
+  resource_outcomes jsonb [note: 'NULL for article-only requests. Otherwise each requested resource maps to success, empty or failed.']
 
   checks {
     `channel IN ('public', 'api', 'mcp')` [name: 'ck_retrieval_channel']

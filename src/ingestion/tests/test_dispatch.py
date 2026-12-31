@@ -76,7 +76,7 @@ def test_recovery_request_guards():
     with (
         patch("src.main.get_settings", return_value=settings),
         patch(
-            "src.ingestion.routes.articles.reserve_article_recovery", return_value=None
+            "src.ingestion.routes.articles.reserve_job_recovery", return_value=None
         ) as reserve,
         patch("src.ingestion.routes.articles.publish_article_job") as publish,
         TestClient(create_app(), follow_redirects=False) as client,
@@ -126,7 +126,7 @@ def test_dispatch_commit_failure(outcome, failure):
         patch(
             "src.ingestion.services.publication.dispatch_article_ingestion"
         ) as publish,
-        patch("src.ingestion.services.delivery.get_article_job", return_value=job),
+        patch("src.ingestion.services.delivery.get_ingestion_job", return_value=job),
         patch("src.ingestion.services.delivery.pr") as service_log,
         patch("src.ingestion.services.publication.pr") as publication_log,
     ):
